@@ -35,6 +35,16 @@ Para habilitar também o módulo independente de Finanças pessoais, execute est
 11. [`20261203100000_delete_vehicle_records.sql`](./supabase/migrations/20261203100000_delete_vehicle_records.sql) para permitir excluir registros do veículo e remover com segurança o lançamento financeiro vinculado.
 12. [`20261203102000_optional_vehicle_record_description.sql`](./supabase/migrations/20261203102000_optional_vehicle_record_description.sql) para permitir salvar registros do veículo sem descrição.
 13. [`20261203103000_vehicle_record_soft_delete.sql`](./supabase/migrations/20261203103000_vehicle_record_soft_delete.sql) para propagar exclusões do histórico pelo Realtime e impedir que dispositivos offline restaurem registros excluídos.
+14. [`20261203120000_multiple_notification_reminder_rules.sql`](./supabase/migrations/20261203120000_multiple_notification_reminder_rules.sql) para criar regras múltiplas de notificação, importar as configurações antigas de Finanças/Meu Carro e habilitar condições por vencimento.
+
+Se o app ainda informar que a tabela de regras não foi encontrada após executar a migração 14, confirme que o SQL Editor está conectado ao mesmo projeto configurado em `supabase-config.js`. Verifique a tabela e atualize o cache da API no SQL Editor:
+
+```sql
+select to_regclass('public.notification_reminder_rules');
+notify pgrst, 'reload schema';
+```
+
+O primeiro comando deve retornar `notification_reminder_rules`. Depois, recarregue o app e entre novamente na conta.
 
 A análise financeira com IA é opcional. Para habilitá-la, implante a Edge Function `finance-assistant` e configure `OPENAI_API_KEY` como segredo no Supabase. Nunca inclua essa chave no frontend.
 
@@ -46,7 +56,7 @@ No PC, use **Instalar app** no cabeçalho ou o menu de instalação do Chrome/Ed
 
 ### Ativar lembretes de estudo mesmo com o app fechado
 
-Os acertos valem 2 pontos em Informática e nas demais matérias, e 4 pontos em Matemática e Português. O cronômetro conta enquanto a área de Estudos está aberta e visível; ao ocultar ou fechar a tela, ele pausa. Cada 30 minutos ativos concedem 15 pontos. O Selo de ouro é liberado com 1.000 pontos. Em **Estudos → Configurar notificações**, a pessoa conectada pode editar a mensagem e definir um intervalo de 1 a 24 horas (o padrão é 2 horas), pausar ou excluir o lembrete. Abrir o sistema de Estudos reinicia seu prazo; se não houver atividade em Estudos durante os 30 minutos após o aviso, desconta até 4 pontos. Finanças e Meu Carro têm configurações independentes de mensagem, intervalo, pausa e exclusão nas configurações de cada sistema. Abrir um sistema reinicia apenas o prazo daquele sistema. Lembretes push, descontos agendados e sincronização exigem conta conectada.
+Os acertos valem 2 pontos em Informática e nas demais matérias, e 4 pontos em Matemática e Português. O cronômetro conta enquanto a área de Estudos está aberta e visível; ao ocultar ou fechar a tela, ele pausa. Cada 30 minutos ativos concedem 15 pontos. O Selo de ouro é liberado com 1.000 pontos. O lembrete especial de Estudos continua configurável em **Estudos → Configurar notificações** e pode descontar até 4 pontos se não houver retorno durante os 30 minutos após o aviso. Além dele, a Central permite até quatro regras adicionais em Estudos e até cinco em Finanças e Meu Carro. Cada regra pode avisar uma vez após 1 a 24 horas sem abrir o sistema; abrir o sistema reinicia o prazo. Em Finanças, também é possível configurar aviso para vencimentos de contas ou parcelas; em Meu Carro, para manutenção ou seguro pendentes. Regras por vencimento permitem escolher de 0 a 30 dias de antecedência e avisam uma vez por item. As configurações ficam na conta e sincronizam entre dispositivos.
 
 O Web Push exige uma chave VAPID, uma tarefa agendada no Supabase e permissão do navegador:
 
@@ -87,9 +97,9 @@ O Web Push exige uma chave VAPID, uma tarefa agendada no Supabase e permissão d
    );
    ```
 
-Depois disso, entre na conta pelo app e ative os lembretes desejados em Estudos, Finanças ou Meu Carro. Configure a mensagem e o intervalo de cada sistema separadamente; o prazo começa quando a configuração é salva. Se já existir uma tarefa com o mesmo nome no projeto, remova-a com `select cron.unschedule('study-push-every-minute');` antes de criá-la novamente. No iPhone, é necessário adicionar o app à Tela de Início pelo Safari para permitir notificações push.
+Depois disso, entre na conta pelo app e ative os lembretes desejados na **Central de Sistemas**. Configure a mensagem e a condição de cada regra; o prazo de inatividade começa quando a regra é salva ou quando o sistema é aberto. Reimplante `study-notifications` após atualizar o código do projeto. Se já existir uma tarefa com o mesmo nome no projeto, remova-a com `select cron.unschedule('study-push-every-minute');` antes de criá-la novamente. No iPhone, é necessário adicionar o app à Tela de Início pelo Safari para permitir notificações push.
 
-Os lembretes financeiros de vencimentos continuam sendo verificados enquanto o app está aberto; os lembretes de inatividade de Estudos, Finanças e Meu Carro usam o agendamento push descrito acima.
+As regras de vencimento e de inatividade usam o agendamento push descrito acima e podem disparar mesmo com o app fechado.
 
 ## Migrações antigas
 

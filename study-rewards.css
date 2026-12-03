@@ -19,6 +19,183 @@
   text-align: left;
 }
 
+.notification-management {
+  margin-top: 20px;
+  padding: 18px;
+}
+
+.notification-management .section-heading {
+  margin-bottom: 6px;
+}
+
+.notification-management h3 {
+  margin: 0;
+  color: #2e3e33;
+  font: 800 17px Nunito, sans-serif;
+}
+
+.notification-management-intro {
+  margin: 0 0 14px;
+  color: #718078;
+  font-size: 13px;
+}
+
+.notification-reminder-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 12px;
+}
+
+.notification-reminder-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e3eae3;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.notification-reminder-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.notification-reminder-heading h4 {
+  margin: 0;
+  color: #2e3e33;
+  font: 800 15px Nunito, sans-serif;
+}
+
+.notification-reminder-state {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 999px;
+  color: #42604c;
+  background: #edf5ed;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.notification-reminder-card p {
+  margin: 0;
+  color: #647269;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.notification-reminder-card .text-button {
+  justify-self: start;
+  padding: 2px 0;
+}
+
+.notification-rule-list {
+  display: grid;
+  gap: 10px;
+}
+
+.notification-rule-item {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e8eee8;
+  border-radius: 10px;
+  background: #fbfdfb;
+}
+
+.notification-rule-item > strong {
+  color: #2e3e33;
+  font: 800 13px Nunito, sans-serif;
+}
+
+.notification-rule-actions,
+.notification-rule-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.notification-rule-add {
+  justify-self: start;
+  margin-top: 12px;
+}
+
+.notification-rule-add:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.notification-special-study-rule {
+  margin: 12px 0;
+  background: #f7faf7;
+}
+
+.notification-rule-dialog {
+  width: min(560px, calc(100vw - 28px));
+  max-height: min(90vh, 760px);
+  margin: auto;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid #dfe8df;
+  border-radius: 18px;
+  color: #2e3e33;
+  background: #fff;
+  box-shadow: 0 24px 80px rgb(22 46 28 / 24%);
+}
+
+.notification-rule-dialog::backdrop {
+  background: rgb(21 34 25 / 50%);
+}
+
+.notification-rule-dialog form {
+  display: grid;
+  gap: 10px;
+}
+
+.notification-rule-dialog h2 {
+  margin: 0 0 6px;
+  font: 800 20px Nunito, sans-serif;
+}
+
+.notification-rule-dialog label {
+  color: #526357;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.notification-rule-dialog input[type="number"],
+.notification-rule-dialog select,
+.notification-rule-dialog textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #dce5dc;
+  border-radius: 10px;
+  color: #2e3e33;
+  background: #fff;
+  font: inherit;
+}
+
+.notification-rule-dialog textarea {
+  resize: vertical;
+}
+
+.notification-rule-field {
+  display: grid;
+  gap: 6px;
+}
+
+.notification-rule-field small {
+  color: #718078;
+  font-size: 11px;
+}
+
+.notification-rule-dialog .system-reminder-enabled {
+  margin: 2px 0;
+}
+
 .study-reminder-settings {
   margin-top: 12px;
   padding: 18px;

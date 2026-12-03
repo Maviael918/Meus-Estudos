@@ -72,7 +72,42 @@
               <span class="system-launcher-arrow" aria-hidden="true">→</span>
             </button>
           </div>
+          <section class="notification-management panel" aria-labelledby="notification-management-title">
+            <div class="section-heading">
+              <div><p class="eyebrow">LEMBRETES</p><h3 id="notification-management-title">Gerenciamento de notificações</h3></div>
+            </div>
+            <p class="notification-management-intro">Crie até cinco regras em Finanças e Meu Carro; em Estudos, até quatro além do lembrete de pontos. Escolha a condição e personalize a mensagem.</p>
+            <div class="notification-reminder-list" id="notification-reminder-list" aria-live="polite"></div>
+          </section>
         </section>
+        <dialog class="notification-rule-dialog" id="notification-rule-dialog" aria-labelledby="notification-rule-dialog-title">
+          <form id="notification-rule-form">
+            <input id="notification-rule-id" type="hidden">
+            <input id="notification-rule-system" type="hidden">
+            <p class="eyebrow">REGRA PERSONALIZADA</p>
+            <h2 id="notification-rule-dialog-title">Nova regra de notificação</h2>
+            <label for="notification-rule-condition">Condição</label>
+            <select id="notification-rule-condition" required></select>
+            <div class="notification-rule-field" id="notification-rule-interval-field">
+              <label for="notification-rule-interval">Avisar após (horas sem abrir)</label>
+              <input id="notification-rule-interval" type="number" min="1" max="24" step="1" value="2" required>
+              <small>O aviso é enviado uma vez; abrir o sistema reinicia a regra.</small>
+            </div>
+            <div class="notification-rule-field hidden" id="notification-rule-lead-field">
+              <label for="notification-rule-lead-days">Antecedência em relação ao vencimento (dias)</label>
+              <input id="notification-rule-lead-days" type="number" min="0" max="30" step="1" value="1" required>
+              <small>Use 0 para avisar no próprio dia do vencimento.</small>
+            </div>
+            <label for="notification-rule-message">Mensagem</label>
+            <textarea id="notification-rule-message" maxlength="240" rows="3" required></textarea>
+            <label class="system-reminder-enabled"><input id="notification-rule-enabled" type="checkbox" checked> Ativar esta regra</label>
+            <div class="system-reminder-actions">
+              <button class="primary-button" id="notification-rule-submit" type="submit">Salvar regra</button>
+              <button class="subtle-button" id="notification-rule-cancel" type="button">Cancelar</button>
+            </div>
+            <p class="study-reminder-settings-status" id="notification-rule-status" aria-live="polite"></p>
+          </form>
+        </dialog>
         <section class="study-hub" id="estudos" aria-labelledby="my-studies-title">
           <div class="section-heading study-hub-heading">
             <div><p class="eyebrow">SISTEMA DE ESTUDOS</p><h2 id="my-studies-title">Meus Estudos <span aria-hidden="true">📚</span></h2></div>
@@ -171,7 +206,6 @@
           <section class="car-settings-view hidden" id="car-settings-view" aria-labelledby="car-settings-title">
             <div class="car-settings-grid">
               <section class="car-panel panel"><p class="eyebrow">PLANEJAMENTO</p><h3 id="car-settings-title">Cota mensal do veículo</h3><p class="car-settings-copy">Defina quanto pretende gastar por mês com o Gol. O resumo mostrará quanto já foi usado.</p><form class="car-form" id="car-budget-form"><label class="car-wide-field">Cota mensal (R$)<input id="car-budget-amount" type="number" min="0" step="0.01" placeholder="0,00"></label><button class="primary-button" type="submit">Salvar cota</button></form></section>
-              <section class="car-panel panel system-reminder-panel"><p class="eyebrow">NOTIFICAÇÕES</p><h3>Lembrete de atividade</h3><p class="car-settings-copy">Receba um aviso se ficar sem abrir Meu Carro. Ao voltar ao sistema, o prazo reinicia.</p><form class="system-reminder-form" data-system-reminder="vehicle"><label class="system-reminder-enabled"><input id="vehicle-system-reminder-enabled" type="checkbox"> Ativar lembrete</label><label for="vehicle-system-reminder-message">Mensagem do lembrete</label><textarea id="vehicle-system-reminder-message" maxlength="240" rows="3" required>Está na hora de conferir seu veículo e manter os registros em dia.</textarea><div class="study-reminder-settings-interval"><label for="vehicle-system-reminder-interval">Repetir a cada (horas)</label><input id="vehicle-system-reminder-interval" type="number" min="1" max="24" step="1" value="2" required><small>Escolha de 1 a 24 horas.</small></div><div class="system-reminder-actions"><button class="primary-button" type="submit">Salvar lembrete</button><button class="subtle-button" type="button" data-delete-system-reminder="vehicle">Excluir lembrete</button></div><p class="study-reminder-settings-status" id="vehicle-system-reminder-status" aria-live="polite"></p></form></section>
               <section class="car-panel panel"><p class="eyebrow">CATEGORIAS</p><h3>Tipos de gastos</h3><p class="car-settings-copy">Crie tipos como pneus, combustível, lavagem ou documentação.</p><form class="car-form" id="car-type-form"><label class="car-wide-field">Nome do tipo<input id="car-type-name" maxlength="40" placeholder="Ex.: Pneus" required></label><button class="primary-button" type="submit">Adicionar tipo</button></form><div id="car-types-list" class="car-types-list"></div></section>
             </div>
           </section>
@@ -220,7 +254,7 @@
                   <article class="finance-insight-card panel"><h3>Receitas e despesas</h3><div id="finance-month-chart" class="finance-month-chart" aria-label="Gráfico comparativo mensal"></div></article>
                   <article class="finance-insight-card panel"><h3>Despesas por categoria</h3><div id="finance-category-chart" class="finance-report-bars"></div></article>
                   <article class="finance-insight-card panel"><h3>Evolução do saldo total</h3><div id="finance-balance-history" class="finance-month-chart"></div></article>
-                  <article class="finance-insight-card panel"><h3>Próximos vencimentos</h3><div id="finance-upcoming-list" class="finance-transactions-list"></div><div class="finance-reminder-controls"><label>Avisar com<select id="finance-reminder-days"><option value="1">1 dia</option><option value="3" selected>3 dias</option><option value="7">7 dias</option></select></label><button class="subtle-button" id="finance-reminder-toggle" type="button">Ativar lembretes</button></div></article>
+                  <article class="finance-insight-card panel"><h3>Próximos vencimentos</h3><div id="finance-upcoming-list" class="finance-transactions-list"></div></article>
                 </section>
                 <div class="finance-workspace">
                   <section class="finance-transactions-card panel" aria-labelledby="finance-transactions-title">
@@ -265,7 +299,6 @@
               <section class="finance-settings-view hidden" id="finance-settings-view" aria-labelledby="finance-settings-title">
                 <p class="eyebrow">PERSONALIZE SEU CONTROLE</p><h3 id="finance-settings-title">Configurações</h3>
                 <p class="finance-settings-intro">Crie categorias e subcategorias para organizar seus gastos. Por exemplo, “Carro” pode ter “Manutenção” e “Gasolina”.</p>
-                <section class="study-reminder-settings panel system-reminder-panel" aria-labelledby="finance-system-reminder-title"><p class="eyebrow">NOTIFICAÇÕES</p><h3 id="finance-system-reminder-title">Lembrete de atividade</h3><p>Receba um aviso se ficar sem abrir Finanças. Ao voltar ao sistema, o prazo reinicia.</p><form class="system-reminder-form" data-system-reminder="finance"><label class="system-reminder-enabled"><input id="finance-system-reminder-enabled" type="checkbox"> Ativar lembrete</label><label for="finance-system-reminder-message">Mensagem do lembrete</label><textarea id="finance-system-reminder-message" maxlength="240" rows="3" required>Está na hora de conferir suas finanças e manter seu planejamento em dia.</textarea><div class="study-reminder-settings-interval"><label for="finance-system-reminder-interval">Repetir a cada (horas)</label><input id="finance-system-reminder-interval" type="number" min="1" max="24" step="1" value="2" required><small>Escolha de 1 a 24 horas.</small></div><div class="system-reminder-actions"><button class="primary-button" type="submit">Salvar lembrete</button><button class="subtle-button" type="button" data-delete-system-reminder="finance">Excluir lembrete</button></div><p class="study-reminder-settings-status" id="finance-system-reminder-status" aria-live="polite"></p></form></section>
                 <div class="finance-settings-grid">
                   <form class="finance-settings-card panel" id="finance-account-form">
                     <h4>Adicionar conta ou carteira</h4><label>Nome<input id="finance-account-name" maxlength="80" placeholder="Ex.: Conta principal" required></label>

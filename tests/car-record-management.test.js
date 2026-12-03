@@ -41,22 +41,22 @@ describe("vehicle record management", () => {
     expect(app).toContain("for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record)");
   });
 
-  it("only bypasses the new reminder-settings load when its schema is missing", () => {
-    const helper = app.match(/function isMissingSystemReminderSchema\(error\) \{[\s\S]*?\n\}/)?.[0];
+  it("only bypasses the new reminder-rules load when its schema is missing", () => {
+    const helper = app.match(/function isMissingNotificationReminderSchema\(error\) \{[\s\S]*?\n\}/)?.[0];
     expect(helper).toBeTruthy();
-    const isMissingSystemReminderSchema = new Function(
-      `${helper}; return isMissingSystemReminderSchema;`
+    const isMissingNotificationReminderSchema = new Function(
+      `${helper}; return isMissingNotificationReminderSchema;`
     )();
 
-    expect(isMissingSystemReminderSchema({
+    expect(isMissingNotificationReminderSchema({
       code: "42P01",
-      message: 'relation "public.system_reminders" does not exist'
+      message: 'relation "public.notification_reminder_rules" does not exist'
     })).toBe(true);
-    expect(isMissingSystemReminderSchema({
+    expect(isMissingNotificationReminderSchema({
       code: "PGRST205",
-      message: "Could not find the table 'public.system_reminders' in the schema cache"
+      message: "Could not find the table 'public.notification_reminder_rules' in the schema cache"
     })).toBe(true);
-    expect(isMissingSystemReminderSchema({
+    expect(isMissingNotificationReminderSchema({
       code: "ECONNRESET",
       message: "Network connection was interrupted"
     })).toBe(false);
@@ -79,7 +79,7 @@ describe("vehicle record management", () => {
   });
 
   it("does not subscribe to optional reminder changes if that table is not installed", () => {
-    expect(app).toContain("{ includeSystemReminders: systemReminderSettingsAvailable }");
-    expect(client).toContain("if (options.includeSystemReminders) tables.push(\"system_reminders\")");
+    expect(app).toContain("{ includeNotificationReminderRules: notificationReminderRulesAvailable }");
+    expect(client).toContain("if (options.includeNotificationReminderRules) tables.push(\"notification_reminder_rules\")");
   });
 });

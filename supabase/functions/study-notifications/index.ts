@@ -12,10 +12,38 @@ type PushSubscriptionRow = {
   auth: string;
 };
 
-type DueSystemReminder = {
+type NotificationReminderRule = {
+  id: string;
   owner_id: string;
-  system_key: "finance" | "vehicle";
+  system_key: "study" | "finance" | "vehicle";
+  condition_type: "inactivity" | "finance_due" | "vehicle_due";
+  reminders_enabled: boolean;
+  interval_hours: number | null;
+  lead_days: number | null;
   reminder_message: string;
+  next_reminder_at: string | null;
+};
+
+type DueEvent = {
+  key: string;
+  description: string | null;
+};
+
+function saoPauloDate(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function addDateDays(date: string, days: number): string {
+  const value = new Date(`${date}T00:00:00Z`);
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
 };
 
 Deno.serve(async (request) => {
@@ -39,17 +67,18 @@ Deno.serve(async (request) => {
     auth: { autoRefreshToken: false, persistSession: false }
   });
   const now = new Date().toISOString();
-  const [warnings, penalties, systemReminders] = await Promise.all([
+  const [warnings, penalties, notificationRules] = await Promise.all([
     supabase.from("study_reminders").select("owner_id,reminder_message")
       .eq("reminders_enabled", true).is("warning_sent_at", null).lte("next_reminder_at", now),
     supabase.from("study_reminders").select("owner_id")
       .eq("reminders_enabled", true).not("warning_sent_at", "is", null).lte("penalty_at", now),
-    supabase.from("system_reminders").select("owner_id,system_key,reminder_message")
-      .eq("reminders_enabled", true).lte("next_reminder_at", now)
+    supabase.from("notification_reminder_rules")
+      .select("id,owner_id,system_key,condition_type,reminders_enabled,interval_hours,lead_days,reminder_message,next_reminder_at")
+      .eq("reminders_enabled", true)
   ]);
   if (warnings.error) throw warnings.error;
   if (penalties.error) throw penalties.error;
-  if (systemReminders.error) throw systemReminders.error;
+  if (notificationRules.error) throw notificationRules.error;
 
   const due: Array<{ reminder: DueReminder; phase: "warning" | "penalty" }> = [
     ...(warnings.data || []).map((reminder) => ({ reminder, phase: "warning" as const })),
@@ -131,41 +160,21 @@ Deno.serve(async (request) => {
     if (delivered) processed++;
   }
 
-  for (const reminder of (systemReminders.data || []) as DueSystemReminder[]) {
-    const { data: subscriptions, error: subscriptionsError } = await supabase
-      .from("study_push_subscriptions")
+  const subscriptionsByOwner = new Map<string, PushSubscriptionRow[]>();
+  async function loadSubscriptions(ownerId: string): Promise<PushSubscriptionRow[]> {
+    const cached = subscriptionsByOwner.get(ownerId);
+    if (cached) return cached;
+    const { data, error } = await supabase.from("study_push_subscriptions")
       .select("endpoint,p256dh,auth")
-      .eq("owner_id", reminder.owner_id);
-    if (subscriptionsError) throw subscriptionsError;
-
-    if (!subscriptions?.length) {
-      const { error } = await supabase.from("system_reminders").update({
-        reminders_enabled: false,
-        next_reminder_at: null,
-        updated_at: new Date().toISOString()
-      }).eq("owner_id", reminder.owner_id).eq("system_key", reminder.system_key);
-      if (error) throw error;
-      continue;
-    }
-
-    const { data, error } = await supabase.rpc("apply_system_reminder", {
-      p_owner_id: reminder.owner_id,
-      p_system_key: reminder.system_key
-    });
+      .eq("owner_id", ownerId);
     if (error) throw error;
-    if (!data?.applied) continue;
+    const subscriptions = (data || []) as PushSubscriptionRow[];
+    subscriptionsByOwner.set(ownerId, subscriptions);
+    return subscriptions;
+  }
 
-    const title = reminder.system_key === "finance" ? "Lembrete de Finanças" : "Lembrete de Veículo";
-    const url = reminder.system_key === "finance"
-      ? "./?systemReminder=finance#financas"
-      : "./?systemReminder=vehicle#carro";
-    const payload = JSON.stringify({
-      title,
-      body: data.reminder_message?.trim() || reminder.reminder_message?.trim() || "Acesse este sistema para manter sua rotina em dia.",
-      tag: `${reminder.system_key}-system-reminder`,
-      url
-    });
-    const results = await Promise.allSettled(subscriptions.map((subscription: PushSubscriptionRow) =>
+  async function deliverPush(subscriptions: PushSubscriptionRow[], payload: string): Promise<boolean> {
+    const results = await Promise.allSettled(subscriptions.map((subscription) =>
       webpush.sendNotification({
         endpoint: subscription.endpoint,
         keys: { p256dh: subscription.p256dh, auth: subscription.auth }
@@ -183,11 +192,111 @@ Deno.serve(async (request) => {
             .delete().eq("endpoint", subscriptions[index].endpoint);
           if (error) throw error;
         } else {
-          console.error("System reminder push delivery failed.", result.reason);
+          console.error("Notification rule push delivery failed.", result.reason);
         }
       }
     }
-    if (delivered) processed++;
+    return delivered;
+  }
+
+  async function getDueEvents(rule: NotificationReminderRule): Promise<DueEvent[]> {
+    const dueDate = addDateDays(saoPauloDate(new Date()), rule.lead_days || 0);
+    if (rule.condition_type === "finance_due") {
+      const [transactions, installments] = await Promise.all([
+        supabase.from("finance_transactions")
+          .select("id,description,due_date,transaction_date")
+          .eq("owner_id", rule.owner_id)
+          .in("status", ["pending", "forecast", "overdue"])
+          .is("deleted_at", null)
+          .or(`due_date.eq.${dueDate},and(due_date.is.null,transaction_date.eq.${dueDate})`),
+        supabase.from("finance_debt_installments")
+          .select("id,installment_number,due_date")
+          .eq("owner_id", rule.owner_id)
+          .in("status", ["pending", "partial"])
+          .eq("due_date", dueDate)
+      ]);
+      if (transactions.error) throw transactions.error;
+      if (installments.error) throw installments.error;
+      return [
+        ...(transactions.data || []).map((item) => ({
+          key: `finance-transaction:${item.id}:${dueDate}`,
+          description: item.description || "Conta financeira"
+        })),
+        ...(installments.data || []).map((item) => ({
+          key: `finance-installment:${item.id}:${dueDate}`,
+          description: `Parcela ${item.installment_number}`
+        }))
+      ];
+    }
+    if (rule.condition_type === "vehicle_due") {
+      const { data, error } = await supabase.from("vehicle_records")
+        .select("id,record_type,description,due_date")
+        .eq("owner_id", rule.owner_id)
+        .in("record_type", ["maintenance", "insurance"])
+        .eq("status", "pending")
+        .is("deleted_at", null)
+        .eq("due_date", dueDate);
+      if (error) throw error;
+      return (data || []).map((item) => ({
+        key: `vehicle-record:${item.id}:${dueDate}`,
+        description: item.description || (item.record_type === "insurance" ? "Seguro do veículo" : "Manutenção do veículo")
+      }));
+    }
+    return [];
+  }
+
+  const rules = (notificationRules.data || []) as NotificationReminderRule[];
+  for (const rule of rules) {
+    let dueEvents: DueEvent[] = [];
+    if (rule.condition_type === "inactivity") {
+      if (!rule.next_reminder_at || Date.parse(rule.next_reminder_at) > Date.parse(now)) continue;
+    } else {
+      dueEvents = await getDueEvents(rule);
+      if (!dueEvents.length) continue;
+    }
+
+    const subscriptions = await loadSubscriptions(rule.owner_id);
+    if (!subscriptions.length) continue;
+
+    const title = rule.system_key === "study"
+      ? "Lembrete de Estudos"
+      : rule.system_key === "finance" ? "Lembrete de Finanças" : "Lembrete de Meu Carro";
+    const url = rule.system_key === "study"
+      ? "./#estudos"
+      : rule.system_key === "finance" ? "./?systemReminder=finance#financas" : "./?systemReminder=vehicle#carro";
+
+    if (rule.condition_type === "inactivity") {
+      const { data, error } = await supabase.rpc("apply_notification_reminder", { p_rule_id: rule.id });
+      if (error) throw error;
+      if (!data?.applied) continue;
+      const payload = JSON.stringify({
+        title,
+        body: data.reminder_message?.trim() || rule.reminder_message,
+        tag: `notification-rule-${rule.id}`,
+        url
+      });
+      if (await deliverPush(subscriptions, payload)) processed++;
+      continue;
+    }
+
+    const dueDate = addDateDays(saoPauloDate(new Date()), rule.lead_days || 0);
+    for (const event of dueEvents) {
+      const { data, error } = await supabase.rpc("apply_notification_event_reminder", {
+        p_rule_id: rule.id,
+        p_event_key: event.key
+      });
+      if (error) throw error;
+      if (!data?.applied) continue;
+      const body = [data.reminder_message?.trim() || rule.reminder_message, event.description, `Vencimento: ${dueDate}`]
+        .filter(Boolean).join(" · ");
+      const payload = JSON.stringify({
+        title,
+        body,
+        tag: `notification-rule-${rule.id}-${event.key}`,
+        url
+      });
+      if (await deliverPush(subscriptions, payload)) processed++;
+    }
   }
 
   return Response.json({ processed });

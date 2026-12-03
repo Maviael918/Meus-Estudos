@@ -23,16 +23,11 @@ let studyRemindersEnabled = false;
 const DEFAULT_STUDY_REMINDER_INTERVAL_HOURS = 2;
 const DEFAULT_STUDY_REMINDER_MESSAGE = "Você tem metas de estudo para alcançar. Reserve um tempo para estudar agora e continue avançando!";
 const DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS = 2;
-const DEFAULT_SYSTEM_REMINDER_MESSAGES = {
-  finance: "Está na hora de conferir suas finanças e manter seu planejamento em dia.",
-  vehicle: "Está na hora de conferir seu veículo e manter os registros em dia."
-};
-let systemReminderSettings = {
-  finance: { enabled: false, intervalHours: DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS, message: DEFAULT_SYSTEM_REMINDER_MESSAGES.finance },
-  vehicle: { enabled: false, intervalHours: DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS, message: DEFAULT_SYSTEM_REMINDER_MESSAGES.vehicle }
-};
-let systemReminderSettingsAvailable = true;
-let systemReminderSettingsDirty = { finance: false, vehicle: false };
+const NOTIFICATION_REMINDER_LIMITS = { study: 4, finance: 5, vehicle: 5 };
+const NOTIFICATION_REMINDER_SCHEMA_NOTICE = "O Supabase não encontrou a tabela de regras. Confirme se a migração 20261203120000_multiple_notification_reminder_rules.sql foi aplicada neste projeto; se já foi, atualize o cache da API com NOTIFY pgrst, 'reload schema'.";
+let notificationReminderRules = [];
+let notificationReminderRulesAvailable = true;
+let notificationReminderActivitySyncing = false;
 let activeReminderSystem = "study";
 let studyReminderIntervalHours = DEFAULT_STUDY_REMINDER_INTERVAL_HOURS;
 let studyReminderMessage = DEFAULT_STUDY_REMINDER_MESSAGE;
@@ -46,7 +41,6 @@ let studyTimerInterval;
 let studyTimerHeartbeat;
 let studyReminderActivitySyncing = false;
 let systemReminderActivityHeartbeat;
-let systemReminderActivitySyncing = false;
 let selectedAnswer = null;
 let activeStudyQuestion = null;
 let activeStudyModal = null;
@@ -175,12 +169,6 @@ function localDateInputValue(date = new Date()) {
   return studyDateValue(date);
 }
 
-function addDaysToDateValue(dateValue, days) {
-  const [year, month, day] = dateValue.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + days, 12));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
-}
-
 function startBrasiliaClock() {
   const timeFormatter = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
   const dateFormatter = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "short" });
@@ -226,16 +214,23 @@ async function refreshRealtimeChanges(ownerId, tables) {
       updateStudyPointState(state);
     })());
   }
-  if (tables.has("system_reminders")) {
+  if (tables.has("notification_reminder_rules")) {
     tasks.push((async () => {
-      const settings = await window.supabaseApp.loadSystemReminderSettings(ownerId);
+      const rules = await window.supabaseApp.loadNotificationReminderRules(ownerId);
       if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId) return;
-      const remindersWereEnabled = Object.values(systemReminderSettings).some((item) => item.enabled);
-      systemReminderSettings = normalizeSystemReminderSettings(settings);
-      const remindersAreEnabled = Object.values(systemReminderSettings).some((item) => item.enabled);
-      if (remindersWereEnabled !== remindersAreEnabled) syncSystemReminderActivityHeartbeat();
-      renderSystemReminderSettings("finance");
-      renderSystemReminderSettings("vehicle");
+      const previousSettings = JSON.stringify(notificationReminderRules.map((rule) => [
+        rule.id, rule.system_key, rule.condition_type, rule.reminders_enabled,
+        rule.interval_hours, rule.lead_days, rule.reminder_message
+      ]));
+      notificationReminderRules = normalizeNotificationReminderRules(rules);
+      const nextSettings = JSON.stringify(notificationReminderRules.map((rule) => [
+        rule.id, rule.system_key, rule.condition_type, rule.reminders_enabled,
+        rule.interval_hours, rule.lead_days, rule.reminder_message
+      ]));
+      if (previousSettings !== nextSettings) {
+        syncSystemReminderActivityHeartbeat();
+        renderNotificationReminderOverview();
+      }
     })());
   }
   if ([...tables].some((table) => table.startsWith("finance_"))) {
@@ -300,7 +295,7 @@ async function startRealtimeSync(ownerId) {
           setRealtimeStatus("error", "Sincronização em tempo real indisponível");
         } else if (status === "CLOSED") setRealtimeStatus("connecting", "Reconectando ao Supabase…");
       }
-    }, { includeSystemReminders: systemReminderSettingsAvailable });
+    }, { includeNotificationReminderRules: notificationReminderRulesAvailable });
   } catch (error) {
     console.error("Não foi possível iniciar a sincronização em tempo real.", error);
     setRealtimeStatus("error", "Sincronização em tempo real indisponível");
@@ -630,36 +625,6 @@ function savePersonalFinanceTransactions() {
   }
 }
 
-async function dispatchFinanceReminders() {
-  if (!("Notification" in window) || Notification.permission !== "granted" || localStorage.getItem("meus-estudos-financas-lembretes-v1") !== "true") return;
-  const days = Number(localStorage.getItem("meus-estudos-financas-lembrete-dias-v1") || 3);
-  const today = localDateInputValue();
-  const limit = addDaysToDateValue(today, days);
-  const commitments = [
-    ...personalFinanceTransactions.filter((item) => ["pending", "forecast", "overdue"].includes(financeTransactionState(item))).map((item) => ({ id: item.id, date: item.dueDate || item.date })),
-    ...personalFinanceInstallments.filter((item) => !["paid", "cancelled"].includes(item.status)).map((item) => ({ id: item.id, date: item.due_date }))
-  ].filter((item) => item.date >= today && item.date <= limit);
-  const sent = new Set(JSON.parse(localStorage.getItem("meus-estudos-financas-lembrete-enviado-v1") || "[]"));
-  const fresh = commitments.filter((item) => !sent.has(`${item.id}:${item.date}`));
-  if (!fresh.length) return;
-  try {
-    const options = {
-      body: `Você tem ${fresh.length} compromisso(s) financeiro(s) nos próximos ${days} dia(s).`,
-      tag: "finance-upcoming",
-      icon: "./icons/study-icon-192.png",
-      data: { url: "./#financas" }
-    };
-    const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.ready : null;
-    if (registration && typeof registration.showNotification === "function") {
-      await registration.showNotification("Lembrete financeiro", options);
-    } else {
-      new Notification("Lembrete financeiro", options);
-    }
-    const allSent = [...sent, ...fresh.map((item) => `${item.id}:${item.date}`)].slice(-500);
-    localStorage.setItem("meus-estudos-financas-lembrete-enviado-v1", JSON.stringify(allSent));
-  } catch (error) { console.warn("Não foi possível mostrar o lembrete financeiro.", error); }
-}
-
 function renderPersonalFinance() {
   const selectedMonth = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
   const monthTransactions = personalFinanceTransactions.filter((item) => item.date.slice(0, 7) === selectedMonth);
@@ -732,9 +697,6 @@ function renderPersonalFinance() {
   const upcoming = [...transactionUpcoming, ...debtUpcoming].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5);
   if (!upcoming.length) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Nenhum vencimento pendente cadastrado."; upcomingList.append(empty); }
   else for (const item of upcoming) upcomingList.append(financeRouteTransactionRow(item));
-  byId("finance-reminder-days").value = localStorage.getItem("meus-estudos-financas-lembrete-dias-v1") || "3";
-  byId("finance-reminder-toggle").textContent = localStorage.getItem("meus-estudos-financas-lembretes-v1") === "true" ? "Lembretes ativados" : "Ativar lembretes";
-  dispatchFinanceReminders();
   renderFinanceAccountOptions();
 
   const list = byId("personal-finance-transactions");
@@ -1653,29 +1615,31 @@ function recordStudyReminderActivity() {
     studyReminderActivitySyncing = false;
   });
 }
-function recordSystemReminderActivity(systemKey) {
-  if (!cloudUser || !studyCloudReady || !systemReminderSettings[systemKey]?.enabled || systemReminderActivitySyncing) return;
+function recordNotificationReminderActivity(systemKey) {
+  if (!cloudUser || !studyCloudReady || notificationReminderActivitySyncing
+    || !notificationReminderRules.some((rule) => rule.system_key === systemKey
+      && rule.condition_type === "inactivity" && rule.reminders_enabled)) return;
   const ownerId = cloudUser.id;
-  systemReminderActivitySyncing = true;
+  notificationReminderActivitySyncing = true;
   studyPointSaveChain = studyPointSaveChain.then(() => {
-    if (cloudUser?.id !== ownerId || !systemReminderSettings[systemKey]?.enabled) return;
-    return window.supabaseApp.recordSystemReminderActivity(systemKey);
+    if (cloudUser?.id !== ownerId) return;
+    return window.supabaseApp.recordNotificationReminderActivity(systemKey);
   }).catch((error) => {
     console.error(`Não foi possível atualizar a atividade dos lembretes de ${systemKey}.`, error);
   }).finally(() => {
-    systemReminderActivitySyncing = false;
+    notificationReminderActivitySyncing = false;
   });
 }
 function recordActiveSystemReminderActivity() {
   if (document.visibilityState !== "visible") return;
   if (activeReminderSystem === "study") recordStudyReminderActivity();
-  else recordSystemReminderActivity(activeReminderSystem);
+  recordNotificationReminderActivity(activeReminderSystem);
 }
 function syncSystemReminderActivityHeartbeat() {
   window.clearInterval(systemReminderActivityHeartbeat);
   systemReminderActivityHeartbeat = undefined;
   const hasEnabledReminder = studyRemindersEnabled
-    || Object.values(systemReminderSettings).some((settings) => settings.enabled);
+    || notificationReminderRules.some((rule) => rule.reminders_enabled && rule.condition_type === "inactivity");
   if (!cloudUser || !studyCloudReady || !hasEnabledReminder) return;
   recordActiveSystemReminderActivity();
   systemReminderActivityHeartbeat = window.setInterval(() => {
@@ -1796,7 +1760,7 @@ async function ensureStudyPushSubscription() {
 }
 async function cleanupStudyPushSubscriptionIfUnused() {
   const hasEnabledReminder = studyRemindersEnabled
-    || Object.values(systemReminderSettings).some((settings) => settings.enabled);
+    || notificationReminderRules.some((rule) => rule.reminders_enabled);
   if (hasEnabledReminder || !("serviceWorker" in navigator)) return;
   const registration = await navigator.serviceWorker.ready;
   const subscription = await registration.pushManager.getSubscription();
@@ -1834,44 +1798,189 @@ function renderStudyReminderSettings() {
   byId("study-reminder-message").value = studyReminderMessage;
   byId("study-reminder-interval").value = String(studyReminderIntervalHours);
 }
-function renderSystemReminderSettings(systemKey) {
-  if (systemReminderSettingsDirty[systemKey]) return;
-  const prefix = `${systemKey}-system-reminder`;
-  const status = byId(`${prefix}-status`);
-  if (!systemReminderSettingsAvailable) {
-    status.textContent = "Aplique a migração de lembretes por sistema no Supabase para usar esta opção.";
-    status.classList.add("is-error");
-    return;
+function reminderIntervalLabel(intervalHours) {
+  return `${intervalHours} ${intervalHours === 1 ? "hora" : "horas"}`;
+}
+function notificationReminderRuleDescription(rule) {
+  const systemName = { study: "Estudos", finance: "Finanças", vehicle: "Meu Carro" }[rule.system_key];
+  if (rule.condition_type === "inactivity") {
+    return `Após ${reminderIntervalLabel(rule.interval_hours)} sem abrir ${systemName}; abrir o sistema reinicia a regra. O aviso dispara uma vez por período.`;
   }
-  status.textContent = "";
-  status.classList.remove("is-error");
-  const settings = systemReminderSettings[systemKey];
-  byId(`${prefix}-enabled`).checked = settings.enabled;
-  byId(`${prefix}-message`).value = settings.message;
-  byId(`${prefix}-interval`).value = String(settings.intervalHours);
+  const eventName = rule.system_key === "finance" ? "conta ou parcela" : "manutenção ou seguro";
+  const lead = rule.lead_days === 0 ? "no dia do vencimento" : `${rule.lead_days} ${rule.lead_days === 1 ? "dia" : "dias"} antes do vencimento`;
+  return `Quando houver ${eventName} pendente, avisar ${lead}. Um aviso por item.`;
 }
-function setSystemReminderSettingsDirty(systemKey) {
-  systemReminderSettingsDirty[systemKey] = true;
+function appendNotificationReminderDetail(parent, label, value) {
+  const paragraph = document.createElement("p");
+  const strong = document.createElement("strong");
+  strong.textContent = `${label}: `;
+  const text = document.createElement("span");
+  text.textContent = value;
+  paragraph.append(strong, text);
+  parent.append(paragraph);
 }
-async function saveSystemReminderSettings(event) {
+function renderNotificationReminderOverview() {
+  const list = byId("notification-reminder-list");
+  if (!list) return;
+  list.replaceChildren();
+  const systems = [
+    { key: "study", title: "Estudos", cap: NOTIFICATION_REMINDER_LIMITS.study },
+    { key: "finance", title: "Finanças", cap: NOTIFICATION_REMINDER_LIMITS.finance },
+    { key: "vehicle", title: "Meu Carro", cap: NOTIFICATION_REMINDER_LIMITS.vehicle }
+  ];
+  for (const system of systems) {
+    const card = document.createElement("article");
+    card.className = "notification-reminder-card";
+    const heading = document.createElement("div");
+    heading.className = "notification-reminder-heading";
+    const title = document.createElement("h4");
+    title.textContent = system.title;
+    const state = document.createElement("span");
+    state.className = "notification-reminder-state";
+    state.textContent = !cloudUser ? "Entre na conta" : !notificationReminderRulesAvailable ? "Migração necessária" : "Gerenciável";
+    heading.append(title, state);
+    card.append(heading);
+    if (system.key === "study") {
+      const special = document.createElement("div");
+      special.className = "notification-rule-item notification-special-study-rule";
+      const specialTitle = document.createElement("strong");
+      specialTitle.textContent = "Lembrete de pontos";
+      special.append(specialTitle);
+      appendNotificationReminderDetail(special, "Estado", cloudUser ? studyRemindersEnabled ? "Ativo" : "Pausado" : "Entre na conta para carregar");
+      appendNotificationReminderDetail(special, "Condição", cloudUser
+        ? `Após ${reminderIntervalLabel(studyReminderIntervalHours)} sem atividade; se não voltar até 30 minutos após o aviso, poderá haver desconto de até 4 pontos.`
+        : "Entre na conta para carregar a configuração.");
+      appendNotificationReminderDetail(special, "Mensagem", cloudUser ? studyReminderMessage : "Entre na conta para carregar a mensagem.");
+      const configureStudy = document.createElement("button");
+      configureStudy.type = "button";
+      configureStudy.className = "text-button";
+      configureStudy.dataset.configureStudyReminder = "true";
+      configureStudy.textContent = "Configurar lembrete de pontos";
+      special.append(configureStudy);
+      card.append(special);
+    }
+
+    if (!cloudUser) {
+      const note = document.createElement("p");
+      note.textContent = "Entre na conta para visualizar e gerenciar as regras salvas.";
+      card.append(note);
+    } else if (!notificationReminderRulesAvailable) {
+      const note = document.createElement("p");
+      note.textContent = NOTIFICATION_REMINDER_SCHEMA_NOTICE;
+      card.append(note);
+    } else {
+      const systemRules = notificationReminderRules.filter((rule) => rule.system_key === system.key);
+      const ruleList = document.createElement("div");
+      ruleList.className = "notification-rule-list";
+      if (!systemRules.length) {
+        const empty = document.createElement("p");
+        empty.textContent = "Nenhuma regra adicional configurada.";
+        ruleList.append(empty);
+      }
+      for (const rule of systemRules) {
+        const item = document.createElement("article");
+        item.className = "notification-rule-item";
+        const ruleHeading = document.createElement("div");
+        ruleHeading.className = "notification-reminder-heading";
+        const ruleTitle = document.createElement("strong");
+        ruleTitle.textContent = rule.condition_type === "inactivity"
+          ? "Sem abrir o sistema"
+          : system.key === "finance" ? "Vencimento financeiro" : "Manutenção ou seguro";
+        const ruleState = document.createElement("span");
+        ruleState.className = "notification-reminder-state";
+        ruleState.textContent = rule.reminders_enabled ? "Ativo" : "Pausado";
+        ruleHeading.append(ruleTitle, ruleState);
+        item.append(ruleHeading);
+        appendNotificationReminderDetail(item, "Condição", notificationReminderRuleDescription(rule));
+        appendNotificationReminderDetail(item, "Mensagem", rule.reminder_message);
+        const actions = document.createElement("div");
+        actions.className = "notification-rule-actions";
+        const edit = document.createElement("button");
+        edit.type = "button";
+        edit.className = "text-button";
+        edit.dataset.editNotificationRule = rule.id;
+        edit.textContent = "Editar";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "text-button";
+        remove.dataset.deleteNotificationRule = rule.id;
+        remove.textContent = "Excluir";
+        actions.append(edit, remove);
+        item.append(actions);
+        ruleList.append(item);
+      }
+      card.append(ruleList);
+      const add = document.createElement("button");
+      add.type = "button";
+      add.className = "primary-button notification-rule-add";
+      add.dataset.addNotificationRule = system.key;
+      add.textContent = `Adicionar regra (${systemRules.length}/${system.cap})`;
+      add.disabled = systemRules.length >= system.cap;
+      card.append(add);
+    }
+    list.append(card);
+  }
+}
+function openNotificationReminderSettings(systemKey) {
+  if (systemKey === "study") {
+    const panel = byId("study-reminder-settings");
+    if (panel.classList.contains("hidden")) toggleStudyReminderSettings();
+    panel.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+function notificationRuleConditionOptions(systemKey) {
+  const options = [{ value: "inactivity", label: "Se o sistema ficar sem abrir" }];
+  if (systemKey === "finance") options.push({ value: "finance_due", label: "Vencimento de conta ou parcela" });
+  if (systemKey === "vehicle") options.push({ value: "vehicle_due", label: "Vencimento de manutenção ou seguro" });
+  return options;
+}
+function updateNotificationRuleConditionFields() {
+  const isInactivity = byId("notification-rule-condition").value === "inactivity";
+  byId("notification-rule-interval-field").classList.toggle("hidden", !isInactivity);
+  byId("notification-rule-lead-field").classList.toggle("hidden", isInactivity);
+  byId("notification-rule-interval").required = isInactivity;
+  byId("notification-rule-lead-days").required = !isInactivity;
+}
+function openNotificationRuleDialog(systemKey, rule = null) {
+  const condition = byId("notification-rule-condition");
+  condition.replaceChildren();
+  for (const optionData of notificationRuleConditionOptions(systemKey)) {
+    const option = document.createElement("option");
+    option.value = optionData.value;
+    option.textContent = optionData.label;
+    condition.append(option);
+  }
+  byId("notification-rule-id").value = rule?.id || "";
+  byId("notification-rule-system").value = systemKey;
+  condition.value = rule?.condition_type || "inactivity";
+  byId("notification-rule-interval").value = String(rule?.interval_hours || DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS);
+  byId("notification-rule-lead-days").value = String(rule?.lead_days ?? 1);
+  byId("notification-rule-message").value = rule?.reminder_message || {
+    study: "Está na hora de voltar aos estudos e continuar avançando.",
+    finance: "Confira seus próximos vencimentos financeiros.",
+    vehicle: "Confira as próximas manutenções e os vencimentos do seu veículo."
+  }[systemKey];
+  byId("notification-rule-enabled").checked = rule?.reminders_enabled !== false;
+  const systemName = { study: "Estudos", finance: "Finanças", vehicle: "Meu Carro" }[systemKey];
+  byId("notification-rule-dialog-title").textContent = `${rule ? "Editar regra" : "Nova regra"} — ${systemName}`;
+  byId("notification-rule-status").textContent = "";
+  byId("notification-rule-status").classList.remove("is-error");
+  updateNotificationRuleConditionFields();
+  byId("notification-rule-dialog").showModal();
+}
+async function saveNotificationReminderRule(event) {
   event.preventDefault();
-  const form = event.currentTarget;
-  const systemKey = form.dataset.systemReminder;
-  const prefix = `${systemKey}-system-reminder`;
-  const status = byId(`${prefix}-status`);
-  const submit = form.querySelector('button[type="submit"]');
-  const enabled = byId(`${prefix}-enabled`).checked;
-  const intervalHours = Number(byId(`${prefix}-interval`).value);
-  const message = byId(`${prefix}-message`).value.trim();
+  const status = byId("notification-rule-status");
+  const submit = byId("notification-rule-submit");
+  const conditionType = byId("notification-rule-condition").value;
+  const systemKey = byId("notification-rule-system").value;
+  const intervalHours = conditionType === "inactivity" ? Number(byId("notification-rule-interval").value) : null;
+  const leadDays = conditionType === "inactivity" ? null : Number(byId("notification-rule-lead-days").value);
+  const message = byId("notification-rule-message").value.trim();
   status.textContent = "";
   status.classList.remove("is-error");
-  if (!systemReminderSettingsAvailable) {
-    status.textContent = "Aplique a migração de lembretes por sistema no Supabase para usar esta opção.";
-    status.classList.add("is-error");
-    return;
-  }
   if (!cloudUser) {
-    showToast("Entre na sua conta para configurar notificações.");
+    showToast("Entre na sua conta para configurar regras de notificação.");
     showAuthModal();
     return;
   }
@@ -1879,8 +1988,18 @@ async function saveSystemReminderSettings(event) {
     showToast("Aguarde a sincronização do seu progresso.");
     return;
   }
-  if (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 24) {
+  if (!notificationReminderRulesAvailable) {
+    status.textContent = NOTIFICATION_REMINDER_SCHEMA_NOTICE;
+    status.classList.add("is-error");
+    return;
+  }
+  if (conditionType === "inactivity" && (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 24)) {
     status.textContent = "Escolha um intervalo entre 1 e 24 horas.";
+    status.classList.add("is-error");
+    return;
+  }
+  if (conditionType !== "inactivity" && (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > 30)) {
+    status.textContent = "Escolha uma antecedência entre 0 e 30 dias.";
     status.classList.add("is-error");
     return;
   }
@@ -1891,40 +2010,36 @@ async function saveSystemReminderSettings(event) {
   }
   submit.disabled = true;
   try {
-    if (enabled && !await ensureStudyPushSubscription()) return;
-    const state = await window.supabaseApp.updateSystemReminderSettings(systemKey, enabled, intervalHours, message);
-    systemReminderSettings[systemKey] = {
-      enabled: state.reminders_enabled === true,
-      intervalHours: state.reminder_interval_hours,
-      message: state.reminder_message
-    };
-    systemReminderSettingsDirty[systemKey] = false;
-    renderSystemReminderSettings(systemKey);
+    if (byId("notification-rule-enabled").checked && !await ensureStudyPushSubscription()) return;
+    const savedRule = await window.supabaseApp.saveNotificationReminderRule({
+      id: byId("notification-rule-id").value || null,
+      systemKey,
+      conditionType,
+      intervalHours,
+      leadDays,
+      enabled: byId("notification-rule-enabled").checked,
+      message
+    });
+    notificationReminderRules = normalizeNotificationReminderRules([
+      ...notificationReminderRules.filter((rule) => rule.id !== savedRule.id),
+      savedRule
+    ]);
+    byId("notification-rule-dialog").close();
+    renderNotificationReminderOverview();
     syncSystemReminderActivityHeartbeat();
-    if (!enabled) await cleanupStudyPushSubscriptionIfUnused();
-    status.textContent = enabled
-      ? "Lembrete salvo. O prazo começa novamente a partir de agora."
-      : "Lembrete pausado.";
+    if (!byId("notification-rule-enabled").checked) await cleanupStudyPushSubscriptionIfUnused();
+    showToast("Regra de notificação salva.");
   } catch (error) {
-    console.error(`Não foi possível salvar o lembrete de ${systemKey}.`, error);
-    status.textContent = error.message || "Não foi possível salvar o lembrete. Tente novamente.";
+    console.error("Não foi possível salvar a regra de notificação.", error);
+    status.textContent = error.message || "Não foi possível salvar a regra. Tente novamente.";
     status.classList.add("is-error");
   } finally {
     submit.disabled = false;
   }
 }
-async function deleteSystemReminderSettings(systemKey) {
-  const prefix = `${systemKey}-system-reminder`;
-  const status = byId(`${prefix}-status`);
-  status.textContent = "";
-  status.classList.remove("is-error");
-  if (!systemReminderSettingsAvailable) {
-    status.textContent = "Aplique a migração de lembretes por sistema no Supabase para usar esta opção.";
-    status.classList.add("is-error");
-    return;
-  }
+async function deleteNotificationReminderRule(ruleId) {
   if (!cloudUser) {
-    showToast("Entre na sua conta para excluir este lembrete.");
+    showToast("Entre na sua conta para excluir esta regra.");
     showAuthModal();
     return;
   }
@@ -1932,19 +2047,17 @@ async function deleteSystemReminderSettings(systemKey) {
     showToast("Aguarde a sincronização do seu progresso.");
     return;
   }
-  if (!window.confirm("Excluir este lembrete? A configuração e os avisos pendentes serão removidos.")) return;
+  if (!window.confirm("Excluir esta regra de notificação?")) return;
   try {
-    await window.supabaseApp.deleteSystemReminderSettings(systemKey);
-    systemReminderSettings[systemKey] = defaultSystemReminderSettings()[systemKey];
-    systemReminderSettingsDirty[systemKey] = false;
-    renderSystemReminderSettings(systemKey);
+    await window.supabaseApp.deleteNotificationReminderRule(ruleId);
+    notificationReminderRules = notificationReminderRules.filter((rule) => rule.id !== ruleId);
+    renderNotificationReminderOverview();
     syncSystemReminderActivityHeartbeat();
     await cleanupStudyPushSubscriptionIfUnused();
-    status.textContent = "Lembrete excluído.";
+    showToast("Regra de notificação excluída.");
   } catch (error) {
-    console.error(`Não foi possível excluir o lembrete de ${systemKey}.`, error);
-    status.textContent = error.message || "Não foi possível excluir o lembrete. Tente novamente.";
-    status.classList.add("is-error");
+    console.error("Não foi possível excluir a regra de notificação.", error);
+    showToast(error.message || "Não foi possível excluir a regra. Tente novamente.");
   }
 }
 async function deleteStudyReminderSettings() {
@@ -2042,6 +2155,7 @@ function updateSelectedQuestionCount() {
 function renderStudy() {
   renderAchievementGallery();
   renderStudyReminderSettings();
+  renderNotificationReminderOverview();
   byId("study-access-note").textContent = cloudUser ? "Seu progresso está sincronizado com sua conta." : "Seu progresso fica salvo neste dispositivo. Entre para sincronizá-lo entre dispositivos.";
   byId("account-label").textContent = cloudUser ? "Sair" : "Entrar";
   byId("account-button").setAttribute("aria-label", cloudUser ? "Sair da conta" : "Entrar ou criar conta");
@@ -2121,33 +2235,34 @@ function setAuthMode(mode) {
   byId("auth-password").autocomplete = signingUp ? "new-password" : "current-password";
   byId("auth-feedback").textContent = ""; byId("auth-feedback").className = "auth-feedback";
 }
-function defaultSystemReminderSettings() {
-  return {
-    finance: { enabled: false, intervalHours: DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS, message: DEFAULT_SYSTEM_REMINDER_MESSAGES.finance },
-    vehicle: { enabled: false, intervalHours: DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS, message: DEFAULT_SYSTEM_REMINDER_MESSAGES.vehicle }
-  };
-}
-function isMissingSystemReminderSchema(error) {
+function isMissingNotificationReminderSchema(error) {
   const message = `${error?.message || ""} ${error?.details || ""}`;
   return ["42P01", "PGRST204", "PGRST205"].includes(error?.code)
-    && /system_reminders/i.test(message)
-    || /could not find the table ['"]public\.system_reminders['"] in the schema cache/i.test(message);
+    && /notification_reminder_rules/i.test(message)
+    || /could not find the table ['"]public\.notification_reminder_rules['"] in the schema cache/i.test(message);
 }
-function normalizeSystemReminderSettings(rows) {
-  const settings = defaultSystemReminderSettings();
-  for (const row of rows || []) {
-    if (!Object.prototype.hasOwnProperty.call(settings, row.system_key)) continue;
-    settings[row.system_key] = {
-      enabled: row.reminders_enabled === true,
-      intervalHours: Number.isSafeInteger(row.reminder_interval_hours) && row.reminder_interval_hours >= 1 && row.reminder_interval_hours <= 24
-        ? row.reminder_interval_hours
+function normalizeNotificationReminderRules(rows) {
+  const allowed = {
+    study: new Set(["inactivity"]),
+    finance: new Set(["inactivity", "finance_due"]),
+    vehicle: new Set(["inactivity", "vehicle_due"])
+  };
+  return (rows || []).filter((row) => allowed[row.system_key]?.has(row.condition_type))
+    .map((row) => ({
+      id: row.id,
+      system_key: row.system_key,
+      condition_type: row.condition_type,
+      reminders_enabled: row.reminders_enabled === true,
+      interval_hours: Number.isSafeInteger(row.interval_hours) && row.interval_hours >= 1 && row.interval_hours <= 24
+        ? row.interval_hours
         : DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS,
-      message: typeof row.reminder_message === "string" && row.reminder_message.trim()
+      lead_days: Number.isSafeInteger(row.lead_days) && row.lead_days >= 0 && row.lead_days <= 30
+        ? row.lead_days
+        : 0,
+      reminder_message: typeof row.reminder_message === "string" && row.reminder_message.trim()
         ? row.reminder_message.trim()
-        : DEFAULT_SYSTEM_REMINDER_MESSAGES[row.system_key]
-    };
-  }
-  return settings;
+        : "Acesse este sistema para manter sua rotina em dia."
+    }));
 }
 async function activateUser(user) {
   window.clearInterval(systemReminderActivityHeartbeat);
@@ -2163,17 +2278,14 @@ async function activateUser(user) {
     studyProgress.achievements.studyRemainderSeconds
   );
   try {
-    systemReminderSettings = normalizeSystemReminderSettings(await window.supabaseApp.loadSystemReminderSettings(user.id));
-    systemReminderSettingsAvailable = true;
+    notificationReminderRules = normalizeNotificationReminderRules(await window.supabaseApp.loadNotificationReminderRules(user.id));
+    notificationReminderRulesAvailable = true;
   } catch (error) {
-    if (!isMissingSystemReminderSchema(error)) throw error;
-    systemReminderSettings = defaultSystemReminderSettings();
-    systemReminderSettingsAvailable = false;
-    console.error("A migração de lembretes por sistema ainda não foi aplicada no Supabase.", error);
+    if (!isMissingNotificationReminderSchema(error)) throw error;
+    notificationReminderRules = [];
+    notificationReminderRulesAvailable = false;
+    console.error("O Supabase não encontrou a tabela de regras múltiplas de notificação.", error);
   }
-  systemReminderSettingsDirty = { finance: false, vehicle: false };
-  renderSystemReminderSettings("finance");
-  renderSystemReminderSettings("vehicle");
   studyPointBalance = pointState.points;
   studyRemindersEnabled = pointState.reminders_enabled === true;
   studyReminderIntervalHours = Number.isSafeInteger(pointState.reminder_interval_hours) && pointState.reminder_interval_hours >= 1 && pointState.reminder_interval_hours <= 24
@@ -2194,7 +2306,7 @@ async function activateUser(user) {
   await setCarUser(user);
   await startRealtimeSync(user.id);
   renderStudy(); closeAuthModal(); syncStudyTimerState(); showToast(saved ? "Progresso de estudos carregado." : "Conta conectada. Seu progresso será sincronizado.");
-  if (!systemReminderSettingsAvailable) showToast("Conta conectada. Aplique a migração de lembretes por sistema no Supabase para liberar Finanças e Meu Carro.");
+  if (!notificationReminderRulesAvailable) showToast(NOTIFICATION_REMINDER_SCHEMA_NOTICE);
 }
 async function initializeSupabase() {
   try {
@@ -2217,12 +2329,9 @@ async function handleAccountClick() {
     studyReminderIntervalHours = DEFAULT_STUDY_REMINDER_INTERVAL_HOURS;
     studyReminderMessage = DEFAULT_STUDY_REMINDER_MESSAGE;
     studyReminderSettingsDirty = false;
-    systemReminderSettings = defaultSystemReminderSettings();
-    systemReminderSettingsAvailable = true;
-    systemReminderSettingsDirty = { finance: false, vehicle: false };
+    notificationReminderRules = [];
+    notificationReminderRulesAvailable = true;
     activeReminderSystem = "study";
-    renderSystemReminderSettings("finance");
-    renderSystemReminderSettings("vehicle");
     studyTimeSeconds = studyProgress.achievements.studySeconds;
     studyTimeRemainderSeconds = studyProgress.achievements.studyRemainderSeconds;
     await window.financeApp?.setUser(null); await setCarUser(null); setAccountButton(); setRealtimeStatusDisplay("local", "Somente neste dispositivo"); renderStudy(); showToast("Você saiu da conta. Seu progresso local continua neste dispositivo.");
@@ -2263,29 +2372,6 @@ byId("finance-show-settings").addEventListener("click", () => showFinanceView("s
 byId("finance-theme-toggle").addEventListener("click", () => {
   setFinanceDarkTheme(!byId("financas").classList.contains("finance-dark"));
   showFinanceSavedAlert("Tema atualizado!");
-});
-byId("finance-reminder-toggle").addEventListener("click", async () => {
-  if (!("Notification" in window)) { showToast("Este navegador não oferece notificações."); return; }
-  const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent)
-    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (isAppleMobile && !isAppStandalone()) {
-    showToast("No iPhone, instale o app pela opção Instalar app antes de ativar notificações.");
-    return;
-  }
-  let permission;
-  try { permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission; }
-  catch (error) { console.warn("Não foi possível solicitar permissão para notificações.", error); showToast("Não foi possível ativar notificações neste navegador."); return; }
-  if (permission !== "granted") { showToast("Permita notificações no navegador para ativar os lembretes."); return; }
-  localStorage.setItem("meus-estudos-financas-lembretes-v1", "true");
-  byId("finance-reminder-toggle").textContent = "Lembretes ativados";
-  dispatchFinanceReminders();
-  showFinanceSavedAlert("Lembretes ativados!");
-});
-byId("finance-reminder-days").addEventListener("change", (event) => {
-  localStorage.setItem("meus-estudos-financas-lembrete-dias-v1", event.target.value);
-  localStorage.removeItem("meus-estudos-financas-lembrete-enviado-v1");
-  dispatchFinanceReminders();
-  showFinanceSavedAlert("Preferência de lembretes salva!");
 });
 document.querySelectorAll(".finance-side-link[data-finance-page]").forEach((button) => {
   if (["overview", "settings"].includes(button.dataset.financePage)) return;
@@ -3479,13 +3565,21 @@ byId("study-reminder-settings-toggle").addEventListener("click", toggleStudyRemi
 byId("study-reminder-settings-form").addEventListener("input", () => { studyReminderSettingsDirty = true; });
 byId("study-reminder-settings-form").addEventListener("submit", saveStudyReminderSettings);
 byId("study-reminder-settings-delete").addEventListener("click", deleteStudyReminderSettings);
-document.querySelectorAll(".system-reminder-form").forEach((form) => {
-  form.addEventListener("input", () => setSystemReminderSettingsDirty(form.dataset.systemReminder));
-  form.addEventListener("submit", saveSystemReminderSettings);
+byId("notification-reminder-list").addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.configureStudyReminder) openNotificationReminderSettings("study");
+  else if (button.dataset.addNotificationRule) openNotificationRuleDialog(button.dataset.addNotificationRule);
+  else if (button.dataset.editNotificationRule) {
+    const rule = notificationReminderRules.find((item) => item.id === button.dataset.editNotificationRule);
+    if (rule) openNotificationRuleDialog(rule.system_key, rule);
+  } else if (button.dataset.deleteNotificationRule) {
+    void deleteNotificationReminderRule(button.dataset.deleteNotificationRule);
+  }
 });
-document.querySelectorAll("[data-delete-system-reminder]").forEach((button) => {
-  button.addEventListener("click", () => deleteSystemReminderSettings(button.dataset.deleteSystemReminder));
-});
+byId("notification-rule-form").addEventListener("submit", saveNotificationReminderRule);
+byId("notification-rule-condition").addEventListener("change", updateNotificationRuleConditionFields);
+byId("notification-rule-cancel").addEventListener("click", () => byId("notification-rule-dialog").close());
 byId("study-answer-key").addEventListener("click", revealStudyAnswer);
 byId("study-next-question").addEventListener("click", () => { if (activeStudyQuestion) startAdminPractice(); });
 byId("study-question-modal").addEventListener("click", (event) => { if (event.target === byId("study-question-modal")) closeStudyQuestion(); });
@@ -3523,16 +3617,10 @@ window.addEventListener("online", () => {
 });
 document.addEventListener("visibilitychange", () => {
   syncStudyTimerState();
-  if (document.visibilityState === "visible") {
-    recordActiveSystemReminderActivity();
-    dispatchFinanceReminders();
-  }
+  if (document.visibilityState === "visible") recordActiveSystemReminderActivity();
 });
 window.addEventListener("focus", recordActiveSystemReminderActivity);
 window.addEventListener("pagehide", stopStudyTimer);
-window.setInterval(() => {
-  if (document.visibilityState === "visible") dispatchFinanceReminders();
-}, 60_000);
 initializeSupabase().then(() => {
   syncStudyTimerState();
   const systemReminder = new URLSearchParams(window.location.search).get("systemReminder");

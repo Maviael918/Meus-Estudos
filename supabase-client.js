@@ -172,7 +172,7 @@
         "finance_goals", "finance_goal_contributions",
         "vehicles", "vehicle_records"
       ];
-      if (options.includeSystemReminders) tables.push("system_reminders");
+      if (options.includeNotificationReminderRules) tables.push("notification_reminder_rules");
       let channel = supabase.channel(`meus-estudos-${ownerId}`);
       for (const table of tables) {
         channel = channel.on("postgres_changes", {
@@ -324,38 +324,42 @@
       if (error) throw error;
       return data;
     },
-    async loadSystemReminderSettings(ownerId) {
+    async loadNotificationReminderRules(ownerId) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");
-      const { data, error } = await supabase.from("system_reminders")
-        .select("system_key,reminders_enabled,reminder_interval_hours,reminder_message")
-        .eq("owner_id", ownerId);
+      const { data, error } = await supabase.from("notification_reminder_rules")
+        .select("id,system_key,condition_type,reminders_enabled,interval_hours,lead_days,reminder_message,next_reminder_at,last_triggered_at")
+        .eq("owner_id", ownerId)
+        .order("created_at", { ascending: true });
       if (error) throw error;
       return data || [];
     },
-    async updateSystemReminderSettings(systemKey, enabled, intervalHours, message) {
+    async saveNotificationReminderRule(rule) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");
-      const { data, error } = await supabase.rpc("update_system_reminder_settings", {
-        p_system_key: systemKey,
-        p_enabled: enabled,
-        p_interval_hours: intervalHours,
-        p_message: message
+      const { data, error } = await supabase.rpc("save_notification_reminder_rule", {
+        p_rule_id: rule.id || null,
+        p_system_key: rule.systemKey,
+        p_condition_type: rule.conditionType,
+        p_interval_hours: rule.intervalHours,
+        p_lead_days: rule.leadDays,
+        p_enabled: rule.enabled,
+        p_message: rule.message
       });
       if (error) throw error;
       return data;
     },
-    async deleteSystemReminderSettings(systemKey) {
+    async deleteNotificationReminderRule(ruleId) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");
-      const { data, error } = await supabase.rpc("delete_system_reminder_settings", { p_system_key: systemKey });
+      const { data, error } = await supabase.rpc("delete_notification_reminder_rule", { p_rule_id: ruleId });
       if (error) throw error;
       return data;
     },
-    async recordSystemReminderActivity(systemKey) {
+    async recordNotificationReminderActivity(systemKey) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");
-      const { data, error } = await supabase.rpc("record_system_reminder_activity", { p_system_key: systemKey });
+      const { data, error } = await supabase.rpc("record_notification_reminder_activity", { p_system_key: systemKey });
       if (error) throw error;
       return data;
     },
