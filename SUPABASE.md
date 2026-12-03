@@ -34,6 +34,7 @@ Para habilitar também o módulo independente de Finanças pessoais, execute est
 10. [`20261130240000_enable_realtime_sync.sql`](./supabase/migrations/20261130240000_enable_realtime_sync.sql) para ativar sincronização em tempo real. Execute somente depois das migrações de Estudos, Finanças e Meu Carro.
 11. [`20261203100000_delete_vehicle_records.sql`](./supabase/migrations/20261203100000_delete_vehicle_records.sql) para permitir excluir registros do veículo e remover com segurança o lançamento financeiro vinculado.
 12. [`20261203102000_optional_vehicle_record_description.sql`](./supabase/migrations/20261203102000_optional_vehicle_record_description.sql) para permitir salvar registros do veículo sem descrição.
+13. [`20261203103000_vehicle_record_soft_delete.sql`](./supabase/migrations/20261203103000_vehicle_record_soft_delete.sql) para propagar exclusões do histórico pelo Realtime e impedir que dispositivos offline restaurem registros excluídos.
 
 A análise financeira com IA é opcional. Para habilitá-la, implante a Edge Function `finance-assistant` e configure `OPENAI_API_KEY` como segredo no Supabase. Nunca inclua essa chave no frontend.
 

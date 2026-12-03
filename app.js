@@ -300,7 +300,7 @@ async function startRealtimeSync(ownerId) {
           setRealtimeStatus("error", "Sincronização em tempo real indisponível");
         } else if (status === "CLOSED") setRealtimeStatus("connecting", "Reconectando ao Supabase…");
       }
-    });
+    }, { includeSystemReminders: systemReminderSettingsAvailable });
   } catch (error) {
     console.error("Não foi possível iniciar a sincronização em tempo real.", error);
     setRealtimeStatus("error", "Sincronização em tempo real indisponível");
@@ -3251,7 +3251,10 @@ async function setCarUser(user) {
   setCarSyncStatus("Sincronizando dados do veículo…");
   try {
     const cloud = await window.supabaseApp.loadVehicleManagement(user.id);
-    const localRecords = [...carData.records, ...(guestData?.records || [])];
+    const localRecords = [
+      ...carData.records.filter((record) => record.syncPending),
+      ...(guestData?.records || []).map((record) => ({ ...record, syncPending: true }))
+    ];
     if (cloud.vehicle) {
       carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
       carData.monthlyBudgetCents = hasAccountData

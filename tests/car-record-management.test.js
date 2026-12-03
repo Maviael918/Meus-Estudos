@@ -6,6 +6,7 @@ const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const client = readFileSync(new URL("../supabase-client.js", import.meta.url), "utf8");
 const deletionMigration = readFileSync(new URL("../supabase/migrations/20261203100000_delete_vehicle_records.sql", import.meta.url), "utf8");
 const optionalDescriptionMigration = readFileSync(new URL("../supabase/migrations/20261203102000_optional_vehicle_record_description.sql", import.meta.url), "utf8");
+const softDeleteMigration = readFileSync(new URL("../supabase/migrations/20261203103000_vehicle_record_soft_delete.sql", import.meta.url), "utf8");
 
 describe("vehicle record management", () => {
   it("supports editing and deleting records from the history and form", () => {
@@ -34,7 +35,7 @@ describe("vehicle record management", () => {
 
   it("keeps locally saved records visible when the cloud upload fails", () => {
     expect(app).toContain("record.syncPending = true");
-    expect(app).toContain("saveCarData();\n    renderCarSystem();\n    setCarSyncStatus(\"Não foi possível sincronizar.");
+    expect(app).toMatch(/saveCarData\(\);\s+renderCarSystem\(\);\s+setCarSyncStatus\("Não foi possível sincronizar\./);
     expect(app).toContain("const pendingRecords = carData.records.filter((record) => record.syncPending)");
     expect(app).toContain("for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record)");
   });
@@ -58,5 +59,19 @@ describe("vehicle record management", () => {
       code: "ECONNRESET",
       message: "Network connection was interrupted"
     })).toBe(false);
+  });
+
+  it("uses a Realtime-visible tombstone for vehicle deletions and ignores deleted rows", () => {
+    expect(softDeleteMigration).toContain("add column if not exists deleted_at timestamptz");
+    expect(softDeleteMigration).toContain("set deleted_at = coalesce(deleted_at, now())");
+    expect(softDeleteMigration).not.toContain("delete from public.vehicle_records");
+    expect(client).toContain('.is("deleted_at", null)');
+    expect(app).toContain("...carData.records.filter((record) => record.syncPending)");
+    expect(app).toContain("for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record)");
+  });
+
+  it("does not subscribe to optional reminder changes if that table is not installed", () => {
+    expect(app).toContain("{ includeSystemReminders: systemReminderSettingsAvailable }");
+    expect(client).toContain("if (options.includeSystemReminders) tables.push(\"system_reminders\")");
   });
 });

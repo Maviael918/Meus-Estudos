@@ -161,18 +161,18 @@
       if (error) throw error;
       return data.session;
     },
-    async subscribeRealtime(ownerId, callbacks) {
+    async subscribeRealtime(ownerId, callbacks, options = {}) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");
       const tables = [
         "study_progress",
         "study_reminders",
-        "system_reminders",
         "finance_accounts", "finance_categories", "finance_subcategories", "finance_transactions",
         "finance_debts", "finance_debt_installments", "finance_debt_payments", "finance_budgets",
         "finance_goals", "finance_goal_contributions",
         "vehicles", "vehicle_records"
       ];
+      if (options.includeSystemReminders) tables.push("system_reminders");
       let channel = supabase.channel(`meus-estudos-${ownerId}`);
       for (const table of tables) {
         channel = channel.on("postgres_changes", {
@@ -196,7 +196,7 @@
       if (!supabase) throw new Error("Supabase não está configurado.");
       const [vehicleResult, recordsResult] = await Promise.all([
         supabase.from("vehicles").select("id,model,plate,monthly_budget_cents,expense_types").eq("owner_id", ownerId).order("created_at").limit(1),
-        supabase.from("vehicle_records").select("id,vehicle_id,record_type,expense_category,description,amount_cents,due_date,status,finance_transaction_id").eq("owner_id", ownerId).order("due_date", { ascending: false })
+        supabase.from("vehicle_records").select("id,vehicle_id,record_type,expense_category,description,amount_cents,due_date,status,finance_transaction_id").eq("owner_id", ownerId).is("deleted_at", null).order("due_date", { ascending: false })
       ]);
       if (vehicleResult.error) throw vehicleResult.error;
       if (recordsResult.error) throw recordsResult.error;
