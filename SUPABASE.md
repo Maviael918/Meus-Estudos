@@ -1,0 +1,95 @@
+# Supabase
+
+O sistema de Estudos salva o progresso em `public.study_progress`. O módulo separado de Finanças pessoais usa suas próprias tabelas. Ambos usam Supabase Auth e políticas RLS por usuário.
+
+## Configurar Estudos
+
+1. Crie um projeto no Supabase e configure a autenticação por e-mail e senha.
+2. No SQL Editor, execute [`supabase/migrations/20261130200000_create_study_progress.sql`](./supabase/migrations/20261130200000_create_study_progress.sql).
+3. Depois, execute [`supabase/migrations/20261130210000_remove_city_game.sql`](./supabase/migrations/20261130210000_remove_city_game.sql). Ela remove as tabelas e funções do antigo jogo e sua economia depois de copiar os selos de estudo disponíveis.
+4. Execute [`supabase/migrations/20261201220000_add_study_points_and_reminders.sql`](./supabase/migrations/20261201220000_add_study_points_and_reminders.sql) para habilitar o saldo de pontos e os lembretes.
+5. Execute [`supabase/migrations/20261201230000_add_study_time_rewards.sql`](./supabase/migrations/20261201230000_add_study_time_rewards.sql) para registrar o tempo ativo e conceder pontos a cada 30 minutos.
+6. Execute [`supabase/migrations/20261202230000_configure_study_reminders.sql`](./supabase/migrations/20261202230000_configure_study_reminders.sql) para permitir personalizar a mensagem e o intervalo dos lembretes.
+7. Execute [`supabase/migrations/20261203090000_reset_study_reminders_on_activity.sql`](./supabase/migrations/20261203090000_reset_study_reminders_on_activity.sql) para reiniciar o prazo quando Estudos for aberto.
+8. Execute [`supabase/migrations/20261203092000_manage_system_reminders.sql`](./supabase/migrations/20261203092000_manage_system_reminders.sql) para habilitar lembretes independentes em Finanças e Meu Carro e a opção de excluir os lembretes de cada sistema.
+9. Em **Project Settings → API**, copie a Project URL e a chave pública **Publishable key** (ou a chave legada `anon`).
+10. Preencha `url` e `anonKey` em [`supabase-config.js`](./supabase-config.js). Nunca use uma chave `service_role` no navegador.
+11. Sirva os arquivos por HTTP ou HTTPS. Para testar localmente, use `python -m http.server 8000` e abra `http://localhost:8000`.
+
+O progresso de visitantes fica no navegador. Ao entrar, ele é sincronizado com a conta se ainda não houver progresso remoto. Execute primeiro a migração de `study_progress`: ela copia os selos existentes do antigo estado do jogo antes que a migração seguinte apague os dados da cidade e da economia fictícia.
+
+## Manter Finanças pessoais
+
+Para habilitar também o módulo independente de Finanças pessoais, execute estas migrações na ordem indicada:
+
+1. [`20261128190000_create_personal_finance.sql`](./supabase/migrations/20261128190000_create_personal_finance.sql)
+2. [`20261128203000_expand_personal_finance.sql`](./supabase/migrations/20261128203000_expand_personal_finance.sql)
+3. [`20261128220000_finance_recurring_idempotency.sql`](./supabase/migrations/20261128220000_finance_recurring_idempotency.sql)
+4. [`20261128223000_finance_private_receipts.sql`](./supabase/migrations/20261128223000_finance_private_receipts.sql)
+5. [`20261128230000_finance_income_nature.sql`](./supabase/migrations/20261128230000_finance_income_nature.sql)
+6. [`20261128233000_finance_atomic_debt_payments.sql`](./supabase/migrations/20261128233000_finance_atomic_debt_payments.sql)
+7. [`20261128240000_finance_ai_usage.sql`](./supabase/migrations/20261128240000_finance_ai_usage.sql)
+8. [`20261130220000_create_vehicle_management.sql`](./supabase/migrations/20261130220000_create_vehicle_management.sql) para o sistema Meu Carro.
+9. [`20261130230000_add_vehicle_budgets_and_categories.sql`](./supabase/migrations/20261130230000_add_vehicle_budgets_and_categories.sql) para cotas mensais e categorias personalizadas de gastos do veículo.
+10. [`20261130240000_enable_realtime_sync.sql`](./supabase/migrations/20261130240000_enable_realtime_sync.sql) para ativar sincronização em tempo real. Execute somente depois das migrações de Estudos, Finanças e Meu Carro.
+11. [`20261203100000_delete_vehicle_records.sql`](./supabase/migrations/20261203100000_delete_vehicle_records.sql) para permitir excluir registros do veículo e remover com segurança o lançamento financeiro vinculado.
+12. [`20261203102000_optional_vehicle_record_description.sql`](./supabase/migrations/20261203102000_optional_vehicle_record_description.sql) para permitir salvar registros do veículo sem descrição.
+
+A análise financeira com IA é opcional. Para habilitá-la, implante a Edge Function `finance-assistant` e configure `OPENAI_API_KEY` como segredo no Supabase. Nunca inclua essa chave no frontend.
+
+## Sincronização, instalação e notificações
+
+Com o usuário conectado e as tabelas publicadas pelo Realtime, alterações de estudos, finanças e veículo são atualizadas nos outros dispositivos conectados. O app precisa estar servido por HTTPS (ou por `localhost` durante o desenvolvimento).
+
+No PC, use **Instalar app** no cabeçalho ou o menu de instalação do Chrome/Edge. No iPhone, abra o endereço no Safari, toque em **Compartilhar** e escolha **Adicionar à Tela de Início**.
+
+### Ativar lembretes de estudo mesmo com o app fechado
+
+Os acertos valem 2 pontos em Informática e nas demais matérias, e 4 pontos em Matemática e Português. O cronômetro conta enquanto a área de Estudos está aberta e visível; ao ocultar ou fechar a tela, ele pausa. Cada 30 minutos ativos concedem 15 pontos. O Selo de ouro é liberado com 1.000 pontos. Em **Estudos → Configurar notificações**, a pessoa conectada pode editar a mensagem e definir um intervalo de 1 a 24 horas (o padrão é 2 horas), pausar ou excluir o lembrete. Abrir o sistema de Estudos reinicia seu prazo; se não houver atividade em Estudos durante os 30 minutos após o aviso, desconta até 4 pontos. Finanças e Meu Carro têm configurações independentes de mensagem, intervalo, pausa e exclusão nas configurações de cada sistema. Abrir um sistema reinicia apenas o prazo daquele sistema. Lembretes push, descontos agendados e sincronização exigem conta conectada.
+
+O Web Push exige uma chave VAPID, uma tarefa agendada no Supabase e permissão do navegador:
+
+1. Confira que `studyPushPublicKey` em [`supabase-config.js`](./supabase-config.js) corresponde à chave VAPID pública configurada no Supabase. Se precisar gerar outro par, use `npx web-push generate-vapid-keys`; mantenha a chave privada somente nos segredos do Supabase.
+2. Implante a função e configure as chaves no projeto:
+
+   ```powershell
+   supabase secrets set STUDY_VAPID_PUBLIC_KEY=<chave-publica> STUDY_VAPID_PRIVATE_KEY=<chave-privada> STUDY_VAPID_SUBJECT=mailto:seu-email@exemplo.com --project-ref <project-ref>
+   supabase functions deploy study-notifications --project-ref <project-ref>
+   ```
+
+3. No painel do Supabase, habilite as extensões `pg_cron`, `pg_net` e `vault`. No SQL Editor, guarde a URL da função e a chave **Secret API key** (`sb_secret_...`) no Vault, nunca no frontend. Em **Edge Functions → study-notifications → Settings**, deixe **Verify JWT with legacy secret** desativado; a função valida o cabeçalho `apikey` por conta própria.
+
+   ```sql
+   select vault.create_secret(
+     'https://<project-ref>.supabase.co/functions/v1/study-notifications',
+     'study_notifications_url'
+   );
+   select vault.create_secret('<sb_secret-key>', 'study_notifications_sb_secret');
+   ```
+
+4. Agende a verificação de prazos a cada minuto:
+
+   ```sql
+   select cron.schedule(
+     'study-push-every-minute',
+     '* * * * *',
+     $$
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'study_notifications_url'),
+       headers := jsonb_build_object(
+         'Content-Type', 'application/json',
+         'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'study_notifications_sb_secret')
+       ),
+       body := '{}'::jsonb
+     );
+     $$
+   );
+   ```
+
+Depois disso, entre na conta pelo app e ative os lembretes desejados em Estudos, Finanças ou Meu Carro. Configure a mensagem e o intervalo de cada sistema separadamente; o prazo começa quando a configuração é salva. Se já existir uma tarefa com o mesmo nome no projeto, remova-a com `select cron.unschedule('study-push-every-minute');` antes de criá-la novamente. No iPhone, é necessário adicionar o app à Tela de Início pelo Safari para permitir notificações push.
+
+Os lembretes financeiros de vencimentos continuam sendo verificados enquanto o app está aberto; os lembretes de inatividade de Estudos, Finanças e Meu Carro usam o agendamento push descrito acima.
+
+## Migrações antigas
+
+As migrações antigas permanecem no repositório para preservar o histórico de bancos já configurados. Em bancos existentes, aplique as migrações de Estudos na ordem acima: a primeira preserva os selos de estudo; a seguinte remove nomes, saldo, banco e demais dados do jogo da cidade. O módulo independente de Finanças pessoais não é afetado.

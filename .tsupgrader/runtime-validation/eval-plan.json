@@ -1,0 +1,47 @@
+{
+  "generatedOnPlatform": "win32",
+  "projectType": "other",
+  "setup": [
+    {
+      "command": "npm",
+      "args": ["install", "--no-package-lock"]
+    }
+  ],
+  "assertions": [
+    {
+      "name": "app-script-syntax",
+      "kind": "process",
+      "command": "node",
+      "args": ["--check", "app.js"],
+      "verificationMethod": "exit-code",
+      "expected": "0"
+    },
+    {
+      "name": "supabase-client-syntax",
+      "kind": "process",
+      "command": "node",
+      "args": ["--check", "supabase-client.js"],
+      "verificationMethod": "exit-code",
+      "expected": "0"
+    },
+    {
+      "name": "tests-pass",
+      "kind": "process",
+      "command": "npm",
+      "args": ["test"],
+      "verificationMethod": "test-results",
+      "expected": "0",
+      "timeoutSeconds": 300
+    },
+    {
+      "name": "home-page-serves",
+      "kind": "http-probe",
+      "startCommand": "python",
+      "startArgs": ["-m", "http.server", "8000", "--bind", "127.0.0.1"],
+      "url": "http://127.0.0.1:8000/",
+      "verificationMethod": "http-status",
+      "expected": "200",
+      "timeoutSeconds": 30
+    }
+  ]
+}

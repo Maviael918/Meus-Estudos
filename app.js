@@ -1,0 +1,3534 @@
+let cloudUser = null;
+let financeCloudUserId = null;
+let financeCloudReady = false;
+let personalFinanceDebts = [];
+let personalFinanceInstallments = [];
+let personalFinanceDebtPayments = [];
+let personalFinanceBudgets = [];
+let personalFinanceGoals = [];
+let personalFinanceGoalContributions = [];
+let financeCalendarMonth = "";
+let activeFinanceEditId = null;
+let financeHistoryFilterValues = {};
+let financeReportFilterValues = {};
+let financeSaveAlertTimer;
+let toastTimer;
+let authMode = "sign-in";
+let studySaveTimer;
+let studySaveChain = Promise.resolve();
+let studyPointSaveChain = Promise.resolve();
+let studyCloudReady = false;
+let studyPointBalance = 0;
+let studyRemindersEnabled = false;
+const DEFAULT_STUDY_REMINDER_INTERVAL_HOURS = 2;
+const DEFAULT_STUDY_REMINDER_MESSAGE = "Você tem metas de estudo para alcançar. Reserve um tempo para estudar agora e continue avançando!";
+const DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS = 2;
+const DEFAULT_SYSTEM_REMINDER_MESSAGES = {
+  finance: "Está na hora de conferir suas finanças e manter seu planejamento em dia.",
+  vehicle: "Está na hora de conferir seu veículo e manter os registros em dia."
+};
+let systemReminderSettings = {
+  finance: { enabled: false, intervalHours: DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS, message: DEFAULT_SYSTEM_REMINDER_MESSAGES.finance },
+  vehicle: { enabled: false, intervalHours: DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS, message: DEFAULT_SYSTEM_REMINDER_MESSAGES.vehicle }
+};
+let systemReminderSettingsAvailable = true;
+let systemReminderSettingsDirty = { finance: false, vehicle: false };
+let activeReminderSystem = "study";
+let studyReminderIntervalHours = DEFAULT_STUDY_REMINDER_INTERVAL_HOURS;
+let studyReminderMessage = DEFAULT_STUDY_REMINDER_MESSAGE;
+let studyReminderSettingsDirty = false;
+let studyTimeSeconds = 0;
+let studyTimeRemainderSeconds = 0;
+let studyTimerActive = false;
+let studyTimerSessionId = null;
+let studyTimerStartedAt = 0;
+let studyTimerInterval;
+let studyTimerHeartbeat;
+let studyReminderActivitySyncing = false;
+let systemReminderActivityHeartbeat;
+let systemReminderActivitySyncing = false;
+let selectedAnswer = null;
+let activeStudyQuestion = null;
+let activeStudyModal = null;
+let realtimeChannel = null;
+let activeRealtimeUserId = null;
+let realtimeRefreshTimer;
+let realtimePendingTables = new Set();
+let deferredInstallPrompt = null;
+const byId = (id) => document.getElementById(id);
+const studyStorageKey = "meus-estudos-progresso-v1";
+function migrateLegacyFinanceStorage() {
+  const keys = ["financas-v1", "financas-categorias-v1", "financas-contas-v1", "financas-extras-v1", "financas-lembretes-v1", "financas-lembrete-dias-v1", "financas-lembrete-enviado-v1", "financas-tema-v1"];
+  for (const suffix of keys) {
+    const oldKey = `cidade-em-construcao-${suffix}`;
+    const newKey = `meus-estudos-${suffix}`;
+    try {
+      if (localStorage.getItem(newKey) === null && localStorage.getItem(oldKey) !== null) localStorage.setItem(newKey, localStorage.getItem(oldKey));
+      if (localStorage.getItem(newKey) !== null) localStorage.removeItem(oldKey);
+    } catch (error) { console.warn("Não foi possível migrar as preferências locais de Finanças.", error); }
+  }
+}
+migrateLegacyFinanceStorage();
+const studyDateValue = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
+function initialStudyProgress() {
+  return { version: 1, adminCursor: 0, achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0 } };
+}
+function normalizeStudyProgress(value) {
+  if (!value || typeof value !== "object") return initialStudyProgress();
+  const achievements = value.achievements && typeof value.achievements === "object" ? value.achievements : {};
+  const subjectResponses = achievements.subjectResponses && typeof achievements.subjectResponses === "object"
+    ? Object.fromEntries(Object.entries(achievements.subjectResponses).filter(([subject, count]) => typeof subject === "string" && Number.isSafeInteger(count) && count >= 0).map(([subject, count]) => [subject.toLocaleUpperCase("pt-BR").slice(0, 80), count])) : {};
+  const nonnegative = (number) => Number.isSafeInteger(number) && number >= 0 ? number : 0;
+  return {
+    version: 1,
+    adminCursor: nonnegative(value.adminCursor),
+    achievements: {
+      totalAnswered: nonnegative(achievements.totalAnswered), subjectResponses,
+      correctStreak: nonnegative(achievements.correctStreak), bestCorrectStreak: nonnegative(achievements.bestCorrectStreak),
+      activeDayStreak: nonnegative(achievements.activeDayStreak), bestActiveDayStreak: nonnegative(achievements.bestActiveDayStreak),
+      lastActiveDate: typeof achievements.lastActiveDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(achievements.lastActiveDate) ? achievements.lastActiveDate : null,
+      lastResponseAt: typeof achievements.lastResponseAt === "string" && Number.isFinite(Date.parse(achievements.lastResponseAt)) ? achievements.lastResponseAt : null,
+      returnedAfter24h: achievements.returnedAfter24h === true, points: nonnegative(achievements.points),
+      studySeconds: nonnegative(achievements.studySeconds),
+      studyRemainderSeconds: Number.isSafeInteger(achievements.studyRemainderSeconds) && achievements.studyRemainderSeconds >= 0 && achievements.studyRemainderSeconds < 1800
+        ? achievements.studyRemainderSeconds
+        : nonnegative(achievements.studySeconds) % 1800
+    }
+  };
+}
+function loadGuestStudyProgress() {
+  try {
+    const current = localStorage.getItem(studyStorageKey);
+    if (current) {
+      localStorage.removeItem("cidade-em-construcao-v1");
+      return normalizeStudyProgress(JSON.parse(current));
+    }
+    // Migrate achievements from the previous local save format.
+    const legacy = JSON.parse(localStorage.getItem("cidade-em-construcao-v1") || "null");
+    if (legacy?.study) {
+      const migrated = normalizeStudyProgress({ adminCursor: legacy.study.adminCursor, achievements: legacy.study.achievements });
+      localStorage.setItem(studyStorageKey, JSON.stringify(migrated));
+      localStorage.removeItem("cidade-em-construcao-v1");
+      return migrated;
+    }
+  } catch (error) { console.warn("Não foi possível carregar o progresso de estudos deste dispositivo.", error); }
+  return initialStudyProgress();
+}
+let studyProgress = loadGuestStudyProgress();
+studyPointBalance = studyProgress.achievements.points;
+studyTimeSeconds = studyProgress.achievements.studySeconds;
+studyTimeRemainderSeconds = studyProgress.achievements.studyRemainderSeconds;
+
+const personalFinanceStorageKey = "meus-estudos-financas-v1";
+const personalFinanceCategoriesStorageKey = "meus-estudos-financas-categorias-v1";
+const personalFinanceAccountsStorageKey = "meus-estudos-financas-contas-v1";
+const personalFinanceExtrasStorageKey = "meus-estudos-financas-extras-v1";
+
+function loadPersonalFinanceExtras() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(personalFinanceExtrasStorageKey) || "{}");
+    return {
+      debts: Array.isArray(saved.debts) ? saved.debts : [], installments: Array.isArray(saved.installments) ? saved.installments : [],
+      payments: Array.isArray(saved.payments) ? saved.payments : [], budgets: Array.isArray(saved.budgets) ? saved.budgets : [],
+      goals: Array.isArray(saved.goals) ? saved.goals : [], contributions: Array.isArray(saved.contributions) ? saved.contributions : []
+    };
+  } catch (error) {
+    console.warn("Não foi possível carregar os dados complementares de Finanças.", error);
+    return { debts: [], installments: [], payments: [], budgets: [], goals: [], contributions: [] };
+  }
+}
+
+function savePersonalFinanceExtras() {
+  if (financeCloudUserId) return financeCloudReady;
+  try {
+    localStorage.setItem(personalFinanceExtrasStorageKey, JSON.stringify({ debts: personalFinanceDebts, installments: personalFinanceInstallments, payments: personalFinanceDebtPayments, budgets: personalFinanceBudgets, goals: personalFinanceGoals, contributions: personalFinanceGoalContributions }));
+    return true;
+  } catch (error) {
+    showToast("Não foi possível salvar os dados financeiros neste dispositivo.");
+    return false;
+  }
+}
+
+const guestFinanceExtras = loadPersonalFinanceExtras();
+personalFinanceDebts = guestFinanceExtras.debts;
+personalFinanceInstallments = guestFinanceExtras.installments;
+personalFinanceDebtPayments = guestFinanceExtras.payments;
+personalFinanceBudgets = guestFinanceExtras.budgets;
+personalFinanceGoals = guestFinanceExtras.goals;
+personalFinanceGoalContributions = guestFinanceExtras.contributions;
+
+function createDefaultFinanceCategories() {
+  const expenseNames = ["Alimentação", "Habitação", "Ãgua", "Energia elétrica", "Internet", "Telefone", "Transporte", "Combustível", "Saúde", "Educação", "Lazer", "Compras", "Assinaturas", "Impostos"];
+  const incomeNames = ["Salário", "Trabalho extra", "Serviços", "Vendas", "Comissões", "Investimentos", "Rendimentos"];
+  return [
+    ...expenseNames.map((name) => ({ id: createFinanceItemId(), name, categoryType: "expense", subcategories: [] })),
+    ...incomeNames.map((name) => ({ id: createFinanceItemId(), name, categoryType: "income", subcategories: [] })),
+    { id: createFinanceItemId(), name: "Outros", categoryType: "both", subcategories: [] }
+  ];
+}
+
+function localDateInputValue(date = new Date()) {
+  return studyDateValue(date);
+}
+
+function addDaysToDateValue(dateValue, days) {
+  const [year, month, day] = dateValue.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days, 12));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+function startBrasiliaClock() {
+  const timeFormatter = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+  const dateFormatter = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short", day: "2-digit", month: "short" });
+  const update = () => {
+    const now = new Date();
+    byId("brasilia-clock-time").textContent = timeFormatter.format(now);
+    byId("brasilia-clock-date").textContent = dateFormatter.format(now);
+  };
+  update();
+  window.setInterval(update, 30_000);
+}
+
+async function stopRealtimeSync() {
+  activeRealtimeUserId = null;
+  window.clearTimeout(realtimeRefreshTimer);
+  realtimePendingTables.clear();
+  const channel = realtimeChannel;
+  realtimeChannel = null;
+  if (channel) {
+    try { await window.supabaseApp.unsubscribeRealtime(channel); }
+    catch (error) { console.error("Não foi possível encerrar o canal Realtime anterior.", error); }
+  }
+}
+
+async function refreshRealtimeChanges(ownerId, tables) {
+  if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId) return;
+  const tasks = [];
+  if (tables.has("study_progress")) {
+    tasks.push((async () => {
+      const saved = await window.supabaseApp.loadStudyProgress(ownerId);
+      if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId || !saved) return;
+      studyProgress = normalizeStudyProgress(saved.progress);
+      studyProgress.achievements.points = studyPointBalance;
+      try { localStorage.setItem(studyStorageKey, JSON.stringify(studyProgress)); }
+      catch (error) { console.warn("Não foi possível atualizar o progresso local de estudos.", error); }
+      renderStudy();
+    })());
+  }
+  if (tables.has("study_reminders")) {
+    tasks.push((async () => {
+      const state = await window.supabaseApp.loadStudyReminderState(ownerId);
+      if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId || !state) return;
+      updateStudyPointState(state);
+    })());
+  }
+  if (tables.has("system_reminders")) {
+    tasks.push((async () => {
+      const settings = await window.supabaseApp.loadSystemReminderSettings(ownerId);
+      if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId) return;
+      const remindersWereEnabled = Object.values(systemReminderSettings).some((item) => item.enabled);
+      systemReminderSettings = normalizeSystemReminderSettings(settings);
+      const remindersAreEnabled = Object.values(systemReminderSettings).some((item) => item.enabled);
+      if (remindersWereEnabled !== remindersAreEnabled) syncSystemReminderActivityHeartbeat();
+      renderSystemReminderSettings("finance");
+      renderSystemReminderSettings("vehicle");
+    })());
+  }
+  if ([...tables].some((table) => table.startsWith("finance_"))) {
+    tasks.push(refreshPersonalFinanceFromCloud(ownerId));
+  }
+  if (tables.has("vehicles") || tables.has("vehicle_records")) {
+    tasks.push(refreshCarFromCloud(ownerId));
+  }
+  const results = await Promise.allSettled(tasks);
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) {
+    console.error("Não foi possível atualizar os dados recebidos pelo Supabase Realtime.", failed.reason);
+    setRealtimeStatus("error", "Falha ao atualizar dados");
+    return;
+  }
+  if (activeRealtimeUserId === ownerId) setRealtimeStatus("connected", "Sincronização em tempo real");
+}
+
+function queueRealtimeRefresh(ownerId, table) {
+  realtimePendingTables.add(table);
+  window.clearTimeout(realtimeRefreshTimer);
+  realtimeRefreshTimer = window.setTimeout(() => {
+    const tables = realtimePendingTables;
+    realtimePendingTables = new Set();
+    refreshRealtimeChanges(ownerId, tables);
+  }, 300);
+}
+
+function setRealtimeStatus(state, message) {
+  if (!navigator.onLine) {
+    setRealtimeStatusDisplay("offline", "Sem conexão com a internet");
+    return;
+  }
+  setRealtimeStatusDisplay(state, message);
+}
+
+function setRealtimeStatusDisplay(state, message) {
+  const indicator = byId("sync-indicator");
+  indicator.dataset.state = state;
+  indicator.setAttribute("aria-label", message);
+  byId("sync-status-label").textContent = message;
+}
+
+function isAppStandalone() {
+  return Boolean(window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true);
+}
+
+async function startRealtimeSync(ownerId) {
+  try {
+    await stopRealtimeSync();
+    activeRealtimeUserId = ownerId;
+    setRealtimeStatus("connecting", "Conectando ao Supabase…");
+    realtimeChannel = await window.supabaseApp.subscribeRealtime(ownerId, {
+      onChange: (table) => {
+        if (activeRealtimeUserId === ownerId) queueRealtimeRefresh(ownerId, table);
+      },
+      onStatus: (status, error) => {
+        if (activeRealtimeUserId !== ownerId) return;
+        if (status === "SUBSCRIBED") setRealtimeStatus("connected", "Sincronização em tempo real");
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("A subscription Realtime do Supabase falhou.", error);
+          setRealtimeStatus("error", "Sincronização em tempo real indisponível");
+        } else if (status === "CLOSED") setRealtimeStatus("connecting", "Reconectando ao Supabase…");
+      }
+    });
+  } catch (error) {
+    console.error("Não foi possível iniciar a sincronização em tempo real.", error);
+    setRealtimeStatus("error", "Sincronização em tempo real indisponível");
+  }
+}
+
+function setupAppInstallation() {
+  const button = byId("install-app-button");
+  if (isAppStandalone()) {
+    button.classList.add("hidden");
+    return;
+  }
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    button.classList.remove("hidden");
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    button.classList.add("hidden");
+    showToast("Meus Estudos foi instalado neste dispositivo.");
+  });
+  button.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      try {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === "dismissed") showToast("Você pode instalar o app mais tarde por este botão.");
+      } catch (error) {
+        console.warn("Não foi possível iniciar a instalação do app.", error);
+        showToast("Não foi possível iniciar a instalação. Use o menu do navegador.");
+      } finally { deferredInstallPrompt = null; }
+      return;
+    }
+    const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isAppleMobile) {
+      showToast("No iPhone: abra no Safari, toque em Compartilhar e escolha Adicionar à Tela de Início.");
+    } else if (!window.isSecureContext) {
+      showToast("Para instalar, abra o sistema por HTTPS.");
+    } else {
+      showToast("No PC, use o menu do Chrome ou Edge e escolha Instalar app ou Instalar esta página como app.");
+    }
+  });
+}
+
+async function registerAppServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  try {
+    await navigator.serviceWorker.register("./service-worker.js");
+  } catch (error) {
+    console.warn("Não foi possível registrar o service worker do app.", error);
+  }
+}
+
+function loadPersonalFinanceTransactions() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(personalFinanceStorageKey) || "[]");
+    return Array.isArray(saved) ? saved.filter((item) => item && typeof item.id === "string" && (typeof item.description === "string" || item.description === null) && ["income", "expense", "transfer"].includes(item.type) && Number.isInteger(item.amountCents) && typeof item.date === "string")
+      .map((item) => ({
+        ...item,
+        status: item.status || (item.type === "income" ? "received" : item.type === "transfer" ? "completed" : "paid"),
+        accountId: typeof item.accountId === "string" ? item.accountId : null
+      })) : [];
+  } catch (error) {
+    console.warn("Não foi possível carregar os lançamentos de Finanças.", error);
+    return [];
+  }
+}
+
+let personalFinanceTransactions = loadPersonalFinanceTransactions();
+
+function loadPersonalFinanceCategories() {
+  try {
+    const raw = localStorage.getItem(personalFinanceCategoriesStorageKey);
+    if (raw === null) return createDefaultFinanceCategories();
+    const saved = JSON.parse(raw);
+    if (!Array.isArray(saved)) return createDefaultFinanceCategories();
+    return saved.filter((item) => item && typeof item.id === "string" && typeof item.name === "string" && Array.isArray(item.subcategories))
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        categoryType: ["income", "expense", "both"].includes(item.categoryType) ? item.categoryType : "expense",
+        subcategories: item.subcategories.filter((child) => child && typeof child.id === "string" && typeof child.name === "string")
+      }));
+  } catch (error) {
+    console.warn("Não foi possível carregar as categorias de Finanças.", error);
+    return [];
+  }
+}
+
+let personalFinanceCategories = loadPersonalFinanceCategories();
+
+function loadPersonalFinanceAccounts() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(personalFinanceAccountsStorageKey) || "[]");
+    if (!Array.isArray(saved)) return [];
+    return saved.filter((item) => item && typeof item.id === "string" && typeof item.name === "string"
+      && ["cash", "bank", "savings", "wallet", "other"].includes(item.accountType)
+      && Number.isSafeInteger(item.openingBalanceCents))
+      .map((item) => ({ ...item, archived: item.archived === true, includeInTotal: item.includeInTotal !== false }));
+  } catch (error) {
+    console.warn("Não foi possível carregar as contas de Finanças.", error);
+    return [];
+  }
+}
+
+let personalFinanceAccounts = loadPersonalFinanceAccounts();
+if (!personalFinanceAccounts.length) {
+  personalFinanceAccounts = [{ id: createFinanceItemId(), name: "Carteira", accountType: "cash", openingBalanceCents: 0, archived: false, includeInTotal: true }];
+}
+for (const transaction of personalFinanceTransactions) {
+  if (!transaction.accountId && transaction.type !== "transfer") transaction.accountId = personalFinanceAccounts[0]?.id || null;
+}
+
+function savePersonalFinanceAccounts() {
+  if (financeCloudUserId) return financeCloudReady;
+  try {
+    localStorage.setItem(personalFinanceAccountsStorageKey, JSON.stringify(personalFinanceAccounts));
+    return true;
+  } catch (error) {
+    console.warn("Não foi possível salvar as contas de Finanças.", error);
+    showToast("Não foi possível salvar as contas neste dispositivo.");
+    return false;
+  }
+}
+
+function accountBalanceCents(accountId) {
+  const account = personalFinanceAccounts.find((item) => item.id === accountId);
+  if (!account) return 0;
+  return personalFinanceTransactions.reduce((balance, item) => {
+    if (item.status === "cancelled") return balance;
+    if (item.type === "income" && item.accountId === accountId && item.status === "received") return balance + item.amountCents;
+    if (item.type === "expense" && item.accountId === accountId && item.status === "paid") return balance - item.amountCents;
+    if (item.type === "transfer" && item.status === "completed" && item.sourceAccountId === accountId) return balance - item.amountCents;
+    if (item.type === "transfer" && item.status === "completed" && item.destinationAccountId === accountId) return balance + item.amountCents;
+    return balance;
+  }, account.openingBalanceCents);
+}
+
+function renderFinanceAccountOptions() {
+  const select = byId("personal-finance-account");
+  const selectedId = select.value;
+  select.replaceChildren();
+  const activeAccounts = personalFinanceAccounts.filter((item) => !item.archived);
+  for (const account of activeAccounts) select.add(new Option(account.name, account.id));
+  if (activeAccounts.some((item) => item.id === selectedId)) select.value = selectedId;
+  else if (activeAccounts.length) select.value = activeAccounts[0].id;
+  select.disabled = activeAccounts.length === 0;
+}
+
+function renderFinanceAccountList() {
+  const list = byId("finance-account-list");
+  list.replaceChildren();
+  for (const account of personalFinanceAccounts) {
+    const card = document.createElement("article");
+    card.className = "finance-category-card";
+    const header = document.createElement("div");
+    header.className = "finance-category-card-heading";
+    const name = document.createElement("div");
+    name.className = "finance-category-title-copy";
+    const title = document.createElement("h5");
+    title.textContent = account.name;
+    const type = document.createElement("small");
+    type.className = "finance-category-type-label";
+    type.textContent = ({ cash: "Dinheiro em espécie", bank: "Conta bancária", savings: "Poupança", wallet: "Carteira digital", other: "Outra conta" })[account.accountType];
+    name.append(title, type);
+    const balance = document.createElement("strong");
+    balance.className = "finance-transaction-amount";
+    balance.textContent = formatBRL(accountBalanceCents(account.id));
+    header.append(name, balance);
+    card.append(header);
+    const action = document.createElement("button");
+    action.className = "finance-subcategory-delete";
+    action.type = "button";
+    action.dataset.archiveAccount = account.id;
+    action.textContent = account.archived ? "Conta arquivada" : "Arquivar conta";
+    action.disabled = account.archived;
+    card.append(action);
+    list.append(card);
+  }
+  if (!personalFinanceAccounts.length) {
+    const empty = document.createElement("p");
+    empty.className = "finance-empty-state";
+    empty.textContent = "Cadastre uma conta para registrar as movimentações.";
+    list.append(empty);
+  }
+}
+
+function savePersonalFinanceCategories() {
+  if (financeCloudUserId) return financeCloudReady;
+  try {
+    localStorage.setItem(personalFinanceCategoriesStorageKey, JSON.stringify(personalFinanceCategories));
+    return true;
+  } catch (error) {
+    console.warn("Não foi possível salvar as categorias de Finanças.", error);
+    showToast("Não foi possível salvar as categorias neste dispositivo.");
+    return false;
+  }
+}
+
+function createFinanceItemId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+    const random = Math.random() * 16 | 0;
+    return (char === "x" ? random : (random & 3 | 8)).toString(16);
+  });
+}
+
+function renderFinanceCategoryOptions() {
+  const transactionCategory = byId("personal-finance-category");
+  const parentCategory = byId("finance-subcategory-parent");
+  const selectedCategoryId = transactionCategory.value;
+  const selectedParentId = parentCategory.value;
+  const transactionType = byId("personal-finance-type").value;
+  const availableCategories = personalFinanceCategories.filter((item) => item.categoryType === "both" || item.categoryType === transactionType);
+  transactionCategory.replaceChildren(new Option("Sem categoria", ""));
+  parentCategory.replaceChildren(new Option("Selecione uma categoria", ""));
+  for (const category of availableCategories) {
+    transactionCategory.add(new Option(category.name, category.id));
+  }
+  for (const category of personalFinanceCategories) parentCategory.add(new Option(category.name, category.id));
+  if (availableCategories.some((item) => item.id === selectedCategoryId)) transactionCategory.value = selectedCategoryId;
+  if (personalFinanceCategories.some((item) => item.id === selectedParentId)) parentCategory.value = selectedParentId;
+  renderFinanceSubcategoryOptions();
+}
+
+function renderFinanceSubcategoryOptions() {
+  const category = personalFinanceCategories.find((item) => item.id === byId("personal-finance-category").value);
+  const select = byId("personal-finance-subcategory");
+  const selectedId = select.value;
+  select.replaceChildren(new Option(category ? "Sem subcategoria" : "Selecione uma categoria", ""));
+  select.disabled = !category || category.subcategories.length === 0;
+  for (const item of category?.subcategories || []) select.add(new Option(item.name, item.id));
+  if (category?.subcategories.some((item) => item.id === selectedId)) select.value = selectedId;
+}
+
+function renderFinanceTransactionTypeFields() {
+  const type = byId("personal-finance-type").value;
+  const status = byId("personal-finance-status");
+  const previousStatus = status.value;
+  const choices = type === "income"
+    ? [["received", "Recebida"], ["forecast", "Prevista"]]
+    : [["paid", "Paga"], ["pending", "Pendente"]];
+  status.replaceChildren(...choices.map(([value, label]) => new Option(label, value)));
+  status.value = choices.some(([value]) => value === previousStatus) ? previousStatus : choices[0][0];
+  byId("finance-expense-options").classList.toggle("hidden", type !== "expense");
+  byId("finance-income-options").classList.toggle("hidden", type !== "income");
+  renderFinanceCategoryOptions();
+}
+
+function renderFinanceCategoryList() {
+  const list = byId("finance-category-list");
+  list.replaceChildren();
+  if (!personalFinanceCategories.length) {
+    const empty = document.createElement("p");
+    empty.className = "finance-empty-state";
+    empty.textContent = "Nenhuma categoria criada ainda. Adicione uma categoria acima, como Carro, Casa ou Alimentação.";
+    list.append(empty);
+    return;
+  }
+  for (const category of personalFinanceCategories) {
+    const card = document.createElement("article");
+    card.className = "finance-category-card";
+    const header = document.createElement("div");
+    header.className = "finance-category-card-heading";
+    const title = document.createElement("h5");
+    title.textContent = category.name;
+    const typeLabel = document.createElement("small");
+    typeLabel.className = "finance-category-type-label";
+    typeLabel.textContent = category.categoryType === "both" ? "Receitas e despesas" : category.categoryType === "income" ? "Receitas" : "Despesas";
+    const deleteCategory = document.createElement("button");
+    deleteCategory.className = "finance-delete-button";
+    deleteCategory.type = "button";
+    deleteCategory.textContent = "Ã";
+    deleteCategory.title = `Excluir categoria ${category.name}`;
+    deleteCategory.setAttribute("aria-label", `Excluir categoria ${category.name}`);
+    deleteCategory.dataset.deleteCategory = category.id;
+    const headingCopy = document.createElement("div");
+    headingCopy.className = "finance-category-title-copy";
+    headingCopy.append(title, typeLabel);
+    header.append(headingCopy, deleteCategory);
+    card.append(header);
+    if (!category.subcategories.length) {
+      const empty = document.createElement("p");
+      empty.className = "finance-category-no-subcategories";
+      empty.textContent = "Sem subcategorias";
+      card.append(empty);
+    } else {
+      const children = document.createElement("ul");
+      children.className = "finance-subcategory-list";
+      for (const subcategory of category.subcategories) {
+        const row = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = subcategory.name;
+        const remove = document.createElement("button");
+        remove.className = "finance-subcategory-delete";
+        remove.type = "button";
+        remove.textContent = "Remover";
+        remove.dataset.deleteSubcategory = subcategory.id;
+        remove.dataset.categoryId = category.id;
+        row.append(name, remove);
+        children.append(row);
+      }
+      card.append(children);
+    }
+    list.append(card);
+  }
+}
+
+function renderFinanceSettings() {
+  renderFinanceAccountOptions();
+  renderFinanceAccountList();
+  renderFinanceCategoryOptions();
+  renderFinanceCategoryList();
+}
+
+function savePersonalFinanceTransactions() {
+  if (financeCloudUserId) return financeCloudReady;
+  try {
+    localStorage.setItem(personalFinanceStorageKey, JSON.stringify(personalFinanceTransactions));
+    return true;
+  } catch (error) {
+    console.warn("Não foi possível salvar os lançamentos de Finanças.", error);
+    showToast("Não foi possível salvar. Verifique o espaço disponível no navegador.");
+    return false;
+  }
+}
+
+async function dispatchFinanceReminders() {
+  if (!("Notification" in window) || Notification.permission !== "granted" || localStorage.getItem("meus-estudos-financas-lembretes-v1") !== "true") return;
+  const days = Number(localStorage.getItem("meus-estudos-financas-lembrete-dias-v1") || 3);
+  const today = localDateInputValue();
+  const limit = addDaysToDateValue(today, days);
+  const commitments = [
+    ...personalFinanceTransactions.filter((item) => ["pending", "forecast", "overdue"].includes(financeTransactionState(item))).map((item) => ({ id: item.id, date: item.dueDate || item.date })),
+    ...personalFinanceInstallments.filter((item) => !["paid", "cancelled"].includes(item.status)).map((item) => ({ id: item.id, date: item.due_date }))
+  ].filter((item) => item.date >= today && item.date <= limit);
+  const sent = new Set(JSON.parse(localStorage.getItem("meus-estudos-financas-lembrete-enviado-v1") || "[]"));
+  const fresh = commitments.filter((item) => !sent.has(`${item.id}:${item.date}`));
+  if (!fresh.length) return;
+  try {
+    const options = {
+      body: `Você tem ${fresh.length} compromisso(s) financeiro(s) nos próximos ${days} dia(s).`,
+      tag: "finance-upcoming",
+      icon: "./icons/study-icon-192.png",
+      data: { url: "./#financas" }
+    };
+    const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.ready : null;
+    if (registration && typeof registration.showNotification === "function") {
+      await registration.showNotification("Lembrete financeiro", options);
+    } else {
+      new Notification("Lembrete financeiro", options);
+    }
+    const allSent = [...sent, ...fresh.map((item) => `${item.id}:${item.date}`)].slice(-500);
+    localStorage.setItem("meus-estudos-financas-lembrete-enviado-v1", JSON.stringify(allSent));
+  } catch (error) { console.warn("Não foi possível mostrar o lembrete financeiro.", error); }
+}
+
+function renderPersonalFinance() {
+  const selectedMonth = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
+  const monthTransactions = personalFinanceTransactions.filter((item) => item.date.slice(0, 7) === selectedMonth);
+  const incomeCents = monthTransactions.filter((item) => item.type === "income" && item.status === "received").reduce((sum, item) => sum + item.amountCents, 0);
+  const expenseCents = monthTransactions.filter((item) => item.type === "expense" && item.status === "paid").reduce((sum, item) => sum + item.amountCents, 0);
+  const totalBalanceCents = personalFinanceAccounts.filter((item) => !item.archived && item.includeInTotal).reduce((sum, item) => sum + accountBalanceCents(item.id), 0);
+  byId("personal-finance-total-balance").textContent = formatBRL(totalBalanceCents);
+  byId("personal-finance-income").textContent = formatBRL(incomeCents);
+  byId("personal-finance-expense").textContent = formatBRL(expenseCents);
+  byId("personal-finance-balance").textContent = formatBRL(incomeCents - expenseCents);
+  const previousDate = new Date(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)) - 2, 1);
+  const previousMonth = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, "0")}`;
+  const previousExpenses = personalFinanceTransactions.filter((item) => item.type === "expense" && item.status === "paid" && item.date.slice(0, 7) === previousMonth).reduce((sum, item) => sum + item.amountCents, 0);
+  const comparison = previousExpenses ? `${Math.round((expenseCents - previousExpenses) / previousExpenses * 100)}%` : expenseCents ? "Novo" : "0%";
+  byId("personal-finance-month-compare").textContent = comparison;
+  const pendingPayables = personalFinanceTransactions.filter((item) => item.type === "expense" && ["pending", "overdue"].includes(financeTransactionState(item))).reduce((sum, item) => sum + item.amountCents, 0);
+  byId("personal-finance-payable").textContent = formatBRL(pendingPayables);
+  byId("personal-finance-paid-total").textContent = formatBRL(expenseCents);
+  const debtTotal = personalFinanceDebts.filter((debt) => debt.status !== "archived").reduce((sum, debt) => sum + Math.max(0, Number(debt.original_amount_cents) - personalFinanceDebtPayments.filter((payment) => payment.debt_id === debt.id).reduce((paid, payment) => paid + Number(payment.amount_cents), 0)), 0);
+  byId("personal-finance-debt-total").textContent = formatBRL(debtTotal);
+  const chart = byId("finance-month-chart"); chart.replaceChildren();
+  const maxChart = Math.max(incomeCents, expenseCents, 1);
+  for (const [label, value, className] of [["Receitas", incomeCents, "income"], ["Despesas", expenseCents, "expense"]]) {
+    const item = document.createElement("div"); item.className = `finance-chart-item ${className}`;
+    const title = document.createElement("span"); title.textContent = `${label} · ${formatBRL(value)}`;
+    const track = document.createElement("div"); track.className = "finance-chart-track";
+    const bar = document.createElement("i"); bar.style.width = `${Math.max(1, value / maxChart * 100)}%`; track.append(bar); item.append(title, track); chart.append(item);
+  }
+  const categoryChart = byId("finance-category-chart"); categoryChart.replaceChildren();
+  const expenseCategories = new Map();
+  for (const item of monthTransactions.filter((entry) => entry.type === "expense" && entry.status === "paid")) { const name = item.categoryName || "Sem categoria"; expenseCategories.set(name, (expenseCategories.get(name) || 0) + item.amountCents); }
+  const categoryTotal = [...expenseCategories.values()].reduce((sum, value) => sum + value, 0);
+  for (const [name, value] of [...expenseCategories.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)) {
+    const row = document.createElement("div"); row.className = "finance-report-row";
+    const label = document.createElement("span"); label.textContent = name; const amount = document.createElement("strong"); amount.textContent = formatBRL(value);
+    const track = document.createElement("div"); track.className = "finance-report-track"; const fill = document.createElement("i"); fill.style.width = `${Math.max(2, value / categoryTotal * 100)}%`; track.append(fill); row.append(label, amount, track); categoryChart.append(row);
+  }
+  if (!expenseCategories.size) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Sem despesas pagas neste mês."; categoryChart.append(empty); }
+  const balanceHistory = byId("finance-balance-history"); balanceHistory.replaceChildren();
+  const monthPoints = [];
+  const selectedDate = new Date(Number(selectedMonth.slice(0, 4)), Number(selectedMonth.slice(5, 7)) - 1, 1);
+  for (let offset = 5; offset >= 0; offset--) {
+    const pointDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth() - offset, 1);
+    const key = `${pointDate.getFullYear()}-${String(pointDate.getMonth() + 1).padStart(2, "0")}`;
+    const throughDate = `${key}-31`;
+    const includedAccounts = personalFinanceAccounts.filter((account) => !account.archived && account.includeInTotal);
+    const includedIds = new Set(includedAccounts.map((account) => account.id));
+    const initialBalance = includedAccounts.reduce((sum, account) => sum + account.openingBalanceCents, 0);
+    const value = personalFinanceTransactions.filter((item) => item.date <= throughDate).reduce((sum, item) => {
+      if (item.status === "cancelled") return sum;
+      if (item.type === "income" && item.status === "received" && includedIds.has(item.accountId)) return sum + item.amountCents;
+      if (item.type === "expense" && item.status === "paid" && includedIds.has(item.accountId)) return sum - item.amountCents;
+      if (item.type === "transfer" && item.status === "completed") {
+        if (includedIds.has(item.sourceAccountId)) sum -= item.amountCents;
+        if (includedIds.has(item.destinationAccountId)) sum += item.amountCents;
+      }
+      return sum;
+    }, initialBalance);
+    monthPoints.push({ key, value });
+  }
+  const maxTrend = Math.max(...monthPoints.map((point) => Math.abs(point.value)), 1);
+  for (const point of monthPoints) {
+    const bar = document.createElement("div"); bar.className = `finance-chart-item ${point.value < 0 ? "expense" : "income"}`;
+    const label = document.createElement("span"); label.textContent = `${point.key} · ${formatBRL(point.value)}`;
+    const track = document.createElement("div"); track.className = "finance-chart-track"; const fill = document.createElement("i"); fill.style.width = `${Math.max(2, Math.abs(point.value) / maxTrend * 100)}%`; track.append(fill); bar.append(label, track); balanceHistory.append(bar);
+  }
+  const upcomingList = byId("finance-upcoming-list"); upcomingList.replaceChildren();
+  const transactionUpcoming = personalFinanceTransactions.filter((item) => ["pending", "forecast", "overdue"].includes(financeTransactionState(item))).map((item) => ({ ...item, dueDate: item.dueDate || item.date }));
+  const debtUpcoming = personalFinanceInstallments.filter((item) => !["paid", "cancelled"].includes(item.status)).map((item) => ({ id: item.id, type: "expense", amountCents: Number(item.amount_cents) - Number(item.amount_paid_cents), date: item.due_date, dueDate: item.due_date, status: item.due_date < localDateInputValue() ? "overdue" : "pending", description: `Parcela ${item.installment_number} · ${personalFinanceDebts.find((debt) => debt.id === item.debt_id)?.creditor || "Dívida"}`, financeInstallment: true }));
+  const upcoming = [...transactionUpcoming, ...debtUpcoming].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, 5);
+  if (!upcoming.length) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Nenhum vencimento pendente cadastrado."; upcomingList.append(empty); }
+  else for (const item of upcoming) upcomingList.append(financeRouteTransactionRow(item));
+  byId("finance-reminder-days").value = localStorage.getItem("meus-estudos-financas-lembrete-dias-v1") || "3";
+  byId("finance-reminder-toggle").textContent = localStorage.getItem("meus-estudos-financas-lembretes-v1") === "true" ? "Lembretes ativados" : "Ativar lembretes";
+  dispatchFinanceReminders();
+  renderFinanceAccountOptions();
+
+  const list = byId("personal-finance-transactions");
+  list.replaceChildren();
+  const ordered = [...monthTransactions].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  if (!ordered.length) {
+    const empty = document.createElement("p");
+    empty.className = "finance-empty-state";
+    empty.textContent = "Nenhuma movimentação neste mês. Adicione sua primeira receita ou despesa.";
+    list.append(empty);
+    return;
+  }
+
+  for (const item of ordered) {
+    const row = document.createElement("article");
+    row.className = "finance-transaction";
+    const copy = document.createElement("div");
+    copy.className = "finance-transaction-copy";
+    const description = document.createElement("strong");
+    description.textContent = item.description || "Sem descrição";
+    const date = document.createElement("small");
+    const [year, month, day] = item.date.split("-");
+    const typeLabel = item.type === "income" ? "Receita" : item.type === "expense" ? "Despesa" : "Transferência";
+    const statusLabel = ({ paid: "Paga", received: "Recebida", pending: "Pendente", forecast: "Prevista", overdue: "Atrasada", completed: "Concluída", cancelled: "Cancelada" })[item.status] || "";
+    const accountName = personalFinanceAccounts.find((account) => account.id === item.accountId)?.name;
+    const details = [`${day}/${month}/${year}`, typeLabel, statusLabel].filter(Boolean);
+    if (accountName) details.push(accountName);
+    if (item.dueDate) {
+      const [dueYear, dueMonth, dueDay] = item.dueDate.split("-");
+      details.push(`Vence ${dueDay}/${dueMonth}/${dueYear}`);
+    }
+    if (item.categoryName) details.push(item.subcategoryName ? `${item.categoryName} · ${item.subcategoryName}` : item.categoryName);
+    date.textContent = details.join(" · ");
+    copy.append(description, date);
+    const amount = document.createElement("strong");
+    amount.className = `finance-transaction-amount ${item.type}`;
+    amount.textContent = `${item.type === "income" ? "+" : "â"}${formatBRL(item.amountCents)}`;
+    const remove = document.createElement("button");
+    remove.className = "finance-delete-button";
+    remove.type = "button";
+    remove.setAttribute("aria-label", `Excluir movimentação: ${item.description || "Sem descrição"}`);
+    remove.dataset.transactionId = item.id;
+    remove.disabled = Boolean(item.debtId);
+    if (item.debtId) remove.title = "Pagamentos de dívida devem ser corrigidos na área de dívidas para manter o saldo consistente.";
+    remove.textContent = "Ã";
+    row.append(copy, amount, remove);
+    list.append(row);
+  }
+}
+
+function openFinanceSystem() {
+  const mainContent = document.querySelector(".main-content");
+  mainContent.classList.remove("central-view", "study-view");
+  mainContent.classList.add("finance-view");
+  document.querySelector(".app-shell").classList.add("finance-mode");
+  syncStudyTimerState();
+  document.querySelectorAll(".nav-link").forEach((item) => item.classList.toggle("active", item.hash === "#central"));
+  document.querySelector('.nav-link[href="#central"]').lastChild.textContent = " â Voltar à Central";
+  document.querySelector(".breadcrumb").firstChild.textContent = "Sistemas pessoais ";
+  document.querySelector(".breadcrumb strong").textContent = "Finanças";
+  window.location.hash = "financas";
+  renderFinanceSettings();
+  showFinanceView("overview");
+  renderPersonalFinance();
+}
+
+function setFinanceDarkTheme(enabled) {
+  const financeSection = byId("financas");
+  financeSection.classList.toggle("finance-dark", enabled);
+  byId("finance-theme-toggle").setAttribute("aria-pressed", String(enabled));
+  byId("finance-theme-toggle").lastChild.textContent = enabled ? " Tema claro" : " Tema escuro";
+  try { localStorage.setItem("meus-estudos-financas-tema-v1", enabled ? "dark" : "light"); }
+  catch (error) { console.warn("Não foi possível salvar o tema de Finanças.", error); }
+}
+
+let activeFinanceView = "overview";
+
+function showFinanceView(view) {
+  if (activeFinanceView !== view) financeHistoryFilterValues = {};
+  activeFinanceView = view;
+  const settingsOpen = view === "settings";
+  const dashboardOpen = view === "overview";
+  const entryOpen = view === "new-expense" || view === "new-income";
+  byId("finance-dashboard-view").classList.toggle("hidden", !dashboardOpen);
+  byId("finance-settings-view").classList.toggle("hidden", !settingsOpen);
+  byId("finance-entry-view").classList.toggle("hidden", !entryOpen);
+  byId("finance-route-view").classList.toggle("hidden", dashboardOpen || settingsOpen || entryOpen);
+  if (entryOpen) {
+    const type = view === "new-expense" ? "expense" : "income";
+    byId("personal-finance-type").value = type;
+    byId("finance-entry-title").textContent = type === "expense" ? "Adicionar despesa" : "Adicionar receita";
+    renderFinanceTransactionTypeFields();
+    renderFinanceSubcategoryOptions();
+  }
+  document.querySelectorAll(".finance-side-link[data-finance-page]").forEach((button) => {
+    button.classList.toggle("is-active", button.dataset.financePage === view);
+  });
+  if (!dashboardOpen && !settingsOpen && !entryOpen) renderFinanceRoutePage(view);
+}
+
+function ensureFinanceCloudReady() {
+  if (financeCloudUserId && !financeCloudReady) throw new Error("Aguarde a conexão ou use âTentar sincronizar novamenteâ após executar as migrações Supabase.");
+}
+
+async function insertFinanceCloudRow(table, values) {
+  ensureFinanceCloudReady();
+  if (!financeCloudUserId) return { ...values, id: values.id || createFinanceItemId() };
+  return window.supabaseApp.insertPersonalFinanceRow(table, { ...values, owner_id: financeCloudUserId });
+}
+
+async function insertFinanceCloudRows(table, rows) {
+  ensureFinanceCloudReady();
+  if (!financeCloudUserId) return rows;
+  return window.supabaseApp.insertPersonalFinanceRows(table, rows.map((row) => ({ ...row, owner_id: financeCloudUserId })));
+}
+
+async function updateFinanceCloudRow(table, id, values) {
+  ensureFinanceCloudReady();
+  if (!financeCloudUserId) return { id, ...values };
+  return window.supabaseApp.updatePersonalFinanceRow(table, id, values);
+}
+
+async function deleteFinanceCloudRow(table, id) {
+  ensureFinanceCloudReady();
+  if (financeCloudUserId) await window.supabaseApp.deletePersonalFinanceRow(table, id);
+}
+
+function addFinanceRecurrence(dateValue, recurrence) {
+  const [year, month, day] = dateValue.split("-").map(Number);
+  const months = recurrence === "yearly" ? 12 : recurrence === "monthly" ? 1 : 0;
+  if (recurrence === "weekly") {
+    const next = new Date(year, month - 1, day + 7);
+    return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
+  }
+  const targetMonth = month - 1 + months;
+  const next = new Date(year, targetMonth, Math.min(day, new Date(year, targetMonth + 1, 0).getDate()));
+  return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`;
+}
+
+async function ensureFinanceRecurringOccurrences() {
+  const roots = personalFinanceTransactions.filter((item) => item.recurrence && item.recurrence !== "once" && !item.recurringParentId && item.status !== "cancelled");
+  for (const parent of roots) {
+    const latest = personalFinanceTransactions.filter((item) => item.recurringParentId === parent.id).sort((a, b) => b.date.localeCompare(a.date))[0] || parent;
+    let latestOccurrence = latest;
+    for (let count = 0; count < 120 && latestOccurrence.date <= localDateInputValue(); count++) {
+      const date = addFinanceRecurrence(latestOccurrence.date, parent.recurrence);
+      const dueDate = latestOccurrence.dueDate ? addFinanceRecurrence(latestOccurrence.dueDate, parent.recurrence) : null;
+      const status = parent.type === "income" ? "forecast" : parent.type === "expense" ? "pending" : "completed";
+      const id = createFinanceItemId();
+      try {
+        const row = await insertFinanceCloudRow("finance_transactions", {
+          id, transaction_type: parent.type, amount_cents: parent.amountCents, transaction_date: date, due_date: dueDate,
+          description: parent.description || null, category_id: parent.categoryId || null, subcategory_id: parent.subcategoryId || null,
+          account_id: parent.accountId || null, payment_method: parent.paymentMethod || null, expense_nature: parent.expenseNature || null,
+          income_nature: parent.incomeNature || null,
+          recurrence: "once", recurring_parent_id: parent.id, status, notes: parent.notes || null
+        });
+        latestOccurrence = {
+          id: row.id || id, type: row.transaction_type || parent.type, amountCents: Number(row.amount_cents ?? parent.amountCents), date: row.transaction_date || date,
+          dueDate: row.due_date ?? dueDate, description: row.description ?? parent.description, categoryId: row.category_id ?? parent.categoryId,
+          categoryName: row.category_name ?? parent.categoryName, subcategoryId: row.subcategory_id ?? parent.subcategoryId,
+          subcategoryName: row.subcategory_name ?? parent.subcategoryName, accountId: row.account_id ?? parent.accountId,
+          paymentMethod: row.payment_method ?? parent.paymentMethod, expenseNature: row.expense_nature ?? parent.expenseNature,
+          incomeNature: row.income_nature ?? parent.incomeNature, recurrence: "once", recurringParentId: parent.id, status: row.status || status, notes: row.notes ?? parent.notes
+        };
+        personalFinanceTransactions.push(latestOccurrence);
+      } catch (error) {
+        if (error?.code !== "23505") throw error;
+        break;
+      }
+    }
+  }
+  savePersonalFinanceTransactions();
+}
+
+function financeCloudErrorMessage(error) {
+  if (error?.code === "23505") return "Já existe um item com esse nome.";
+  if (error?.code === "23503" || error?.code === "23514") return error.message || "Confira a categoria, conta e dados relacionados.";
+  if (error?.code === "PGRST205") return "As tabelas de Finanças não foram criadas. Execute as migrações indicadas no SUPABASE.md.";
+  return error?.message || "Não foi possível salvar no Supabase. Tente novamente.";
+}
+
+function financeRouteTitle(route) {
+  const titles = {
+    expenses: "Despesas", income: "Receitas", debts: "Dívidas", "bills-payable": "Contas a pagar",
+    "bills-receivable": "Contas a receber", accounts: "Minhas contas", transfers: "Transferências",
+    planning: "Planejamento financeiro", calendar: "Calendário financeiro", history: "Histórico financeiro",
+    reports: "Relatórios", assistant: "Assistente financeiro"
+  };
+  return titles[route] || "Finanças";
+}
+
+function financeTransactionState(item) {
+  if (["pending", "forecast"].includes(item.status) && item.dueDate && item.dueDate < localDateInputValue()) return "overdue";
+  return item.status;
+}
+
+function financeRouteTransactionRow(item) {
+  const row = document.createElement("article");
+  row.className = "finance-transaction";
+  row.dataset.status = financeTransactionState(item);
+  if (activeFinanceEditId === item.id) {
+    const form = document.createElement("form"); form.className = "finance-edit-form"; form.dataset.financeEdit = item.id;
+    const descriptionInput = financeInput("text", "description", "Descrição opcional"); descriptionInput.value = item.description || "";
+    const amountInput = financeInput("number", "amount", "Valor", true); amountInput.value = (item.amountCents / 100).toFixed(2);
+    const dateInput = financeInput("date", "date", "", true); dateInput.value = item.date;
+    const dueInput = financeInput("date", "dueDate"); dueInput.value = item.dueDate || "";
+    const options = item.type === "income" ? [["received", "Recebida"], ["forecast", "Prevista"], ["cancelled", "Cancelada"]] : item.type === "expense" ? [["paid", "Paga"], ["pending", "Pendente"], ["cancelled", "Cancelada"]] : [["completed", "Concluída"], ["pending", "Pendente"], ["cancelled", "Cancelada"]];
+    const status = financeOptionSelect("status", options, "Estado"); status.value = item.status;
+    form.append(financeFormField("Descrição", descriptionInput), financeFormField("Valor", amountInput), financeFormField("Data", dateInput), financeFormField("Vencimento", dueInput), financeFormField("Estado", status));
+    if (item.type !== "transfer") {
+      const accountSelect = financeOptionSelect("accountId", personalFinanceAccounts.filter((entry) => !entry.archived).map((entry) => [entry.id, entry.name]), "Conta"); accountSelect.value = item.accountId || "";
+      const categoryOptions = personalFinanceCategories.filter((entry) => entry.categoryType === "both" || entry.categoryType === item.type).map((entry) => [entry.id, entry.name]);
+      const categorySelect = financeOptionSelect("categoryId", categoryOptions, "Sem categoria"); categorySelect.value = item.categoryId || "";
+      const selectedCategory = personalFinanceCategories.find((entry) => entry.id === item.categoryId);
+      const subcategorySelect = financeOptionSelect("subcategoryId", (selectedCategory?.subcategories || []).map((entry) => [entry.id, entry.name]), "Sem subcategoria"); subcategorySelect.value = item.subcategoryId || "";
+      form.append(financeFormField("Conta", accountSelect), financeFormField("Categoria", categorySelect), financeFormField("Subcategoria", subcategorySelect));
+      const notes = financeInput("text", "notes", "Observações"); notes.value = item.notes || ""; form.append(financeFormField("Observações", notes));
+      if (item.type === "expense") {
+        const nature = financeOptionSelect("expenseNature", [["fixed", "Fixa"], ["variable", "Variável"]], "Natureza"); nature.value = item.expenseNature || "variable";
+        const payment = financeOptionSelect("paymentMethod", [["cash", "Dinheiro"], ["debit_card", "Débito"], ["credit_card", "Crédito"], ["pix", "Pix"], ["transfer", "Transferência"], ["boleto", "Boleto"], ["other", "Outro"]], "Pagamento"); payment.value = item.paymentMethod || "";
+        form.append(financeFormField("Natureza", nature), financeFormField("Pagamento", payment));
+      } else {
+        const nature = financeOptionSelect("incomeNature", [["fixed", "Fixa"], ["variable", "Variável"]], "Natureza"); nature.value = item.incomeNature || "variable"; form.append(financeFormField("Natureza", nature));
+      }
+    }
+    const save = document.createElement("button"); save.type = "submit"; save.className = "primary-button"; save.textContent = "Salvar";
+    const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "subtle-button"; cancel.dataset.financeCancelEdit = "true"; cancel.textContent = "Cancelar";
+    form.append(save, cancel); row.append(form); return row;
+  }
+  const copy = document.createElement("div"); copy.className = "finance-transaction-copy";
+  const description = document.createElement("strong"); description.textContent = item.description || "Sem descrição";
+  const statusLabels = { paid: "Paga", received: "Recebida", pending: "Pendente", forecast: "Prevista", overdue: "Atrasada", completed: "Concluída", cancelled: "Cancelada" };
+  const paymentLabels = { cash: "Dinheiro", debit_card: "Débito", credit_card: "Crédito", pix: "Pix", transfer: "Transferência", boleto: "Boleto", other: "Outro" };
+  const account = personalFinanceAccounts.find((entry) => entry.id === item.accountId);
+  const transferAccounts = item.type === "transfer" ? `${personalFinanceAccounts.find((entry) => entry.id === item.sourceAccountId)?.name || "Conta"} â ${personalFinanceAccounts.find((entry) => entry.id === item.destinationAccountId)?.name || "Conta"}` : "";
+  const details = [item.date, item.type === "income" ? "Receita" : item.type === "expense" ? "Despesa" : "Transferência", statusLabels[financeTransactionState(item)] || "", transferAccounts || account?.name, item.categoryName, item.subcategoryName, paymentLabels[item.paymentMethod], item.notes ? `Obs.: ${item.notes}` : ""].filter(Boolean);
+  const detail = document.createElement("small"); detail.textContent = details.join(" · ");
+  copy.append(description, detail);
+  if (item.receiptPath) {
+    const receiptButton = document.createElement("button"); receiptButton.type = "button"; receiptButton.className = "finance-subcategory-delete"; receiptButton.dataset.financeReceipt = item.receiptPath; receiptButton.textContent = "Comprovante"; copy.append(receiptButton);
+  }
+  const amount = document.createElement("strong");
+  amount.className = "finance-transaction-amount " + item.type;
+  amount.textContent = (item.type === "income" ? "+" : item.type === "transfer" ? "↔" : "â") + formatBRL(item.amountCents);
+  const remove = document.createElement("button");
+  remove.type = "button"; remove.className = "finance-delete-button"; remove.textContent = "Ã";
+  remove.dataset.routeTransactionId = item.id;
+  remove.setAttribute("aria-label", "Excluir movimentação " + (item.description || "Sem descrição"));
+  row.append(copy, amount);
+  if (!item.financeInstallment && !item.debtId) {
+    row.append(remove);
+    const edit = document.createElement("button"); edit.type = "button"; edit.className = "finance-subcategory-delete"; edit.dataset.financeEditId = item.id; edit.textContent = "Editar"; row.append(edit);
+  }
+  return row;
+}
+
+function getFinanceRouteTransactions(route, query = "", filters = {}) {
+  const search = query.trim().toLocaleLowerCase("pt-BR");
+  return personalFinanceTransactions.filter((item) => {
+    if (route === "expenses" && item.type !== "expense") return false;
+    if (route === "income" && item.type !== "income") return false;
+    if (route === "bills-payable" && !(item.type === "expense" && ["pending", "overdue"].includes(financeTransactionState(item)))) return false;
+    if (route === "bills-receivable" && !(item.type === "income" && ["forecast", "pending", "overdue"].includes(financeTransactionState(item)))) return false;
+    if (filters.type && filters.type !== "all" && item.type !== filters.type) return false;
+    if (filters.status && filters.status !== "all" && financeTransactionState(item) !== filters.status) return false;
+    if (filters.account && item.accountId !== filters.account && item.sourceAccountId !== filters.account && item.destinationAccountId !== filters.account) return false;
+    if (filters.category && item.categoryId !== filters.category) return false;
+    if (filters.month && item.date.slice(0, 7) !== filters.month) return false;
+    if (filters.from && item.date < filters.from) return false;
+    if (filters.to && item.date > filters.to) return false;
+    if (search && ![item.description, item.categoryName, item.subcategoryName, item.notes].filter(Boolean).join(" ").toLocaleLowerCase("pt-BR").includes(search)) return false;
+    return true;
+  }).sort((a, b) => (b.dueDate || b.date).localeCompare(a.dueDate || a.date));
+}
+
+function financeFormField(labelText, input, className = "") {
+  const label = document.createElement("label");
+  label.textContent = labelText;
+  if (className) label.className = className;
+  label.append(input);
+  return label;
+}
+
+function financeRouteForm(action, title, fields, submitText = "Salvar") {
+  const form = document.createElement("form");
+  form.className = "finance-settings-card panel finance-route-form";
+  form.dataset.financeAction = action;
+  const heading = document.createElement("h4"); heading.textContent = title; form.append(heading);
+  for (const [label, input] of fields) form.append(financeFormField(label, input));
+  const submit = document.createElement("button"); submit.type = "submit"; submit.className = "primary-button"; submit.textContent = submitText; form.append(submit);
+  return form;
+}
+
+function financeInput(type, name, placeholder = "", required = false) {
+  const input = document.createElement("input"); input.type = type; input.name = name;
+  if (placeholder) input.placeholder = placeholder;
+  if (required) input.required = true;
+  if (type === "number") { input.min = "0.01"; input.step = "0.01"; }
+  if (type === "date") input.value = localDateInputValue();
+  return input;
+}
+
+function financeOptionSelect(name, options, placeholder = "Selecione") {
+  const select = document.createElement("select"); select.name = name;
+  const first = document.createElement("option"); first.value = ""; first.textContent = placeholder; select.append(first);
+  for (const [value, label] of options) { const option = document.createElement("option"); option.value = value; option.textContent = label; select.append(option); }
+  return select;
+}
+
+function financeAppendTransactionList(root, rows) {
+  const list = document.createElement("div"); list.className = "finance-transactions-list finance-route-transactions";
+  if (!rows.length) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Nenhum registro encontrado."; list.append(empty); }
+  else for (const row of rows) list.append(financeRouteTransactionRow(row));
+  root.append(list);
+}
+
+function renderFinanceRoutePage(route, query = "") {
+  const root = byId("finance-route-view"); root.replaceChildren();
+  const heading = document.createElement("h3"); heading.textContent = financeRouteTitle(route); root.append(heading);
+  const intro = document.createElement("p"); intro.className = "finance-settings-intro";
+  intro.textContent = "Acompanhe os registros e valores do seu controle financeiro."; root.append(intro);
+
+  if (route === "accounts") {
+    const total = personalFinanceAccounts.filter((account) => !account.archived && account.includeInTotal).reduce((sum, account) => sum + accountBalanceCents(account.id), 0);
+    const totalLabel = document.createElement("p"); totalLabel.className = "finance-route-total"; totalLabel.textContent = "Saldo disponível: " + formatBRL(total); root.append(totalLabel);
+    const grid = document.createElement("div"); grid.className = "finance-category-list";
+    for (const account of personalFinanceAccounts) {
+      const card = document.createElement("article"); card.className = "finance-category-card";
+      const name = document.createElement("h4"); name.textContent = account.name;
+      const balance = document.createElement("strong"); balance.className = "finance-transaction-amount"; balance.textContent = formatBRL(accountBalanceCents(account.id));
+      const state = document.createElement("small"); state.className = "finance-category-type-label"; state.textContent = account.archived ? "Arquivada" : "Ativa";
+      card.append(name, balance, state); grid.append(card);
+    }
+    root.append(grid); return;
+  }
+
+  if (route === "transfers") {
+    const accountOptions = personalFinanceAccounts.filter((account) => !account.archived).map((account) => [account.id, `${account.name} â ${formatBRL(accountBalanceCents(account.id))}`]);
+    const source = financeOptionSelect("sourceAccountId", accountOptions, "Conta de origem"); source.required = true;
+    const destination = financeOptionSelect("destinationAccountId", accountOptions, "Conta de destino"); destination.required = true;
+    const fields = [financeInput("number", "amount", "Valor", true), financeInput("date", "date", "", true), source, destination, financeInput("text", "description", "Descrição (opcional)", false)];
+    root.append(financeRouteForm("transfer", "Nova transferência", fields, "Transferir"));
+    financeAppendTransactionList(root, personalFinanceTransactions.filter((item) => item.type === "transfer").sort((a, b) => b.date.localeCompare(a.date)));
+    return;
+  }
+
+  if (route === "debts") {
+    const debtForm = financeRouteForm("debt", "Cadastrar dívida", [
+      ["Credor", financeInput("text", "creditor", "Banco ou pessoa", true)],
+      ["Descrição (opcional)", financeInput("text", "description", "Ex.: financiamento do carro")],
+      ["Valor original (R$)", financeInput("number", "amount", "Valor", true)],
+      ["Data da contratação", financeInput("date", "contractedOn", "", true)],
+      ["Vencimento da primeira parcela", financeInput("date", "dueDate", "", true)],
+      ["Número de parcelas", (() => { const input = financeInput("number", "installments", "1", true); input.min = "1"; input.step = "1"; input.value = "1"; return input; })()],
+      ["Valor de cada parcela (R$)", financeInput("number", "installmentAmount", "Opcional")],
+      ["Juros mensais (%)", (() => { const input = financeInput("number", "interest", "0"); input.min = "0"; input.step = "0.01"; return input; })()],
+      ["Observações", financeInput("text", "notes", "Opcional")]
+    ], "Cadastrar dívida");
+    root.append(debtForm);
+    const activeDebts = personalFinanceDebts.filter((debt) => debt.status !== "archived");
+    for (const debt of activeDebts) {
+      const installments = personalFinanceInstallments.filter((item) => item.debt_id === debt.id);
+      const payments = personalFinanceDebtPayments.filter((item) => item.debt_id === debt.id);
+      const paid = payments.reduce((sum, item) => sum + Number(item.amount_cents), 0);
+      const balance = Math.max(0, Number(debt.original_amount_cents) - paid);
+      const nextInstallment = installments.find((item) => !["paid", "cancelled"].includes(item.status));
+      const card = document.createElement("article"); card.className = "finance-category-card finance-debt-card";
+      const title = document.createElement("h4"); title.textContent = debt.creditor;
+      const description = document.createElement("small"); description.textContent = balance === 0 ? "Quitada" : `${debt.description || `${debt.installment_count} parcela(s)`}${nextInstallment ? ` · Próxima parcela ${nextInstallment.due_date}${nextInstallment.due_date < localDateInputValue() ? " · Atrasada" : ""}` : ""}`;
+      const values = document.createElement("p"); values.className = "finance-route-total"; values.textContent = `Saldo devedor ${formatBRL(balance)} · Pago ${formatBRL(paid)}`;
+      const progress = document.createElement("progress"); progress.max = Number(debt.original_amount_cents); progress.value = paid; progress.setAttribute("aria-label", `Progresso de quitação de ${debt.creditor}`);
+      const simulate = document.createElement("button"); simulate.type = "button"; simulate.className = "subtle-button"; simulate.dataset.simulateDebt = debt.id; simulate.textContent = "Simular quitação antecipada";
+      const simulation = document.createElement("small"); simulation.className = "finance-debt-simulation hidden"; simulation.dataset.debtSimulation = debt.id;
+      card.append(title, description, values, progress, simulate, simulation);
+      const paymentForm = document.createElement("form"); paymentForm.className = "finance-debt-payment-form"; paymentForm.dataset.financeDebtPayment = debt.id;
+      const openInstallments = installments.filter((item) => item.status !== "paid" && item.status !== "cancelled");
+      const installment = financeOptionSelect("installmentId", openInstallments.map((item) => [item.id, `Parcela ${item.installment_number} · ${item.due_date} · ${formatBRL(Number(item.amount_cents) - Number(item.amount_paid_cents))}`]), "Pagamento avulso / parcela");
+      const paymentAmount = financeInput("number", "amount", "Valor pago", true);
+      const paymentAccount = financeOptionSelect("accountId", personalFinanceAccounts.filter((item) => !item.archived).map((item) => [item.id, item.name]), "Conta utilizada"); paymentAccount.required = true;
+      paymentForm.append(financeFormField("Parcela", installment), financeFormField("Valor (R$)", paymentAmount), financeFormField("Conta", paymentAccount));
+      const payButton = document.createElement("button"); payButton.type = "submit"; payButton.className = "primary-button"; payButton.textContent = "Registrar pagamento"; paymentForm.append(payButton); card.append(paymentForm);
+      if (balance <= 0) { paymentForm.querySelectorAll("input,select,button").forEach((control) => { control.disabled = true; }); }
+      const paymentHistory = document.createElement("small"); paymentHistory.textContent = payments.length ? `Pagamentos: ${payments.map((payment) => `${payment.paid_at} · ${formatBRL(Number(payment.amount_cents))}`).join(" | ")}` : "Nenhum pagamento registrado."; card.append(paymentHistory); root.append(card);
+    }
+    return;
+  }
+
+  if (route === "planning") {
+    const categoryOptions = personalFinanceCategories.filter((category) => ["expense", "both"].includes(category.categoryType)).map((category) => [category.id, category.name]);
+    const budgetCategory = financeOptionSelect("categoryId", categoryOptions, "Todas as categorias");
+    root.append(financeRouteForm("budget", "Criar orçamento mensal", [["Nome", financeInput("text", "name", "Ex.: Limite do mês", true)], ["Valor (R$)", financeInput("number", "amount", "Valor", true)], ["Categoria", budgetCategory]], "Criar orçamento"));
+    root.append(financeRouteForm("goal", "Criar meta de poupança", [["Nome da meta", financeInput("text", "name", "Ex.: Viagem", true)], ["Valor desejado (R$)", financeInput("number", "amount", "Valor", true)], ["Data alvo", financeInput("date", "targetDate")]], "Criar meta"));
+    const month = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
+    for (const budget of personalFinanceBudgets) {
+      const spent = personalFinanceTransactions.filter((item) => item.type === "expense" && item.status === "paid" && item.date.slice(0, 7) === month && (!budget.category_id || item.categoryId === budget.category_id)).reduce((sum, item) => sum + item.amountCents, 0);
+      const percent = Math.round(spent / Number(budget.amount_cents) * 100);
+      const card = document.createElement("article"); card.className = "finance-category-card";
+      const title = document.createElement("h4"); title.textContent = budget.name;
+      const status = document.createElement("p"); status.textContent = `${formatBRL(spent)} de ${formatBRL(Number(budget.amount_cents))} · ${percent}%`;
+      const progress = document.createElement("progress"); progress.max = Number(budget.amount_cents); progress.value = spent;
+      const alert = document.createElement("small"); alert.textContent = percent >= 100 ? "Limite ultrapassado" : percent >= 90 ? "Atenção: acima de 90%" : percent >= 70 ? "Atenção: acima de 70%" : "Dentro do limite";
+      const archive = document.createElement("button"); archive.type = "button"; archive.className = "finance-subcategory-delete"; archive.dataset.archiveBudget = budget.id; archive.textContent = "Encerrar orçamento";
+      card.append(title, status, progress, alert, archive); root.append(card);
+    }
+    for (const goal of personalFinanceGoals.filter((item) => item.status === "active")) {
+      const amount = personalFinanceGoalContributions.filter((item) => item.goal_id === goal.id).reduce((sum, item) => sum + Number(item.amount_cents), 0);
+      const card = document.createElement("article"); card.className = "finance-category-card";
+      const title = document.createElement("h4"); title.textContent = goal.name;
+      const status = document.createElement("p"); status.textContent = `${formatBRL(amount)} de ${formatBRL(Number(goal.target_amount_cents))}`;
+      const progress = document.createElement("progress"); progress.max = Number(goal.target_amount_cents); progress.value = amount;
+      const contributionForm = document.createElement("form"); contributionForm.dataset.financeContribution = goal.id;
+      const account = financeOptionSelect("accountId", personalFinanceAccounts.filter((item) => !item.archived).map((item) => [item.id, item.name]), "Conta"); account.required = true;
+      contributionForm.append(financeFormField("Aporte (R$)", financeInput("number", "amount", "Valor", true)), financeFormField("Conta associada", account));
+      const button = document.createElement("button"); button.type = "submit"; button.className = "primary-button"; button.textContent = "Registrar aporte"; contributionForm.append(button);
+      const archive = document.createElement("button"); archive.type = "button"; archive.className = "finance-subcategory-delete"; archive.dataset.archiveGoal = goal.id; archive.textContent = "Arquivar meta";
+      card.append(title, status, progress, contributionForm, archive); root.append(card);
+    }
+    return;
+  }
+
+  if (route === "reports") {
+    const month = financeReportFilterValues.month || byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
+    const reportFilters = document.createElement("div"); reportFilters.className = "finance-history-filters";
+    for (const [label, name, type] of [["Mês", "month", "month"], ["De", "from", "date"], ["Até", "to", "date"]]) {
+      const input = financeInput(type, name); input.dataset.financeReportFilter = name;
+      input.value = financeReportFilterValues[name] || (name === "month" && !financeReportFilterValues.year && !financeReportFilterValues.from && !financeReportFilterValues.to ? month : "");
+      reportFilters.append(financeFormField(label, input));
+    }
+    const availableYears = new Set(personalFinanceTransactions.map((item) => item.date.slice(0, 4)));
+    availableYears.add(localDateInputValue().slice(0, 4));
+    const yearSelect = financeOptionSelect("year", [...availableYears].sort((a, b) => b.localeCompare(a)).map((year) => [year, year]), "Todos os anos");
+    yearSelect.options[0].value = "all"; yearSelect.dataset.financeReportFilter = "year";
+    yearSelect.value = financeReportFilterValues.year || "all"; reportFilters.append(financeFormField("Ano", yearSelect));
+    const categorySelect = financeOptionSelect("category", personalFinanceCategories.map((category) => [category.id, category.name]), "Todas as categorias");
+    categorySelect.options[0].value = "all"; categorySelect.dataset.financeReportFilter = "category"; categorySelect.value = financeReportFilterValues.category || "all"; reportFilters.append(financeFormField("Categoria", categorySelect)); root.append(reportFilters);
+    const selectedReportTransactions = personalFinanceTransactions.filter((item) => {
+      if (financeReportFilterValues.year && financeReportFilterValues.year !== "all" && item.date.slice(0, 4) !== financeReportFilterValues.year) return false;
+      if (financeReportFilterValues.from && item.date < financeReportFilterValues.from) return false;
+      if (financeReportFilterValues.to && item.date > financeReportFilterValues.to) return false;
+      if (!financeReportFilterValues.year && !financeReportFilterValues.from && !financeReportFilterValues.to && item.date.slice(0, 7) !== month) return false;
+      if (financeReportFilterValues.category && financeReportFilterValues.category !== "all" && item.categoryId !== financeReportFilterValues.category) return false;
+      return true;
+    });
+    const paid = selectedReportTransactions.filter((item) => item.type === "expense" && item.status === "paid");
+    const received = selectedReportTransactions.filter((item) => item.type === "income" && item.status === "received");
+    const incomeTotal = received.reduce((sum, item) => sum + item.amountCents, 0);
+    const totals = new Map();
+    for (const item of paid) { const key = item.categoryName || "Sem categoria"; totals.set(key, (totals.get(key) || 0) + item.amountCents); }
+    const incomeByCategory = new Map();
+    for (const item of received) { const key = item.categoryName || "Sem categoria"; incomeByCategory.set(key, (incomeByCategory.get(key) || 0) + item.amountCents); }
+    const sum = [...totals.values()].reduce((value, amount) => value + amount, 0);
+    const summary = document.createElement("p"); summary.className = "finance-route-total"; summary.textContent = `Receitas ${formatBRL(incomeTotal)} · Despesas ${formatBRL(sum)} · Resultado ${formatBRL(incomeTotal - sum)} · Poupança ${incomeTotal ? Math.round((incomeTotal - sum) / incomeTotal * 100) : 0}%`; root.append(summary);
+    const rows = document.createElement("div"); rows.className = "finance-report-bars";
+    for (const [name, amount] of [...totals.entries()].sort((a, b) => b[1] - a[1])) {
+      const row = document.createElement("div"); row.className = "finance-report-row";
+      const label = document.createElement("span"); label.textContent = name;
+      const value = document.createElement("strong"); value.textContent = formatBRL(amount);
+      const track = document.createElement("div"); track.className = "finance-report-track";
+      const fill = document.createElement("i"); fill.style.width = (sum ? Math.max(2, amount / sum * 100) : 0) + "%"; track.append(fill);
+      row.append(label, value, track); rows.append(row);
+    }
+    root.append(rows);
+    const incomeHeading = document.createElement("h4"); incomeHeading.textContent = "Receitas por categoria"; root.append(incomeHeading);
+    const incomeRows = document.createElement("div"); incomeRows.className = "finance-report-bars";
+    for (const [name, amount] of [...incomeByCategory.entries()].sort((a, b) => b[1] - a[1])) {
+      const row = document.createElement("div"); row.className = "finance-report-row";
+      const label = document.createElement("span"); label.textContent = name;
+      const value = document.createElement("strong"); value.textContent = formatBRL(amount);
+      const track = document.createElement("div"); track.className = "finance-report-track"; const fill = document.createElement("i"); fill.style.width = `${Math.max(2, amount / incomeTotal * 100)}%`; fill.style.background = "#4c995d"; track.append(fill); row.append(label, value, track); incomeRows.append(row);
+    }
+    if (!incomeByCategory.size) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Sem receitas recebidas neste período."; incomeRows.append(empty); }
+    root.append(incomeRows);
+    const exportButton = document.createElement("button"); exportButton.type = "button"; exportButton.className = "subtle-button"; exportButton.dataset.financeExport = "csv"; exportButton.textContent = "Exportar CSV"; root.append(exportButton);
+    const printButton = document.createElement("button"); printButton.type = "button"; printButton.className = "subtle-button"; printButton.dataset.financePrint = "true"; printButton.textContent = "Imprimir / salvar como PDF"; root.append(printButton);
+    const excelButton = document.createElement("button"); excelButton.type = "button"; excelButton.className = "subtle-button"; excelButton.dataset.financeExport = "excel"; excelButton.textContent = "Exportar para Excel"; root.append(excelButton);
+    return;
+  }
+
+  if (route === "assistant") {
+    const form = document.createElement("form"); form.id = "finance-assistant-form"; form.className = "finance-settings-card panel";
+    const label = document.createElement("label"); label.textContent = "Pergunte sobre suas finanças";
+    const input = document.createElement("input"); input.name = "question"; input.placeholder = "Quanto gastei este mês?"; input.required = true; label.append(input);
+    const aiLabel = document.createElement("label"); aiLabel.className = "finance-ai-consent";
+    const aiCheckbox = document.createElement("input"); aiCheckbox.type = "checkbox"; aiCheckbox.name = "useAI";
+    const aiText = document.createElement("span"); aiText.textContent = "Usar IA externa nesta pergunta (opcional)";
+    aiLabel.append(aiCheckbox, aiText);
+    const privacy = document.createElement("small"); privacy.className = "finance-settings-intro";
+    privacy.textContent = "Desmarcado: análise local. Marcado: sua pergunta, os totais do período e nomes de categorias com seus totais serão enviados ao Supabase e à OpenAI. Nomes de contas, credores e descrições dos lançamentos não são enviados. Limite de 20 consultas por dia.";
+    const button = document.createElement("button"); button.type = "submit"; button.className = "primary-button"; button.textContent = "Analisar"; form.append(label, aiLabel, privacy, button);
+    const answer = document.createElement("p"); answer.id = "finance-assistant-answer"; answer.className = "finance-assistant-answer hidden";
+    root.append(form, answer); return;
+  }
+
+  if (route === "calendar") {
+    const month = document.createElement("input"); month.type = "month"; month.value = financeCalendarMonth || byId("personal-finance-month").value || localDateInputValue().slice(0, 7); month.dataset.financeCalendarMonth = "true"; root.append(month);
+    const transactions = personalFinanceTransactions.filter((item) => (item.dueDate || item.date).slice(0, 7) === month.value);
+    const installments = personalFinanceInstallments.filter((item) => item.status !== "paid" && item.status !== "cancelled" && item.due_date.slice(0, 7) === month.value).map((item) => ({ id: item.id, type: "expense", amountCents: Number(item.amount_cents) - Number(item.amount_paid_cents), date: item.due_date, dueDate: item.due_date, status: item.due_date < localDateInputValue() ? "overdue" : "pending", description: `Parcela ${item.installment_number} · ${personalFinanceDebts.find((debt) => debt.id === item.debt_id)?.creditor || "Dívida"}`, financeInstallment: true }));
+    const calendarItems = [...transactions, ...installments].sort((a, b) => (a.dueDate || a.date).localeCompare(b.dueDate || b.date));
+    const list = document.createElement("div"); list.className = "finance-transactions-list finance-route-transactions";
+    if (!calendarItems.length) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Nenhum compromisso neste mês."; list.append(empty); }
+    else for (const item of calendarItems) list.append(financeRouteTransactionRow(item));
+    root.append(list); return;
+  }
+
+  const searchLabel = document.createElement("label"); searchLabel.className = "finance-search-label"; searchLabel.textContent = "Pesquisar movimentações";
+  const searchInput = document.createElement("input"); searchInput.type = "search"; searchInput.value = query; searchInput.placeholder = "Descrição, categoria ou observação"; searchInput.dataset.financeRouteSearch = "true"; searchLabel.append(searchInput); root.append(searchLabel);
+  const filters = {};
+  if (["history", "expenses", "income", "bills-payable", "bills-receivable"].includes(route)) {
+    const filterWrap = document.createElement("div"); filterWrap.className = "finance-history-filters";
+    const addFilter = (labelText, name, options) => { const select = financeOptionSelect(name, options, labelText); select.dataset.financeHistoryFilter = name; const all = select.options[0]; all.value = "all"; filterWrap.append(financeFormField(labelText, select)); };
+    if (route === "history") addFilter("Tipo", "type", [["income", "Receita"], ["expense", "Despesa"], ["transfer", "Transferência"]]);
+    addFilter("Estado", "status", [["paid", "Paga"], ["received", "Recebida"], ["pending", "Pendente"], ["forecast", "Prevista"], ["overdue", "Atrasada"], ["completed", "Concluída"], ["cancelled", "Cancelada"]]);
+    addFilter("Conta", "account", personalFinanceAccounts.filter((account) => !account.archived).map((account) => [account.id, account.name]));
+    addFilter("Categoria", "category", personalFinanceCategories.map((category) => [category.id, category.name]));
+    for (const [label, name] of [["Mês", "month"], ["De", "from"], ["Até", "to"]]) { const input = financeInput(name === "month" ? "month" : "date", name); input.dataset.financeHistoryFilter = name; filterWrap.append(financeFormField(label, input)); }
+    root.append(filterWrap);
+    for (const control of filterWrap.querySelectorAll("[data-finance-history-filter]")) filters[control.dataset.financeHistoryFilter] = control.value;
+    Object.assign(filters, financeHistoryFilterValues);
+    for (const control of filterWrap.querySelectorAll("[data-finance-history-filter]")) control.value = financeHistoryFilterValues[control.dataset.financeHistoryFilter] || (control.tagName === "SELECT" ? "all" : "");
+  }
+  let rows = getFinanceRouteTransactions(route, query, filters);
+  if (route === "history") rows = getFinanceRouteTransactions("history", query, filters).sort((a, b) => b.date.localeCompare(a.date));
+  const list = document.createElement("div"); list.className = "finance-transactions-list finance-route-transactions";
+  if (!rows.length) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Nenhuma movimentação encontrada."; list.append(empty); }
+  else for (const item of rows) list.append(financeRouteTransactionRow(item));
+  root.append(list);
+}
+
+function setFinanceStorageNote(message, stateName = "") {
+  const note = byId("finance-storage-note");
+  note.textContent = message;
+  note.dataset.state = stateName;
+  byId("finance-retry-sync").classList.toggle("hidden", stateName !== "error");
+}
+
+function applyPersonalFinanceCloudData(data, accountRows = data.accounts, categoryRows = data.categories) {
+  const subcategoriesByCategory = new Map();
+  for (const subcategory of data.subcategories) {
+    const children = subcategoriesByCategory.get(subcategory.category_id) || [];
+    children.push({ id: subcategory.id, name: subcategory.name });
+    subcategoriesByCategory.set(subcategory.category_id, children);
+  }
+  personalFinanceAccounts = accountRows.map((account) => ({
+    id: account.id, name: account.name, accountType: account.account_type,
+    openingBalanceCents: Number(account.opening_balance_cents),
+    archived: account.is_archived, includeInTotal: account.include_in_total
+  }));
+  personalFinanceDebts = data.debts;
+  personalFinanceInstallments = data.installments;
+  personalFinanceDebtPayments = data.payments;
+  personalFinanceBudgets = data.budgets;
+  personalFinanceGoals = data.goals;
+  personalFinanceGoalContributions = data.contributions;
+  personalFinanceCategories = categoryRows.map((category) => ({
+    id: category.id, name: category.name, categoryType: category.category_type,
+    subcategories: subcategoriesByCategory.get(category.id) || []
+  }));
+  personalFinanceTransactions = data.transactions.map((item) => ({
+    id: item.id,
+    description: item.description,
+    type: item.transaction_type,
+    amountCents: Number(item.amount_cents),
+    date: item.transaction_date,
+    dueDate: item.due_date,
+    status: item.status,
+    accountId: item.account_id,
+    sourceAccountId: item.source_account_id,
+    destinationAccountId: item.destination_account_id,
+    categoryId: item.category_id,
+    categoryName: item.category_name,
+    subcategoryId: item.subcategory_id,
+    subcategoryName: item.subcategory_name,
+    paymentMethod: item.payment_method,
+    expenseNature: item.expense_nature,
+    incomeNature: item.income_nature,
+    recurrence: item.recurrence,
+    recurringParentId: item.recurring_parent_id,
+    receiptPath: item.receipt_path,
+    notes: item.notes,
+    debtId: item.debt_id,
+    debtInstallmentId: item.debt_installment_id
+  }));
+}
+
+async function refreshPersonalFinanceFromCloud(ownerId) {
+  const data = await window.supabaseApp.loadPersonalFinance(ownerId);
+  if (cloudUser?.id !== ownerId || financeCloudUserId !== ownerId) return;
+  applyPersonalFinanceCloudData(data);
+  financeCloudReady = true;
+  renderFinanceSettings();
+  renderPersonalFinance();
+  if (!["overview", "settings", "new-expense", "new-income"].includes(activeFinanceView)) {
+    const query = byId("finance-route-view").querySelector("[data-finance-route-search]")?.value || "";
+    renderFinanceRoutePage(activeFinanceView, query);
+  }
+}
+
+async function setPersonalFinanceUser(user) {
+  if (!user) {
+    financeCloudUserId = null;
+    financeCloudReady = false;
+    personalFinanceTransactions = loadPersonalFinanceTransactions();
+    personalFinanceCategories = loadPersonalFinanceCategories();
+    personalFinanceAccounts = loadPersonalFinanceAccounts();
+    const guestExtras = loadPersonalFinanceExtras();
+    personalFinanceDebts = guestExtras.debts;
+    personalFinanceInstallments = guestExtras.installments;
+    personalFinanceDebtPayments = guestExtras.payments;
+    personalFinanceBudgets = guestExtras.budgets;
+    personalFinanceGoals = guestExtras.goals;
+    personalFinanceGoalContributions = guestExtras.contributions;
+    if (!personalFinanceAccounts.length) personalFinanceAccounts = [{ id: createFinanceItemId(), name: "Carteira", accountType: "cash", openingBalanceCents: 0, archived: false, includeInTotal: true }];
+    for (const transaction of personalFinanceTransactions) {
+      if (!transaction.accountId && transaction.type !== "transfer") transaction.accountId = personalFinanceAccounts.find((account) => !account.archived)?.id || null;
+    }
+    setFinanceStorageNote("Seus lançamentos ficam salvos neste dispositivo.", "local");
+    try { await ensureFinanceRecurringOccurrences(); } catch (error) { console.warn("Não foi possível atualizar a recorrência local de Finanças.", error); }
+    renderFinanceSettings();
+    renderPersonalFinance();
+    return;
+  }
+
+  financeCloudUserId = user.id;
+  financeCloudReady = false;
+  personalFinanceTransactions = [];
+  personalFinanceCategories = [];
+  personalFinanceAccounts = [];
+  personalFinanceDebts = [];
+  personalFinanceInstallments = [];
+  personalFinanceDebtPayments = [];
+  personalFinanceBudgets = [];
+  personalFinanceGoals = [];
+  personalFinanceGoalContributions = [];
+  setFinanceStorageNote("Carregando os dados financeiros da sua contaâ¦", "loading");
+  renderFinanceSettings();
+  renderPersonalFinance();
+
+  try {
+    const data = await window.supabaseApp.loadPersonalFinance(user.id);
+    let accountRows = data.accounts;
+    if (!accountRows.length) {
+      accountRows = [await window.supabaseApp.insertPersonalFinanceRow("finance_accounts", {
+        owner_id: user.id, name: "Carteira", account_type: "cash", opening_balance_cents: 0
+      })];
+    }
+    let categoryRows = data.categories;
+    if (!categoryRows.length) {
+      const defaults = createDefaultFinanceCategories();
+      const inserted = await Promise.all(defaults.map((category) => window.supabaseApp.insertPersonalFinanceRow("finance_categories", {
+        owner_id: user.id, name: category.name, category_type: category.categoryType
+      })));
+      categoryRows = inserted;
+    }
+    applyPersonalFinanceCloudData(data, accountRows, categoryRows);
+    financeCloudReady = true;
+    await ensureFinanceRecurringOccurrences();
+    setFinanceStorageNote("Sincronizado com sua conta Supabase. Seus dados ficam separados por usuário.", "cloud");
+    renderFinanceSettings();
+    renderPersonalFinance();
+  } catch (error) {
+    console.error("Não foi possível carregar Finanças do Supabase.", error);
+    personalFinanceTransactions = [];
+    personalFinanceCategories = [];
+    personalFinanceAccounts = [];
+    const schemaMissing = error?.code === "PGRST205" || /does not exist|schema cache|Could not find the table/i.test(error?.message || "");
+    setFinanceStorageNote(schemaMissing
+      ? "As tabelas de Finanças ainda não estão no Supabase. Execute as migrações listadas no SUPABASE.md."
+      : "Não foi possível carregar seus dados do Supabase. Confira a conexão e tente novamente.", "error");
+    renderFinanceSettings();
+    renderPersonalFinance();
+  }
+}
+
+function formatNumber(number) { return new Intl.NumberFormat("pt-BR").format(number); }
+function formatBRL(cents) { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100); }
+function showToast(message) {
+  const toast = byId("toast"); toast.textContent = message; toast.classList.add("show");
+  window.clearTimeout(toastTimer); toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2800);
+}
+function showFinanceSavedAlert(message = "Salvo com sucesso!") {
+  const alert = byId("finance-save-alert"); byId("finance-save-alert-message").textContent = message;
+  window.clearTimeout(financeSaveAlertTimer); alert.classList.remove("hidden", "is-visible"); void alert.offsetWidth; alert.classList.add("is-visible");
+  financeSaveAlertTimer = window.setTimeout(() => { alert.classList.remove("is-visible"); alert.classList.add("hidden"); }, 2000);
+}
+function saveStudyProgress() {
+  try { localStorage.setItem(studyStorageKey, JSON.stringify(studyProgress)); }
+  catch (error) { console.error("Não foi possível salvar o progresso de estudos.", error); showToast("Não foi possível salvar seu progresso neste dispositivo."); }
+  if (!cloudUser || !studyCloudReady) return;
+  window.clearTimeout(studySaveTimer);
+  studySaveTimer = window.setTimeout(() => {
+    const snapshot = structuredClone(studyProgress);
+    studySaveChain = studySaveChain.then(() => window.supabaseApp.saveStudyProgress(cloudUser.id, snapshot)).catch((error) => {
+      console.error("Não foi possível sincronizar o progresso de estudos.", error);
+      showToast("Seu progresso ficou salvo neste dispositivo; a sincronização será tentada novamente.");
+    });
+  }, 350);
+}
+async function flushStudyProgress() {
+  window.clearTimeout(studySaveTimer); studySaveTimer = undefined;
+  if (cloudUser && studyCloudReady) {
+    const snapshot = structuredClone(studyProgress);
+    studySaveChain = studySaveChain.then(() => window.supabaseApp.saveStudyProgress(cloudUser.id, snapshot));
+    await studySaveChain;
+  }
+}
+function studySubjects() {
+  return [...new Set(window.pernambucoQuestionBank.questions.map((question) => question.subject.toLocaleUpperCase("pt-BR")))]
+    .sort((first, second) => first.localeCompare(second, "pt-BR"));
+}
+const lucideStudyIcons = {
+  award: '<path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"/><circle cx="12" cy="8" r="6"/>',
+  "book-open": '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/>',
+  calculator: '<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/><line x1="16" x2="16" y1="14" y2="18"/>',
+  "flask-conical": '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094M8.5 2h7"/>',
+  landmark: '<path d="M10 18v-7M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949zM14 18v-7M18 18v-7M3 22h18M6 18v-7"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+  leaf: '<path d="M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13"/>',
+  handshake: '<path d="m11 17 2 2a1 1 0 1 0 3-3m-2-2 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4m0-1 1 11h-2M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3M3 4h8"/>',
+  monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
+  package: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zM12 22V12M3.29 7 12 12l8.71-5M7.5 4.27l9 5.15"/>',
+  "users-round": '<path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/>',
+  "graduation-cap": '<path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0zM22 10v6M6 12.5V16a6 3 0 0 0 12 0v-3.5"/>',
+  "pencil-line": '<path d="M13 21h8m-6-16 4 4M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  "calendar-days": '<path d="M8 2v3m8-3v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>',
+  flame: '<path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/>',
+  "clock-3": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6h4"/>',
+  "lock-keyhole": '<circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>'
+};
+function createStudyIcon(name, className = "") {
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("fill", "none");
+  icon.setAttribute("stroke", "currentColor");
+  icon.setAttribute("stroke-width", "1.8");
+  icon.setAttribute("stroke-linecap", "round");
+  icon.setAttribute("stroke-linejoin", "round");
+  icon.setAttribute("aria-hidden", "true");
+  if (className) icon.setAttribute("class", className);
+  icon.innerHTML = lucideStudyIcons[name] || lucideStudyIcons["graduation-cap"];
+  return icon;
+}
+function subjectBadgeIcon(subject) {
+  const normalized = subject.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+  if (normalized.includes("portugues")) return "book-open";
+  if (normalized.includes("matematica")) return "calculator";
+  if (normalized.includes("ciencia")) return "flask-conical";
+  if (normalized.includes("historia")) return "landmark";
+  if (normalized.includes("geografia")) return "globe";
+  if (normalized.includes("ambiente")) return "leaf";
+  if (normalized.includes("cidadania")) return "handshake";
+  if (normalized.includes("informatica")) return "monitor";
+  if (normalized.includes("arquivo")) return "archive";
+  if (normalized.includes("pessoas")) return "users-round";
+  if (normalized.includes("materiais")) return "package";
+  if (normalized.includes("administracao")) return "landmark";
+  if (normalized.includes("raciocinio")) return "target";
+  return "graduation-cap";
+}
+function getStudyAchievements() {
+  const progress = studyProgress.achievements;
+  const records = [
+    { id: "first-answer", icon: "pencil-line", title: "Primeiro passo", description: "Responda sua primeira questão.", progress: Math.min(progress.totalAnswered, 1), target: 1 },
+    ...studySubjects().map((subject) => ({ id: `subject-${subject}`, icon: subjectBadgeIcon(subject), title: `Selo de ${subject.toLocaleLowerCase("pt-BR").replace(/(^|\s)\S/g, (letter) => letter.toLocaleUpperCase("pt-BR"))}`, description: "Realize 40 respostas desta matéria.", progress: Math.min(progress.subjectResponses[subject] || 0, 40), target: 40 })),
+    { id: "three-correct", icon: "target", title: "Mira certeira", description: "Acerte 3 questões seguidas.", progress: Math.min(progress.bestCorrectStreak, 3), target: 3 },
+    { id: "hundred-answers", icon: "award", title: "Centena do saber", description: "Realize 100 respostas no total.", progress: Math.min(progress.totalAnswered, 100), target: 100 },
+    { id: "gold-1000-points", icon: "award", title: "Selo de ouro", description: "Acumule 1.000 pontos respondendo corretamente.", progress: Math.min(studyPointBalance, 1000), target: 1000 },
+    { id: "three-days", icon: "calendar-days", title: "Rotina de estudo", description: "Estude em 3 dias seguidos.", progress: Math.min(progress.bestActiveDayStreak, 3), target: 3 },
+    { id: "seven-days", icon: "flame", title: "Semana dedicada", description: "Estude em 7 dias seguidos.", progress: Math.min(progress.bestActiveDayStreak, 7), target: 7 },
+    { id: "return-24h", icon: "clock-3", title: "Volta em 24 horas", description: "Retorne para estudar após pelo menos 24 horas.", progress: progress.returnedAfter24h ? 1 : 0, target: 1 }
+  ];
+  return records.map((record) => ({ ...record, unlocked: record.progress >= record.target }));
+}
+function renderAchievementGallery() {
+  const grid = byId("achievement-grid"); if (!grid) return;
+  grid.replaceChildren();
+  const badges = getStudyAchievements();
+  for (const badge of badges) {
+    const card = document.createElement("article"); card.className = `achievement-card${badge.unlocked ? " is-unlocked" : " is-locked"}`;
+    if (badge.id === "gold-1000-points") card.classList.add("is-gold");
+    const seal = document.createElement("span"); seal.className = "achievement-seal-icon"; seal.append(createStudyIcon(badge.icon));
+    if (!badge.unlocked) {
+      const lock = document.createElement("span"); lock.className = "achievement-lock-indicator"; lock.append(createStudyIcon("lock-keyhole")); seal.append(lock);
+    }
+    const name = document.createElement("strong"); name.className = "achievement-name"; name.textContent = badge.title;
+    const description = document.createElement("small"); description.textContent = badge.description;
+    const count = document.createElement("span"); count.className = "achievement-progress"; count.textContent = badge.unlocked ? "Conquistado" : `${formatNumber(badge.progress)} / ${formatNumber(badge.target)}`;
+    card.append(seal, name, description, count); grid.append(card);
+  }
+  const unlocked = badges.filter((badge) => badge.unlocked).length;
+  byId("homes-count").textContent = `${unlocked} / ${badges.length}`;
+  byId("services-count").textContent = formatNumber(studyProgress.achievements.totalAnswered);
+  byId("knowledge-count").textContent = `${formatNumber(studyProgress.achievements.bestCorrectStreak)} acertos`;
+  byId("central-study-progress").textContent = `${unlocked} de ${badges.length} selos · ${formatNumber(studyProgress.achievements.totalAnswered)} respostas`;
+  const next = badges.find((badge) => !badge.unlocked);
+  const missionIcon = byId("mission-icon");
+  missionIcon.replaceChildren(createStudyIcon(next?.icon || "award", "mission-svg"));
+  byId("mission-count").textContent = `${unlocked} / ${badges.length} selos`;
+  byId("mission-title").textContent = next?.title || "Coleção completa!";
+  byId("mission-description").textContent = next?.description || "Você conquistou todos os selos disponíveis. Continue praticando para manter sua rotina.";
+  byId("mission-progress-text").textContent = next ? `${formatNumber(next.progress)} / ${formatNumber(next.target)}` : "Concluído";
+  byId("mission-progress").style.width = next ? `${Math.min(100, next.progress / next.target * 100)}%` : "100%";
+  byId("mission-reward-label").textContent = "Progresso geral:";
+  byId("mission-reward").textContent = `${formatNumber(studyProgress.achievements.totalAnswered)} respostas`;
+  byId("study-points").textContent = `${formatNumber(studyPointBalance)} pontos`;
+  const reminderButton = byId("study-reminder-toggle");
+  const intervalLabel = `${studyReminderIntervalHours} ${studyReminderIntervalHours === 1 ? "hora" : "horas"}`;
+  reminderButton.textContent = studyRemindersEnabled ? "Desativar lembretes" : `Ativar lembretes a cada ${intervalLabel}`;
+  reminderButton.setAttribute("aria-pressed", String(studyRemindersEnabled));
+  renderStudyTimer();
+}
+function dayDistance(previous, current) {
+  if (!previous || !current) return null;
+  const utc = (value) => Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, Number(value.slice(8, 10)));
+  return Math.round((utc(current) - utc(previous)) / 86400000);
+}
+function recordStudyResponse(question, correct) {
+  const progress = studyProgress.achievements;
+  const subject = question.subject.toLocaleUpperCase("pt-BR").slice(0, 80);
+  const before = new Set(getStudyAchievements().filter((badge) => badge.unlocked).map((badge) => badge.id));
+  progress.totalAnswered++; progress.subjectResponses[subject] = (progress.subjectResponses[subject] || 0) + 1;
+  const normalizedSubject = subject.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const pointsAwarded = correct ? (/MATEMATICA|PORTUGUES/.test(normalizedSubject) ? 4 : 2) : 0;
+  if (!cloudUser) studyPointBalance += pointsAwarded;
+  progress.points = studyPointBalance;
+  if (correct) { progress.correctStreak++; progress.bestCorrectStreak = Math.max(progress.bestCorrectStreak, progress.correctStreak); }
+  else progress.correctStreak = 0;
+  const now = new Date(); const today = studyDateValue(now); const elapsed = dayDistance(progress.lastActiveDate, today);
+  if (elapsed === 1) progress.activeDayStreak++; else if (elapsed !== 0) progress.activeDayStreak = 1;
+  progress.bestActiveDayStreak = Math.max(progress.bestActiveDayStreak, progress.activeDayStreak); progress.lastActiveDate = today;
+  if (progress.lastResponseAt && now.getTime() - Date.parse(progress.lastResponseAt) >= 86400000) progress.returnedAfter24h = true;
+  progress.lastResponseAt = now.toISOString();
+  const newlyUnlocked = getStudyAchievements().find((badge) => badge.unlocked && !before.has(badge.id));
+  renderAchievementGallery(); saveStudyProgress();
+  if (newlyUnlocked) showToast(`Novo selo conquistado: ${newlyUnlocked.title}!`);
+  return pointsAwarded;
+}
+function updateStudyPointState(state, render = true) {
+  const wasGoldUnlocked = studyPointBalance >= 1000;
+  const remindersWereEnabled = studyRemindersEnabled;
+  studyPointBalance = Number.isSafeInteger(state.points) && state.points >= 0 ? state.points : 0;
+  studyRemindersEnabled = state.reminders_enabled === true;
+  if (Number.isSafeInteger(state.reminder_interval_hours) && state.reminder_interval_hours >= 1 && state.reminder_interval_hours <= 24) {
+    studyReminderIntervalHours = state.reminder_interval_hours;
+  }
+  if (typeof state.reminder_message === "string" && state.reminder_message.trim()) {
+    studyReminderMessage = state.reminder_message.trim();
+  }
+  if (remindersWereEnabled !== studyRemindersEnabled) syncSystemReminderActivityHeartbeat();
+  studyProgress.achievements.points = studyPointBalance;
+  if (Number.isSafeInteger(state.study_seconds) && state.study_seconds >= 0) {
+    studyTimeSeconds = state.study_seconds;
+    studyProgress.achievements.studySeconds = studyTimeSeconds;
+  }
+  if (Number.isSafeInteger(state.study_remainder_seconds) && state.study_remainder_seconds >= 0 && state.study_remainder_seconds < 1800) {
+    studyTimeRemainderSeconds = state.study_remainder_seconds;
+    studyProgress.achievements.studyRemainderSeconds = studyTimeRemainderSeconds;
+  }
+  try { localStorage.setItem(studyStorageKey, JSON.stringify(studyProgress)); }
+  catch (error) { console.warn("Não foi possível atualizar os pontos locais de estudos.", error); }
+  if (render) renderStudy();
+  else {
+    byId("study-points").textContent = `${formatNumber(studyPointBalance)} pontos`;
+    renderStudyTimer();
+    if (studyPointBalance >= 1000) renderAchievementGallery();
+  }
+  if (!wasGoldUnlocked && studyPointBalance >= 1000) showToast("Novo selo conquistado: Selo de ouro!");
+}
+function formatStudyDuration(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  return [hours, minutes, remainder].map((value) => String(value).padStart(2, "0")).join(":");
+}
+function renderStudyTimer() {
+  const liveSeconds = studyTimerActive && cloudUser
+    ? Math.max(0, Math.floor((performance.now() - studyTimerStartedAt) / 1000))
+    : 0;
+  const visibleSeconds = studyTimeSeconds + liveSeconds;
+  const progressSeconds = (studyTimeRemainderSeconds + liveSeconds) % 1800;
+  byId("study-timer").textContent = formatStudyDuration(visibleSeconds);
+  byId("study-time-until-reward").textContent = formatStudyDuration(1800 - progressSeconds);
+  byId("study-timer-status").textContent = studyTimerActive ? "Contando tempo de estudo" : "Cronômetro pausado";
+}
+function saveCloudStudyTime(sessionId, active) {
+  if (!cloudUser) return Promise.resolve();
+  const ownerId = cloudUser.id;
+  studyPointSaveChain = studyPointSaveChain.then(() => window.supabaseApp.recordStudyTime(sessionId, active)).then((state) => {
+    if (cloudUser?.id !== ownerId) return;
+    if (active && studyTimerActive && studyTimerSessionId === sessionId) studyTimerStartedAt = performance.now();
+    updateStudyPointState(state, false);
+    if (state.awarded_points > 0) {
+      renderAchievementGallery();
+      showToast(`+${formatNumber(state.awarded_points)} pontos por tempo de estudo!`);
+    }
+  }).catch((error) => {
+    console.error("Não foi possível sincronizar o tempo de estudo.", error);
+    showToast("O tempo de estudo não foi sincronizado. Verifique a conexão e tente novamente.");
+  });
+  return studyPointSaveChain;
+}
+function recordStudyReminderActivity() {
+  if (!cloudUser || !studyCloudReady || !studyRemindersEnabled || studyReminderActivitySyncing) return;
+  const ownerId = cloudUser.id;
+  studyReminderActivitySyncing = true;
+  studyPointSaveChain = studyPointSaveChain.then(() => {
+    if (cloudUser?.id !== ownerId || !studyRemindersEnabled) return null;
+    return window.supabaseApp.recordStudyReminderActivity();
+  }).then((state) => {
+    if (state && cloudUser?.id === ownerId && studyRemindersEnabled) updateStudyPointState(state, false);
+  }).catch((error) => {
+    console.error("Não foi possível atualizar a atividade dos lembretes de estudos.", error);
+  }).finally(() => {
+    studyReminderActivitySyncing = false;
+  });
+}
+function recordSystemReminderActivity(systemKey) {
+  if (!cloudUser || !studyCloudReady || !systemReminderSettings[systemKey]?.enabled || systemReminderActivitySyncing) return;
+  const ownerId = cloudUser.id;
+  systemReminderActivitySyncing = true;
+  studyPointSaveChain = studyPointSaveChain.then(() => {
+    if (cloudUser?.id !== ownerId || !systemReminderSettings[systemKey]?.enabled) return;
+    return window.supabaseApp.recordSystemReminderActivity(systemKey);
+  }).catch((error) => {
+    console.error(`Não foi possível atualizar a atividade dos lembretes de ${systemKey}.`, error);
+  }).finally(() => {
+    systemReminderActivitySyncing = false;
+  });
+}
+function recordActiveSystemReminderActivity() {
+  if (document.visibilityState !== "visible") return;
+  if (activeReminderSystem === "study") recordStudyReminderActivity();
+  else recordSystemReminderActivity(activeReminderSystem);
+}
+function syncSystemReminderActivityHeartbeat() {
+  window.clearInterval(systemReminderActivityHeartbeat);
+  systemReminderActivityHeartbeat = undefined;
+  const hasEnabledReminder = studyRemindersEnabled
+    || Object.values(systemReminderSettings).some((settings) => settings.enabled);
+  if (!cloudUser || !studyCloudReady || !hasEnabledReminder) return;
+  recordActiveSystemReminderActivity();
+  systemReminderActivityHeartbeat = window.setInterval(() => {
+    recordActiveSystemReminderActivity();
+  }, 60_000);
+}
+function setActiveReminderSystem(systemKey) {
+  activeReminderSystem = systemKey;
+  recordActiveSystemReminderActivity();
+}
+function tickGuestStudyTimer() {
+  if (!studyTimerActive || cloudUser) return;
+  const now = performance.now();
+  const elapsed = Math.floor((now - studyTimerStartedAt) / 1000);
+  if (elapsed < 1) return;
+  studyTimerStartedAt += elapsed * 1000;
+  studyTimeSeconds += elapsed;
+  studyTimeRemainderSeconds += elapsed;
+  let awardedPoints = 0;
+  while (studyTimeRemainderSeconds >= 1800) {
+    studyTimeRemainderSeconds -= 1800;
+    awardedPoints += 15;
+  }
+  studyProgress.achievements.studySeconds = studyTimeSeconds;
+  studyProgress.achievements.studyRemainderSeconds = studyTimeRemainderSeconds;
+  if (awardedPoints) {
+    const wasGoldUnlocked = studyPointBalance >= 1000;
+    studyPointBalance = Math.min(Number.MAX_SAFE_INTEGER, studyPointBalance + awardedPoints);
+    studyProgress.achievements.points = studyPointBalance;
+    renderAchievementGallery();
+    showToast(`+${formatNumber(awardedPoints)} pontos por tempo de estudo!`);
+    if (!wasGoldUnlocked && studyPointBalance >= 1000) showToast("Novo selo conquistado: Selo de ouro!");
+  } else renderStudyTimer();
+}
+function startStudyTimer() {
+  if (studyTimerActive) return;
+  studyTimerActive = true;
+  studyTimerSessionId = crypto.randomUUID?.()
+    || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  studyTimerStartedAt = performance.now();
+  renderStudyTimer();
+  studyTimerInterval = window.setInterval(() => {
+    if (cloudUser) renderStudyTimer();
+    else tickGuestStudyTimer();
+  }, 1000);
+  if (cloudUser) {
+    void saveCloudStudyTime(studyTimerSessionId, true);
+    studyTimerHeartbeat = window.setInterval(() => {
+      if (studyTimerActive && studyTimerSessionId) void saveCloudStudyTime(studyTimerSessionId, true);
+    }, 15_000);
+  } else {
+    studyTimerHeartbeat = window.setInterval(saveStudyProgress, 15_000);
+    saveStudyProgress();
+  }
+}
+function stopStudyTimer() {
+  if (!studyTimerActive) return Promise.resolve();
+  const sessionId = studyTimerSessionId;
+  if (!cloudUser) tickGuestStudyTimer();
+  studyTimerActive = false;
+  studyTimerSessionId = null;
+  window.clearInterval(studyTimerInterval);
+  window.clearInterval(studyTimerHeartbeat);
+  renderStudyTimer();
+  if (cloudUser && studyCloudReady) return saveCloudStudyTime(sessionId, false);
+  saveStudyProgress();
+  return Promise.resolve();
+}
+function syncStudyTimerState() {
+  const mainContent = document.querySelector(".main-content");
+  const studyIsActive = document.visibilityState === "visible"
+    && !mainContent.classList.contains("finance-view")
+    && !mainContent.classList.contains("car-view");
+  if (studyIsActive && (!cloudUser || studyCloudReady)) startStudyTimer();
+  else stopStudyTimer();
+}
+function saveCloudStudyAnswer(pointsAwarded) {
+  if (!cloudUser) return;
+  const ownerId = cloudUser.id;
+  studyPointSaveChain = studyPointSaveChain.then(() => window.supabaseApp.recordStudyAnswer(pointsAwarded)).then((state) => {
+    if (cloudUser?.id === ownerId) updateStudyPointState(state);
+  }).catch((error) => {
+    console.error("Não foi possível registrar os pontos da resposta.", error);
+    showToast("A resposta foi registrada, mas os pontos não foram sincronizados. Tente novamente.");
+  });
+  return studyPointSaveChain;
+}
+function urlBase64ToUint8Array(value) {
+  const padding = "=".repeat((4 - value.length % 4) % 4);
+  const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+}
+async function ensureStudyPushSubscription() {
+  if (!("Notification" in window) || !("PushManager" in window)) {
+    showToast("Este navegador não oferece notificações push.");
+    return false;
+  }
+  const publicKey = window.SUPABASE_CONFIG?.studyPushPublicKey?.trim();
+  if (!publicKey) {
+    throw new Error("As notificações ainda não foram configuradas no servidor. Configure as chaves VAPID e o agendamento do Supabase.");
+  }
+  const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isAppleMobile && !isAppStandalone()) {
+    showToast("No iPhone, instale o app pela opção Adicionar à Tela de Início antes de ativar notificações.");
+    return false;
+  }
+  const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+  if (permission !== "granted") {
+    showToast("Permita notificações no navegador para ativar os lembretes.");
+    return false;
+  }
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription()
+    || await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+  await window.supabaseApp.saveStudyPushSubscription(cloudUser.id, subscription.toJSON());
+  return true;
+}
+async function cleanupStudyPushSubscriptionIfUnused() {
+  const hasEnabledReminder = studyRemindersEnabled
+    || Object.values(systemReminderSettings).some((settings) => settings.enabled);
+  if (hasEnabledReminder || !("serviceWorker" in navigator)) return;
+  const registration = await navigator.serviceWorker.ready;
+  const subscription = await registration.pushManager.getSubscription();
+  if (!subscription) return;
+  await window.supabaseApp.deleteStudyPushSubscription(subscription.endpoint);
+  await subscription.unsubscribe();
+}
+async function toggleStudyReminders() {
+  if (!cloudUser) {
+    showToast("Entre na sua conta para ativar lembretes mesmo com o app fechado.");
+    showAuthModal();
+    return;
+  }
+  if (!studyCloudReady) { showToast("Aguarde a sincronização do seu progresso."); return; }
+  try {
+    if (studyRemindersEnabled) {
+      const state = await window.supabaseApp.setStudyReminders(false);
+      updateStudyPointState(state);
+      await cleanupStudyPushSubscriptionIfUnused();
+      showToast("Lembretes de estudos desativados.");
+      return;
+    }
+    if (!await ensureStudyPushSubscription()) return;
+    const state = await window.supabaseApp.setStudyReminders(true);
+    updateStudyPointState(state);
+    const intervalLabel = `${studyReminderIntervalHours} ${studyReminderIntervalHours === 1 ? "hora" : "horas"}`;
+    showToast(`Lembretes ativados. Você receberá o primeiro aviso em ${intervalLabel}.`);
+  } catch (error) {
+    console.error("Não foi possível atualizar os lembretes de estudos.", error);
+    showToast(error.message || "Não foi possível atualizar os lembretes. Confira a configuração do Supabase.");
+  }
+}
+function renderStudyReminderSettings() {
+  if (studyReminderSettingsDirty) return;
+  byId("study-reminder-message").value = studyReminderMessage;
+  byId("study-reminder-interval").value = String(studyReminderIntervalHours);
+}
+function renderSystemReminderSettings(systemKey) {
+  if (systemReminderSettingsDirty[systemKey]) return;
+  const prefix = `${systemKey}-system-reminder`;
+  const status = byId(`${prefix}-status`);
+  if (!systemReminderSettingsAvailable) {
+    status.textContent = "Aplique a migração de lembretes por sistema no Supabase para usar esta opção.";
+    status.classList.add("is-error");
+    return;
+  }
+  status.textContent = "";
+  status.classList.remove("is-error");
+  const settings = systemReminderSettings[systemKey];
+  byId(`${prefix}-enabled`).checked = settings.enabled;
+  byId(`${prefix}-message`).value = settings.message;
+  byId(`${prefix}-interval`).value = String(settings.intervalHours);
+}
+function setSystemReminderSettingsDirty(systemKey) {
+  systemReminderSettingsDirty[systemKey] = true;
+}
+async function saveSystemReminderSettings(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const systemKey = form.dataset.systemReminder;
+  const prefix = `${systemKey}-system-reminder`;
+  const status = byId(`${prefix}-status`);
+  const submit = form.querySelector('button[type="submit"]');
+  const enabled = byId(`${prefix}-enabled`).checked;
+  const intervalHours = Number(byId(`${prefix}-interval`).value);
+  const message = byId(`${prefix}-message`).value.trim();
+  status.textContent = "";
+  status.classList.remove("is-error");
+  if (!systemReminderSettingsAvailable) {
+    status.textContent = "Aplique a migração de lembretes por sistema no Supabase para usar esta opção.";
+    status.classList.add("is-error");
+    return;
+  }
+  if (!cloudUser) {
+    showToast("Entre na sua conta para configurar notificações.");
+    showAuthModal();
+    return;
+  }
+  if (!studyCloudReady) {
+    showToast("Aguarde a sincronização do seu progresso.");
+    return;
+  }
+  if (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 24) {
+    status.textContent = "Escolha um intervalo entre 1 e 24 horas.";
+    status.classList.add("is-error");
+    return;
+  }
+  if (!message || message.length > 240) {
+    status.textContent = "Escreva uma mensagem de até 240 caracteres.";
+    status.classList.add("is-error");
+    return;
+  }
+  submit.disabled = true;
+  try {
+    if (enabled && !await ensureStudyPushSubscription()) return;
+    const state = await window.supabaseApp.updateSystemReminderSettings(systemKey, enabled, intervalHours, message);
+    systemReminderSettings[systemKey] = {
+      enabled: state.reminders_enabled === true,
+      intervalHours: state.reminder_interval_hours,
+      message: state.reminder_message
+    };
+    systemReminderSettingsDirty[systemKey] = false;
+    renderSystemReminderSettings(systemKey);
+    syncSystemReminderActivityHeartbeat();
+    if (!enabled) await cleanupStudyPushSubscriptionIfUnused();
+    status.textContent = enabled
+      ? "Lembrete salvo. O prazo começa novamente a partir de agora."
+      : "Lembrete pausado.";
+  } catch (error) {
+    console.error(`Não foi possível salvar o lembrete de ${systemKey}.`, error);
+    status.textContent = error.message || "Não foi possível salvar o lembrete. Tente novamente.";
+    status.classList.add("is-error");
+  } finally {
+    submit.disabled = false;
+  }
+}
+async function deleteSystemReminderSettings(systemKey) {
+  const prefix = `${systemKey}-system-reminder`;
+  const status = byId(`${prefix}-status`);
+  status.textContent = "";
+  status.classList.remove("is-error");
+  if (!systemReminderSettingsAvailable) {
+    status.textContent = "Aplique a migração de lembretes por sistema no Supabase para usar esta opção.";
+    status.classList.add("is-error");
+    return;
+  }
+  if (!cloudUser) {
+    showToast("Entre na sua conta para excluir este lembrete.");
+    showAuthModal();
+    return;
+  }
+  if (!studyCloudReady) {
+    showToast("Aguarde a sincronização do seu progresso.");
+    return;
+  }
+  if (!window.confirm("Excluir este lembrete? A configuração e os avisos pendentes serão removidos.")) return;
+  try {
+    await window.supabaseApp.deleteSystemReminderSettings(systemKey);
+    systemReminderSettings[systemKey] = defaultSystemReminderSettings()[systemKey];
+    systemReminderSettingsDirty[systemKey] = false;
+    renderSystemReminderSettings(systemKey);
+    syncSystemReminderActivityHeartbeat();
+    await cleanupStudyPushSubscriptionIfUnused();
+    status.textContent = "Lembrete excluído.";
+  } catch (error) {
+    console.error(`Não foi possível excluir o lembrete de ${systemKey}.`, error);
+    status.textContent = error.message || "Não foi possível excluir o lembrete. Tente novamente.";
+    status.classList.add("is-error");
+  }
+}
+async function deleteStudyReminderSettings() {
+  const status = byId("study-reminder-settings-status");
+  status.textContent = "";
+  status.classList.remove("is-error");
+  if (!cloudUser) {
+    showToast("Entre na sua conta para excluir este lembrete.");
+    showAuthModal();
+    return;
+  }
+  if (!studyCloudReady) {
+    showToast("Aguarde a sincronização do seu progresso.");
+    return;
+  }
+  if (!window.confirm("Excluir o lembrete de Estudos? Ele será desativado e voltará às configurações padrão.")) return;
+  try {
+    await window.supabaseApp.deleteStudyReminderSettings();
+    studyRemindersEnabled = false;
+    studyReminderIntervalHours = DEFAULT_STUDY_REMINDER_INTERVAL_HOURS;
+    studyReminderMessage = DEFAULT_STUDY_REMINDER_MESSAGE;
+    studyReminderSettingsDirty = false;
+    renderStudy();
+    syncSystemReminderActivityHeartbeat();
+    await cleanupStudyPushSubscriptionIfUnused();
+    status.textContent = "Lembrete excluído e desativado.";
+  } catch (error) {
+    console.error("Não foi possível excluir o lembrete de Estudos.", error);
+    status.textContent = error.message || "Não foi possível excluir o lembrete. Tente novamente.";
+    status.classList.add("is-error");
+  }
+}
+function toggleStudyReminderSettings() {
+  const panel = byId("study-reminder-settings");
+  const opening = panel.classList.contains("hidden");
+  panel.classList.toggle("hidden", !opening);
+  byId("study-reminder-settings-toggle").setAttribute("aria-expanded", String(opening));
+  if (opening) {
+    renderStudyReminderSettings();
+    byId("study-reminder-message").focus();
+  }
+}
+async function saveStudyReminderSettings(event) {
+  event.preventDefault();
+  const status = byId("study-reminder-settings-status");
+  const submit = byId("study-reminder-settings-submit");
+  const intervalHours = Number(byId("study-reminder-interval").value);
+  const message = byId("study-reminder-message").value.trim();
+  status.textContent = "";
+  status.classList.remove("is-error");
+  if (!cloudUser) {
+    showToast("Entre na sua conta para salvar as configurações dos lembretes.");
+    showAuthModal();
+    return;
+  }
+  if (!studyCloudReady) {
+    showToast("Aguarde a sincronização do seu progresso.");
+    return;
+  }
+  if (!Number.isInteger(intervalHours) || intervalHours < 1 || intervalHours > 24) {
+    status.textContent = "Escolha um intervalo entre 1 e 24 horas.";
+    status.classList.add("is-error");
+    return;
+  }
+  if (!message || message.length > 240) {
+    status.textContent = "Escreva uma mensagem de até 240 caracteres.";
+    status.classList.add("is-error");
+    return;
+  }
+  submit.disabled = true;
+  try {
+    const state = await window.supabaseApp.updateStudyReminderSettings(intervalHours, message);
+    studyReminderSettingsDirty = false;
+    updateStudyPointState(state);
+    status.textContent = "Configurações salvas. O próximo lembrete seguirá o novo intervalo.";
+  } catch (error) {
+    console.error("Não foi possível salvar as configurações dos lembretes.", error);
+    status.textContent = error.message || "Não foi possível salvar as configurações. Tente novamente.";
+    status.classList.add("is-error");
+  } finally {
+    submit.disabled = false;
+  }
+}
+function populateStudySubjects() {
+  const select = byId("study-subject-filter"); select.replaceChildren();
+  const all = document.createElement("option"); all.value = ""; all.textContent = "Todas as matérias"; select.append(all);
+  for (const subject of studySubjects()) { const option = document.createElement("option"); option.value = subject; option.textContent = subject; select.append(option); }
+  updateSelectedQuestionCount();
+}
+function updateSelectedQuestionCount() {
+  const subject = byId("study-subject-filter").value;
+  const count = subject ? window.pernambucoQuestionBank.questions.filter((question) => question.subject.toLocaleUpperCase("pt-BR") === subject).length : window.pernambucoQuestionBank.poolSize;
+  byId("study-question-count").textContent = `${formatNumber(count)} ${count === 1 ? "questão autoral" : "questões autorais"}`;
+}
+function renderStudy() {
+  renderAchievementGallery();
+  renderStudyReminderSettings();
+  byId("study-access-note").textContent = cloudUser ? "Seu progresso está sincronizado com sua conta." : "Seu progresso fica salvo neste dispositivo. Entre para sincronizá-lo entre dispositivos.";
+  byId("account-label").textContent = cloudUser ? "Sair" : "Entrar";
+  byId("account-button").setAttribute("aria-label", cloudUser ? "Sair da conta" : "Entrar ou criar conta");
+}
+function requireStudyAccess() {
+  if (cloudUser && !studyCloudReady) { showToast("Aguarde a sincronização do seu progresso."); return false; }
+  return true;
+}
+function startAdminPractice() {
+  if (!requireStudyAccess()) return;
+  try {
+    const subjectFilter = byId("study-subject-filter").value;
+    const question = window.pernambucoQuestionBank.nextQuestion(studyProgress.adminCursor, subjectFilter);
+    studyProgress.adminCursor = question.nextCursor;
+    activeStudyQuestion = { question, subjectFilter }; selectedAnswer = null;
+    byId("study-question-subject").textContent = question.subject;
+    byId("study-question-sequence").textContent = `QUESTÃO ${formatNumber(question.nextCursor)} DE ${formatNumber(question.poolSize)}`;
+    byId("study-question-title").textContent = "Prática de estudos";
+    byId("study-question-icon").replaceChildren(createStudyIcon(subjectBadgeIcon(question.subject.toLocaleUpperCase("pt-BR"))));
+    byId("study-question-intro").textContent = "Leia o enunciado, escolha uma alternativa e confira a explicação.";
+    const reference = question.reference; const hasReference = Boolean(reference?.url);
+    byId("study-reference").classList.toggle("hidden", !hasReference);
+    if (hasReference) {
+      byId("study-difficulty").textContent = `Nível ${question.difficulty || "Básica"}`;
+      byId("study-topic").textContent = `Tema: ${question.topic || question.subject}`;
+      byId("study-exam").textContent = `${reference.exam} · ${reference.year}`;
+      byId("study-board").textContent = reference.board;
+      const source = byId("study-source-link"); source.href = reference.url; source.classList.remove("hidden");
+      byId("study-reference-note").textContent = "Enunciado autoral; não é transcrição da prova indicada.";
+    }
+    byId("study-question-prompt").textContent = question.question;
+    byId("study-question-feedback").textContent = ""; byId("study-question-feedback").className = "quiz-feedback";
+    byId("study-answer-key").classList.add("hidden"); byId("study-next-question").classList.add("hidden"); byId("study-question-submit").disabled = true;
+    const options = byId("study-question-options"); options.replaceChildren();
+    question.options.forEach((label, index) => {
+      const option = document.createElement("button"); option.type = "button"; option.className = "quiz-option"; option.textContent = `${String.fromCharCode(65 + index)}. ${label}`;
+      option.addEventListener("click", () => { selectedAnswer = index; options.querySelectorAll(".quiz-option").forEach((item, position) => item.classList.toggle("selected", position === index)); byId("study-question-submit").disabled = false; });
+      options.append(option);
+    });
+    byId("study-question-modal").classList.remove("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "false"); saveStudyProgress();
+  } catch (error) { console.error("Não foi possível carregar uma questão.", error); showToast(error.message || "Não foi possível carregar uma questão."); }
+}
+function closeStudyQuestion() { byId("study-question-modal").classList.add("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "true"); activeStudyQuestion = null; activeStudyModal = null; }
+function submitStudyAnswer() {
+  if (!requireStudyAccess() || !activeStudyQuestion || selectedAnswer === null) return;
+  const { question } = activeStudyQuestion; const correct = selectedAnswer === question.correctIndex;
+  const pointsAwarded = recordStudyResponse(question, correct);
+  if (cloudUser) void saveCloudStudyAnswer(pointsAwarded);
+  const feedback = byId("study-question-feedback");
+  if (correct) {
+    feedback.textContent = `Correto! +${pointsAwarded} pontos. ${question.explanation}`; feedback.className = "quiz-feedback correct";
+    byId("study-question-options").querySelectorAll(".quiz-option").forEach((option, index) => { option.disabled = true; option.classList.toggle("correct", index === question.correctIndex); });
+    byId("study-question-submit").disabled = true; byId("study-next-question").classList.remove("hidden");
+  } else {
+    feedback.textContent = "Essa alternativa não está correta. Reveja o enunciado e tente outra vez."; feedback.className = "quiz-feedback";
+    byId("study-answer-key").classList.remove("hidden"); selectedAnswer = null; byId("study-question-submit").disabled = true;
+  }
+}
+function revealStudyAnswer() {
+  if (!activeStudyQuestion) return;
+  const question = activeStudyQuestion.question; const answer = question.correctIndex;
+  byId("study-question-feedback").textContent = `Gabarito: ${String.fromCharCode(65 + answer)}. ${question.options[answer]} ${question.explanation}`;
+  byId("study-question-feedback").className = "quiz-feedback correct"; byId("study-answer-key").classList.add("hidden");
+  byId("study-question-options").querySelectorAll(".quiz-option").forEach((option, index) => { option.disabled = true; option.classList.toggle("correct", index === answer); });
+  byId("study-next-question").classList.remove("hidden");
+}
+function openStudyHelp() { const modal = byId("study-help-modal"); modal.classList.remove("hidden"); modal.setAttribute("aria-hidden", "false"); byId("close-study-help").focus(); }
+function closeStudyHelp() { const modal = byId("study-help-modal"); modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); byId("open-study-help").focus(); }
+function setAccountButton() { byId("account-label").textContent = cloudUser ? "Sair" : "Entrar"; byId("account-button").setAttribute("aria-label", cloudUser ? "Sair da conta" : "Entrar ou criar conta"); }
+function showAuthModal() { byId("auth-feedback").textContent = ""; byId("auth-feedback").className = "auth-feedback"; byId("auth-modal").classList.remove("hidden"); byId("auth-modal").setAttribute("aria-hidden", "false"); byId("auth-email").focus(); }
+function closeAuthModal() { byId("auth-modal").classList.add("hidden"); byId("auth-modal").setAttribute("aria-hidden", "true"); }
+function setAuthMode(mode) {
+  authMode = mode; const signingUp = mode === "sign-up";
+  byId("auth-title").textContent = signingUp ? "Crie sua conta" : "Entre para sincronizar seus estudos";
+  byId("auth-submit").textContent = signingUp ? "Criar conta" : "Entrar";
+  byId("auth-mode-toggle").textContent = signingUp ? "Já tem conta? Entrar" : "Ainda não tem conta? Criar conta";
+  byId("auth-password").autocomplete = signingUp ? "new-password" : "current-password";
+  byId("auth-feedback").textContent = ""; byId("auth-feedback").className = "auth-feedback";
+}
+function defaultSystemReminderSettings() {
+  return {
+    finance: { enabled: false, intervalHours: DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS, message: DEFAULT_SYSTEM_REMINDER_MESSAGES.finance },
+    vehicle: { enabled: false, intervalHours: DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS, message: DEFAULT_SYSTEM_REMINDER_MESSAGES.vehicle }
+  };
+}
+function isMissingSystemReminderSchema(error) {
+  const message = `${error?.message || ""} ${error?.details || ""}`;
+  return ["42P01", "PGRST204", "PGRST205"].includes(error?.code)
+    && /system_reminders/i.test(message)
+    || /could not find the table ['"]public\.system_reminders['"] in the schema cache/i.test(message);
+}
+function normalizeSystemReminderSettings(rows) {
+  const settings = defaultSystemReminderSettings();
+  for (const row of rows || []) {
+    if (!Object.prototype.hasOwnProperty.call(settings, row.system_key)) continue;
+    settings[row.system_key] = {
+      enabled: row.reminders_enabled === true,
+      intervalHours: Number.isSafeInteger(row.reminder_interval_hours) && row.reminder_interval_hours >= 1 && row.reminder_interval_hours <= 24
+        ? row.reminder_interval_hours
+        : DEFAULT_SYSTEM_REMINDER_INTERVAL_HOURS,
+      message: typeof row.reminder_message === "string" && row.reminder_message.trim()
+        ? row.reminder_message.trim()
+        : DEFAULT_SYSTEM_REMINDER_MESSAGES[row.system_key]
+    };
+  }
+  return settings;
+}
+async function activateUser(user) {
+  window.clearInterval(systemReminderActivityHeartbeat);
+  systemReminderActivityHeartbeat = undefined;
+  await stopStudyTimer();
+  cloudUser = user; studyCloudReady = false; setAccountButton();
+  setRealtimeStatus("connecting", "Carregando dados da conta…");
+  const saved = await window.supabaseApp.loadStudyProgress(user.id);
+  studyProgress = saved ? normalizeStudyProgress(saved.progress) : loadGuestStudyProgress();
+  const pointState = await window.supabaseApp.initializeStudyPoints(
+    studyProgress.achievements.points,
+    studyProgress.achievements.studySeconds,
+    studyProgress.achievements.studyRemainderSeconds
+  );
+  try {
+    systemReminderSettings = normalizeSystemReminderSettings(await window.supabaseApp.loadSystemReminderSettings(user.id));
+    systemReminderSettingsAvailable = true;
+  } catch (error) {
+    if (!isMissingSystemReminderSchema(error)) throw error;
+    systemReminderSettings = defaultSystemReminderSettings();
+    systemReminderSettingsAvailable = false;
+    console.error("A migração de lembretes por sistema ainda não foi aplicada no Supabase.", error);
+  }
+  systemReminderSettingsDirty = { finance: false, vehicle: false };
+  renderSystemReminderSettings("finance");
+  renderSystemReminderSettings("vehicle");
+  studyPointBalance = pointState.points;
+  studyRemindersEnabled = pointState.reminders_enabled === true;
+  studyReminderIntervalHours = Number.isSafeInteger(pointState.reminder_interval_hours) && pointState.reminder_interval_hours >= 1 && pointState.reminder_interval_hours <= 24
+    ? pointState.reminder_interval_hours
+    : DEFAULT_STUDY_REMINDER_INTERVAL_HOURS;
+  studyReminderMessage = typeof pointState.reminder_message === "string" && pointState.reminder_message.trim()
+    ? pointState.reminder_message.trim()
+    : DEFAULT_STUDY_REMINDER_MESSAGE;
+  studyTimeSeconds = Number.isSafeInteger(pointState.study_seconds) ? pointState.study_seconds : 0;
+  studyTimeRemainderSeconds = Number.isSafeInteger(pointState.study_remainder_seconds) ? pointState.study_remainder_seconds : 0;
+  studyProgress.achievements.points = studyPointBalance;
+  studyProgress.achievements.studySeconds = studyTimeSeconds;
+  studyProgress.achievements.studyRemainderSeconds = studyTimeRemainderSeconds;
+  studyCloudReady = true;
+  syncSystemReminderActivityHeartbeat();
+  if (!saved) await window.supabaseApp.saveStudyProgress(user.id, structuredClone(studyProgress));
+  await window.financeApp?.setUser(user);
+  await setCarUser(user);
+  await startRealtimeSync(user.id);
+  renderStudy(); closeAuthModal(); syncStudyTimerState(); showToast(saved ? "Progresso de estudos carregado." : "Conta conectada. Seu progresso será sincronizado.");
+  if (!systemReminderSettingsAvailable) showToast("Conta conectada. Aplique a migração de lembretes por sistema no Supabase para liberar Finanças e Meu Carro.");
+}
+async function initializeSupabase() {
+  try {
+    const client = await window.supabaseApp.getClient().catch(() => null);
+    if (!client) { setRealtimeStatusDisplay("local", "Somente neste dispositivo"); await window.financeApp?.setUser(null); return; }
+    const session = await window.supabaseApp.getSession().catch(() => null);
+    if (session) await activateUser(session.user); else await window.financeApp?.setUser(null);
+  } catch (error) { console.error("Não foi possível iniciar a conexão com o Supabase.", error); setRealtimeStatus("error", "Não foi possível conectar ao Supabase"); showToast("Não foi possível conectar ao Supabase. Confira a configuração e tente novamente."); }
+}
+async function handleAccountClick() {
+  if (!cloudUser) { showAuthModal(); return; }
+  try {
+    await stopStudyTimer();
+    await flushStudyProgress(); await window.supabaseApp.signOut();
+    window.clearInterval(systemReminderActivityHeartbeat);
+    systemReminderActivityHeartbeat = undefined;
+    await stopRealtimeSync();
+    cloudUser = null; studyCloudReady = false; studyProgress = loadGuestStudyProgress();
+    studyPointBalance = studyProgress.achievements.points; studyRemindersEnabled = false;
+    studyReminderIntervalHours = DEFAULT_STUDY_REMINDER_INTERVAL_HOURS;
+    studyReminderMessage = DEFAULT_STUDY_REMINDER_MESSAGE;
+    studyReminderSettingsDirty = false;
+    systemReminderSettings = defaultSystemReminderSettings();
+    systemReminderSettingsAvailable = true;
+    systemReminderSettingsDirty = { finance: false, vehicle: false };
+    activeReminderSystem = "study";
+    renderSystemReminderSettings("finance");
+    renderSystemReminderSettings("vehicle");
+    studyTimeSeconds = studyProgress.achievements.studySeconds;
+    studyTimeRemainderSeconds = studyProgress.achievements.studyRemainderSeconds;
+    await window.financeApp?.setUser(null); await setCarUser(null); setAccountButton(); setRealtimeStatusDisplay("local", "Somente neste dispositivo"); renderStudy(); showToast("Você saiu da conta. Seu progresso local continua neste dispositivo.");
+    syncStudyTimerState();
+  } catch (error) { console.error("N?o foi poss?vel sair da conta.", error); showToast("N?o foi poss?vel sair da conta. Tente novamente."); }
+}
+async function handleAuthSubmit(event) {
+  event.preventDefault(); const feedback = byId("auth-feedback"); const submit = byId("auth-submit");
+  const email = byId("auth-email").value.trim(); const password = byId("auth-password").value;
+  submit.disabled = true; feedback.textContent = ""; feedback.className = "auth-feedback";
+  try {
+    const client = await window.supabaseApp.getClient(); if (!client) throw new Error("Configure a URL e a chave pública do Supabase em supabase-config.js.");
+    if (authMode === "sign-up") {
+      const result = await window.supabaseApp.signUp(email, password);
+      if (result.session) await activateUser(result.user);
+      else { feedback.textContent = "Conta criada. Confirme seu e-mail e depois entre."; feedback.className = "auth-feedback success"; setAuthMode("sign-in"); feedback.textContent = "Conta criada. Confirme seu e-mail e depois entre."; feedback.className = "auth-feedback success"; }
+    } else await activateUser(await window.supabaseApp.signIn(email, password));
+  } catch (error) { console.error("Falha na autenticação.", error); feedback.textContent = error.message || "Não foi possível autenticar. Confira os dados e tente novamente."; feedback.className = "auth-feedback"; }
+  finally { submit.disabled = false; }
+}
+function openFinanceSystem() {
+  const mainContent = document.querySelector(".main-content");
+  mainContent.classList.add("finance-view"); document.querySelector(".app-shell").classList.add("finance-mode");
+  setActiveReminderSystem("finance");
+  syncStudyTimerState();
+  syncStudyTimerState();
+  window.location.hash = "financas"; renderFinanceSettings(); showFinanceView("overview"); renderPersonalFinance();
+}
+
+byId("finance-retry-sync").addEventListener("click", () => {
+  if (cloudUser) setPersonalFinanceUser(cloudUser);
+});
+byId("personal-finance-date").value = localDateInputValue();
+byId("personal-finance-due-date").value = "";
+byId("personal-finance-month").value = localDateInputValue().slice(0, 7);
+byId("finance-show-overview").addEventListener("click", () => showFinanceView("overview"));
+byId("finance-show-settings").addEventListener("click", () => showFinanceView("settings"));
+byId("finance-theme-toggle").addEventListener("click", () => {
+  setFinanceDarkTheme(!byId("financas").classList.contains("finance-dark"));
+  showFinanceSavedAlert("Tema atualizado!");
+});
+byId("finance-reminder-toggle").addEventListener("click", async () => {
+  if (!("Notification" in window)) { showToast("Este navegador não oferece notificações."); return; }
+  const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isAppleMobile && !isAppStandalone()) {
+    showToast("No iPhone, instale o app pela opção Instalar app antes de ativar notificações.");
+    return;
+  }
+  let permission;
+  try { permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission; }
+  catch (error) { console.warn("Não foi possível solicitar permissão para notificações.", error); showToast("Não foi possível ativar notificações neste navegador."); return; }
+  if (permission !== "granted") { showToast("Permita notificações no navegador para ativar os lembretes."); return; }
+  localStorage.setItem("meus-estudos-financas-lembretes-v1", "true");
+  byId("finance-reminder-toggle").textContent = "Lembretes ativados";
+  dispatchFinanceReminders();
+  showFinanceSavedAlert("Lembretes ativados!");
+});
+byId("finance-reminder-days").addEventListener("change", (event) => {
+  localStorage.setItem("meus-estudos-financas-lembrete-dias-v1", event.target.value);
+  localStorage.removeItem("meus-estudos-financas-lembrete-enviado-v1");
+  dispatchFinanceReminders();
+  showFinanceSavedAlert("Preferência de lembretes salva!");
+});
+document.querySelectorAll(".finance-side-link[data-finance-page]").forEach((button) => {
+  if (["overview", "settings"].includes(button.dataset.financePage)) return;
+  button.addEventListener("click", () => showFinanceView(button.dataset.financePage));
+});
+byId("finance-route-view").addEventListener("input", (event) => {
+  if (event.target.matches("[data-finance-route-search]")) {
+    const value = event.target.value; const start = event.target.selectionStart;
+    renderFinanceRoutePage(activeFinanceView, value);
+    const search = byId("finance-route-view").querySelector("[data-finance-route-search]");
+    search?.focus(); search?.setSelectionRange(start, start);
+  }
+});
+byId("finance-route-view").addEventListener("change", (event) => {
+  if (event.target.matches("[data-finance-calendar-month]")) { financeCalendarMonth = event.target.value; renderFinanceRoutePage("calendar"); }
+  if (event.target.matches("[data-finance-history-filter]")) {
+    financeHistoryFilterValues[event.target.dataset.financeHistoryFilter] = event.target.value;
+    const search = byId("finance-route-view").querySelector("[data-finance-route-search]")?.value || "";
+    renderFinanceRoutePage(activeFinanceView, search);
+  }
+  if (event.target.matches("[data-finance-report-filter]")) {
+    const filterName = event.target.dataset.financeReportFilter;
+    financeReportFilterValues[filterName] = filterName === "year" && event.target.value === "all" ? "" : event.target.value;
+    if (filterName === "year" && event.target.value !== "all") {
+      financeReportFilterValues.month = ""; financeReportFilterValues.from = ""; financeReportFilterValues.to = "";
+    } else if (filterName === "month" && event.target.value) {
+      financeReportFilterValues.year = ""; financeReportFilterValues.from = ""; financeReportFilterValues.to = "";
+    } else if ((filterName === "from" || filterName === "to") && event.target.value) {
+      financeReportFilterValues.year = ""; financeReportFilterValues.month = "";
+    }
+    renderFinanceRoutePage("reports");
+  }
+  if (event.target.matches("select[name='installmentId']")) {
+    const installment = personalFinanceInstallments.find((item) => item.id === event.target.value);
+    if (installment) event.target.form.elements.amount.value = ((Number(installment.amount_cents) - Number(installment.amount_paid_cents)) / 100).toFixed(2);
+  }
+  if (event.target.matches("select[name='categoryId']")) {
+    const category = personalFinanceCategories.find((item) => item.id === event.target.value);
+    const subcategory = event.target.form.elements.subcategoryId;
+    subcategory.replaceChildren(new Option("Sem subcategoria", ""));
+    for (const child of category?.subcategories || []) subcategory.add(new Option(child.name, child.id));
+  }
+});
+byId("finance-route-view").addEventListener("submit", async (event) => {
+  const form = event.target.closest("form[data-finance-action], form[data-finance-debt-payment], form[data-finance-contribution], form[data-finance-edit]");
+  if (!form) return;
+  event.preventDefault();
+  const submitButton = form.querySelector("button[type='submit']");
+  if (submitButton?.disabled) return;
+  if (submitButton) submitButton.disabled = true;
+  const values = new FormData(form);
+  const amount = Number(values.get("amount"));
+  const amountCents = Math.round(amount * 100);
+  if (values.has("amount") && (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(amountCents))) {
+    showToast("Informe um valor válido.");
+    if (submitButton) submitButton.disabled = false;
+    return;
+  }
+  try {
+    const action = form.dataset.financeAction;
+    if (form.dataset.financeEdit) {
+      const original = personalFinanceTransactions.find((item) => item.id === form.dataset.financeEdit);
+      if (!original) throw new Error("Movimentação não encontrada.");
+      const date = String(values.get("date")); const dueDate = String(values.get("dueDate") || "") || null;
+      if (!date) throw new Error("Informe a data da movimentação.");
+      const nextStatus = String(values.get("status"));
+      const nextAccountId = String(values.get("accountId") || "");
+      const categoryId = String(values.get("categoryId") || "") || null;
+      const subcategoryId = String(values.get("subcategoryId") || "") || null;
+      const category = personalFinanceCategories.find((entry) => entry.id === categoryId);
+      const subcategory = category?.subcategories.find((entry) => entry.id === subcategoryId);
+      if (categoryId && (!category || !(category.categoryType === "both" || category.categoryType === original.type))) throw new Error("A categoria não corresponde ao tipo da movimentação.");
+      if (subcategoryId && !subcategory) throw new Error("Escolha uma subcategoria desta categoria.");
+      if (original.type === "expense" && nextStatus === "paid") {
+        const available = accountBalanceCents(nextAccountId) + (original.status === "paid" && original.accountId === nextAccountId ? original.amountCents : 0);
+        if (available < amountCents) throw new Error("Saldo insuficiente para pagar esta despesa.");
+      }
+      if (original.type === "transfer" && nextStatus === "completed") {
+        const available = accountBalanceCents(original.sourceAccountId) + (original.status === "completed" ? original.amountCents : 0);
+        if (available < amountCents) throw new Error("Saldo insuficiente para concluir esta transferência.");
+      }
+      const changes = { amount_cents: amountCents, transaction_date: date, due_date: dueDate, description: String(values.get("description") || "").trim() || null, status: nextStatus };
+      if (original.type !== "transfer") {
+        changes.account_id = nextAccountId; changes.category_id = categoryId; changes.subcategory_id = subcategoryId;
+        changes.notes = String(values.get("notes") || "").trim() || null;
+        changes.payment_method = String(values.get("paymentMethod") || "") || null;
+        changes.expense_nature = String(values.get("expenseNature") || "") || null;
+        changes.income_nature = String(values.get("incomeNature") || "") || null;
+      }
+      await updateFinanceCloudRow("finance_transactions", original.id, changes);
+      Object.assign(original, { amountCents, date, dueDate, description: changes.description, status: nextStatus, categoryId, categoryName: category?.name || "", subcategoryId, subcategoryName: subcategory?.name || "", notes: changes.notes, paymentMethod: changes.payment_method, expenseNature: changes.expense_nature, incomeNature: changes.income_nature });
+      if (nextAccountId) original.accountId = nextAccountId;
+      activeFinanceEditId = null;
+    } else if (action === "transfer") {
+      const sourceAccountId = String(values.get("sourceAccountId"));
+      const destinationAccountId = String(values.get("destinationAccountId"));
+      if (sourceAccountId === destinationAccountId) throw new Error("Escolha contas diferentes para a transferência.");
+      if (accountBalanceCents(sourceAccountId) < amountCents) throw new Error("O saldo da conta de origem é insuficiente.");
+      const date = String(values.get("date"));
+      if (!date) throw new Error("Informe a data da transferência.");
+      const id = createFinanceItemId();
+      const transaction = await insertFinanceCloudRow("finance_transactions", { id, transaction_type: "transfer", amount_cents: amountCents, transaction_date: date, description: String(values.get("description") || "").trim() || null, status: "completed", source_account_id: sourceAccountId, destination_account_id: destinationAccountId, recurrence: "once" });
+      personalFinanceTransactions.unshift({ id: transaction.id || id, type: "transfer", amountCents, date, status: "completed", sourceAccountId, destinationAccountId, description: transaction.description ?? (String(values.get("description") || "").trim() || null) });
+    } else if (action === "debt") {
+      const count = Number(values.get("installments"));
+      const originalAmount = amountCents;
+      const installmentAmountCents = Math.round(Number(values.get("installmentAmount") || 0) * 100) || Math.ceil(originalAmount / count);
+      if (!Number.isInteger(count) || count < 1 || count > 1200) throw new Error("Informe uma quantidade válida de parcelas.");
+      if (installmentAmountCents < 1 || installmentAmountCents * (count - 1) >= originalAmount) throw new Error("O valor das parcelas precisa corresponder ao total da dívida.");
+      const creditor = String(values.get("creditor")).trim();
+      const dueDate = String(values.get("dueDate"));
+      if (!dueDate || !values.get("contractedOn")) throw new Error("Informe as datas da contratação e do primeiro vencimento.");
+      if (dueDate < String(values.get("contractedOn"))) throw new Error("O vencimento não pode ser anterior à contratação.");
+      const debt = await insertFinanceCloudRow("finance_debts", { id: createFinanceItemId(), creditor, description: String(values.get("description") || "").trim() || null, original_amount_cents: originalAmount, contracted_on: String(values.get("contractedOn")), due_date: dueDate, installment_count: count, installment_amount_cents: installmentAmountCents, monthly_interest_bps: Math.round(Number(values.get("interest") || 0) * 100), status: "active", notes: String(values.get("notes") || "").trim() || null });
+      const installmentRows = [];
+      const [year, month, day] = dueDate.split("-").map(Number);
+      for (let index = 0; index < count; index++) {
+        const targetMonth = month - 1 + index;
+        const due = new Date(year, targetMonth, Math.min(day, new Date(year, targetMonth + 1, 0).getDate()));
+        const installmentDate = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`;
+        const cents = index === count - 1 ? originalAmount - installmentAmountCents * (count - 1) : installmentAmountCents;
+        installmentRows.push({ id: createFinanceItemId(), debt_id: debt.id, installment_number: index + 1, due_date: installmentDate, amount_cents: cents, amount_paid_cents: 0, status: "pending" });
+      }
+      let newInstallments;
+      try { newInstallments = await insertFinanceCloudRows("finance_debt_installments", installmentRows); }
+      catch (error) { if (financeCloudUserId) await window.supabaseApp.deletePersonalFinanceRow("finance_debts", debt.id); throw error; }
+      personalFinanceDebts.unshift(debt); personalFinanceInstallments.push(...newInstallments);
+    } else if (form.dataset.financeDebtPayment) {
+      const debtId = form.dataset.financeDebtPayment;
+      const installmentId = String(values.get("installmentId") || "") || null;
+      const accountId = String(values.get("accountId"));
+      const debt = personalFinanceDebts.find((item) => item.id === debtId);
+      if (!debt) throw new Error("Dívida não encontrada.");
+      const totalPaid = personalFinanceDebtPayments.filter((item) => item.debt_id === debtId).reduce((sum, item) => sum + Number(item.amount_cents), 0);
+      if (amountCents > Number(debt.original_amount_cents) - totalPaid) throw new Error("O pagamento excede o saldo devedor.");
+      if (accountBalanceCents(accountId) < amountCents) throw new Error("Saldo insuficiente na conta selecionada.");
+      if (installmentId) {
+        const installment = personalFinanceInstallments.find((item) => item.id === installmentId);
+        if (!installment || installment.debt_id !== debtId || amountCents > Number(installment.amount_cents) - Number(installment.amount_paid_cents)) throw new Error("O pagamento excede o saldo da parcela selecionada.");
+      }
+      const paidAt = localDateInputValue(); const transactionId = createFinanceItemId(); const paymentId = createFinanceItemId();
+      let transactionIdSaved = transactionId;
+      let payment;
+      if (financeCloudUserId) {
+        const result = await window.supabaseApp.registerPersonalFinanceDebtPayment({ transactionId, paymentId, debtId, installmentId, accountId, amountCents, paidOn: paidAt });
+        transactionIdSaved = result.transaction_id;
+        payment = { id: result.payment_id, debt_id: debtId, installment_id: installmentId, transaction_id: result.transaction_id, amount_cents: amountCents, paid_at: paidAt };
+      } else {
+        const transaction = await insertFinanceCloudRow("finance_transactions", { id: transactionId, transaction_type: "expense", amount_cents: amountCents, transaction_date: paidAt, due_date: paidAt, description: `Pagamento de dívida: ${debt.creditor}`, status: "paid", account_id: accountId, debt_id: debtId, debt_installment_id: installmentId, recurrence: "once" });
+        transactionIdSaved = transaction.id || transactionId;
+        payment = await insertFinanceCloudRow("finance_debt_payments", { id: paymentId, debt_id: debtId, installment_id: installmentId, transaction_id: transactionIdSaved, amount_cents: amountCents, paid_at: paidAt });
+      }
+      personalFinanceDebtPayments.unshift(payment);
+      if (installmentId) {
+        const installment = personalFinanceInstallments.find((item) => item.id === installmentId);
+        installment.amount_paid_cents = Number(installment.amount_paid_cents) + amountCents;
+        installment.status = installment.amount_paid_cents >= Number(installment.amount_cents) ? "paid" : "partial";
+      }
+      if (totalPaid + amountCents >= Number(debt.original_amount_cents)) {
+        if (!financeCloudUserId) await updateFinanceCloudRow("finance_debts", debtId, { status: "paid" });
+        debt.status = "paid";
+      }
+      personalFinanceTransactions.unshift({ id: transactionIdSaved, type: "expense", amountCents, date: paidAt, dueDate: paidAt, status: "paid", accountId, debtId, debtInstallmentId: installmentId, description: `Pagamento de dívida: ${debt.creditor}` });
+    } else if (action === "budget") {
+      const categoryId = String(values.get("categoryId") || "") || null;
+      const budget = await insertFinanceCloudRow("finance_budgets", { id: createFinanceItemId(), name: String(values.get("name")).trim(), budget_type: "expense", category_id: categoryId, amount_cents: amountCents, period_type: "monthly", starts_on: `${localDateInputValue().slice(0, 7)}-01`, alert_thresholds: [70, 90, 100], is_active: true });
+      personalFinanceBudgets.unshift(budget);
+    } else if (action === "goal") {
+      const goal = await insertFinanceCloudRow("finance_goals", { id: createFinanceItemId(), name: String(values.get("name")).trim(), target_amount_cents: amountCents, target_date: String(values.get("targetDate") || "") || null, status: "active" });
+      personalFinanceGoals.unshift(goal);
+    } else if (form.dataset.financeContribution) {
+      const contribution = await insertFinanceCloudRow("finance_goal_contributions", { id: createFinanceItemId(), goal_id: form.dataset.financeContribution, account_id: String(values.get("accountId")) || null, amount_cents: amountCents, contribution_date: localDateInputValue() });
+      personalFinanceGoalContributions.unshift(contribution);
+    }
+    form.reset();
+    if (activeFinanceView === "new-expense" || activeFinanceView === "new-income") {
+      byId("personal-finance-type").value = activeFinanceView === "new-expense" ? "expense" : "income";
+      renderFinanceTransactionTypeFields();
+      renderFinanceSubcategoryOptions();
+    }
+    savePersonalFinanceTransactions(); savePersonalFinanceExtras();
+    renderPersonalFinance(); renderFinanceRoutePage(activeFinanceView);
+    showFinanceSavedAlert();
+  } catch (error) {
+    showToast(financeCloudErrorMessage(error));
+  } finally {
+    if (submitButton?.isConnected) submitButton.disabled = false;
+  }
+});
+byId("finance-route-view").addEventListener("click", (event) => {
+  const receiptButton = event.target.closest("[data-finance-receipt]");
+  if (receiptButton) {
+    const popup = window.open("about:blank", "_blank");
+    (async () => {
+      try {
+        const url = await window.supabaseApp.getPersonalFinanceReceiptUrl(receiptButton.dataset.financeReceipt);
+        if (popup) { popup.opener = null; popup.location.href = url; } else showToast("Permita a abertura de uma nova aba para ver o comprovante.");
+      } catch (error) { popup?.close(); showToast(financeCloudErrorMessage(error)); }
+    })();
+    return;
+  }
+  const editButton = event.target.closest("[data-finance-edit-id]");
+  if (editButton) { activeFinanceEditId = editButton.dataset.financeEditId; renderFinanceRoutePage(activeFinanceView); return; }
+  const simulateButton = event.target.closest("[data-simulate-debt]");
+  if (simulateButton) {
+    const debt = personalFinanceDebts.find((item) => item.id === simulateButton.dataset.simulateDebt);
+    if (!debt) return;
+    const paid = personalFinanceDebtPayments.filter((item) => item.debt_id === debt.id).reduce((sum, item) => sum + Number(item.amount_cents), 0);
+    const remaining = Math.max(0, Number(debt.original_amount_cents) - paid);
+    const scheduled = personalFinanceInstallments.filter((item) => item.debt_id === debt.id && !["paid", "cancelled"].includes(item.status)).reduce((sum, item) => sum + Number(item.amount_cents) - Number(item.amount_paid_cents), 0);
+    const output = byId("finance-route-view").querySelector(`[data-debt-simulation="${CSS.escape(debt.id)}"]`);
+    output.textContent = `Saldo cadastrado hoje: ${formatBRL(remaining)}. Total previsto nas parcelas restantes: ${formatBRL(scheduled)}. Diferença estimada: ${formatBRL(Math.max(0, scheduled - remaining))}. Consulte o credor para o valor oficial de quitação.`;
+    output.classList.remove("hidden");
+    return;
+  }
+  if (event.target.closest("[data-finance-cancel-edit]")) { activeFinanceEditId = null; renderFinanceRoutePage(activeFinanceView); return; }
+  const budgetButton = event.target.closest("[data-archive-budget]");
+  const goalButton = event.target.closest("[data-archive-goal]");
+  if (budgetButton || goalButton) {
+    (async () => {
+      try {
+        if (budgetButton) {
+          await updateFinanceCloudRow("finance_budgets", budgetButton.dataset.archiveBudget, { is_active: false });
+          personalFinanceBudgets = personalFinanceBudgets.filter((item) => item.id !== budgetButton.dataset.archiveBudget);
+        } else {
+          await updateFinanceCloudRow("finance_goals", goalButton.dataset.archiveGoal, { status: "archived" });
+          const goal = personalFinanceGoals.find((item) => item.id === goalButton.dataset.archiveGoal); if (goal) goal.status = "archived";
+        }
+        savePersonalFinanceExtras(); renderFinanceRoutePage(activeFinanceView); showFinanceSavedAlert("Planejamento atualizado!");
+      } catch (error) { showToast(financeCloudErrorMessage(error)); }
+    })();
+    return;
+  }
+  const removeButton = event.target.closest("[data-route-transaction-id]");
+  if (!removeButton) return;
+  const item = personalFinanceTransactions.find((entry) => entry.id === removeButton.dataset.routeTransactionId);
+  if (!item) return;
+  (async () => {
+    try {
+      if (financeCloudUserId) await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", item.id, { deleted_at: new Date().toISOString() });
+      personalFinanceTransactions = personalFinanceTransactions.filter((entry) => entry.id !== item.id);
+      savePersonalFinanceTransactions(); renderPersonalFinance(); renderFinanceRoutePage(activeFinanceView); showFinanceSavedAlert("Alteração salva com sucesso!");
+    } catch (error) { showToast(financeCloudErrorMessage(error)); }
+  })();
+});
+function financeTransactionsForExport() {
+  if (activeFinanceView !== "reports") return personalFinanceTransactions;
+  const month = financeReportFilterValues.month || byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
+  return personalFinanceTransactions.filter((item) => {
+    if (financeReportFilterValues.year && financeReportFilterValues.year !== "all" && item.date.slice(0, 4) !== financeReportFilterValues.year) return false;
+    if (financeReportFilterValues.from && item.date < financeReportFilterValues.from) return false;
+    if (financeReportFilterValues.to && item.date > financeReportFilterValues.to) return false;
+    if (!financeReportFilterValues.year && !financeReportFilterValues.from && !financeReportFilterValues.to && item.date.slice(0, 7) !== month) return false;
+    if (financeReportFilterValues.category && financeReportFilterValues.category !== "all" && item.categoryId !== financeReportFilterValues.category) return false;
+    return true;
+  });
+}
+byId("finance-route-view").addEventListener("click", (event) => {
+  if (event.target.closest("[data-finance-print]")) window.print();
+  if (event.target.closest("[data-finance-export='csv']")) {
+    const rows = [["Data", "Tipo", "Descrição", "Categoria", "Conta", "Estado", "Valor"]];
+    for (const item of financeTransactionsForExport()) rows.push([item.date, item.type, item.description || "", item.categoryName || "", personalFinanceAccounts.find((account) => account.id === item.accountId)?.name || "", item.status || "", (item.amountCents / 100).toFixed(2)]);
+    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = `financas-${localDateInputValue()}.csv`; link.click(); URL.revokeObjectURL(url);
+  }
+  if (event.target.closest("[data-finance-export='excel']")) {
+    const escapeXml = (value) => String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+    const rows = [["Data", "Tipo", "Descrição", "Categoria", "Conta", "Estado", "Valor (R$)"]];
+    for (const item of financeTransactionsForExport()) rows.push([item.date, item.type, item.description || "", item.categoryName || "", personalFinanceAccounts.find((account) => account.id === item.accountId)?.name || "", item.status || "", (item.amountCents / 100).toFixed(2)]);
+    const xmlRows = rows.map((row) => `<Row>${row.map((cell, index) => `<Cell><Data ss:Type="${index === 6 ? "Number" : "String"}">${escapeXml(cell)}</Data></Cell>`).join("")}</Row>`).join("");
+    const workbook = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Finanças"><Table>${xmlRows}</Table></Worksheet></Workbook>`;
+    const url = URL.createObjectURL(new Blob([workbook], { type: "application/vnd.ms-excel;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = `financas-${localDateInputValue()}.xls`; link.click(); URL.revokeObjectURL(url);
+  }
+});
+byId("finance-backup-button").addEventListener("click", () => {
+  const backup = { exportedAt: new Date().toISOString(), accounts: personalFinanceAccounts, categories: personalFinanceCategories, transactions: personalFinanceTransactions, debts: personalFinanceDebts, installments: personalFinanceInstallments, payments: personalFinanceDebtPayments, budgets: personalFinanceBudgets, goals: personalFinanceGoals, goalContributions: personalFinanceGoalContributions };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" }));
+  const link = document.createElement("a"); link.href = url; link.download = `backup-financas-${localDateInputValue()}.json`; link.click(); URL.revokeObjectURL(url);
+});
+byId("finance-route-view").addEventListener("submit", async (event) => {
+  if (event.target.id !== "finance-assistant-form") return;
+  event.preventDefault();
+  const form = event.target;
+  const formData = new FormData(form);
+  const rawQuestion = String(formData.get("question") || "").trim();
+  const output = byId("finance-assistant-answer");
+  if (formData.get("useAI") === "on") {
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    button.textContent = "Analisandoâ¦";
+    output.textContent = "Consultando apenas os totais do período selecionadoâ¦";
+    output.classList.remove("hidden");
+    try {
+      const selectedMonth = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
+      const period = /\b(este ano|neste ano|anual|no ano)\b/i.test(rawQuestion) ? selectedMonth.slice(0, 4) : selectedMonth;
+      output.textContent = await window.supabaseApp.askPersonalFinanceAI(rawQuestion, period);
+    } catch (error) {
+      output.textContent = error?.message || "Não foi possível obter a resposta da IA.";
+    } finally {
+      button.disabled = false;
+      button.textContent = "Analisar";
+    }
+    return;
+  }
+  const question = rawQuestion.toLocaleLowerCase("pt-BR");
+  const month = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
+  const monthly = personalFinanceTransactions.filter((item) => item.date.slice(0, 7) === month);
+  const spent = monthly.filter((item) => item.type === "expense" && item.status === "paid").reduce((sum, item) => sum + item.amountCents, 0);
+  const income = monthly.filter((item) => item.type === "income" && item.status === "received").reduce((sum, item) => sum + item.amountCents, 0);
+  const debt = personalFinanceDebts.reduce((sum, item) => sum + Math.max(0, Number(item.original_amount_cents) - personalFinanceDebtPayments.filter((payment) => payment.debt_id === item.id).reduce((paid, payment) => paid + Number(payment.amount_cents), 0)), 0);
+  const pending = personalFinanceTransactions.filter((item) => ["pending", "forecast"].includes(financeTransactionState(item)));
+  const categoryTotals = new Map();
+  for (const item of monthly.filter((entry) => entry.type === "expense" && entry.status === "paid")) categoryTotals.set(item.categoryName || "Sem categoria", (categoryTotals.get(item.categoryName || "Sem categoria") || 0) + item.amountCents);
+  const topCategory = [...categoryTotals.entries()].sort((a, b) => b[1] - a[1])[0];
+  let answer = `Em ${month}, você recebeu ${formatBRL(income)} e gastou ${formatBRL(spent)}. Resultado: ${formatBRL(income - spent)}.`;
+  const thisYear = month.slice(0, 4);
+  if (/este ano|neste ano|anual/.test(question)) {
+    const yearly = personalFinanceTransactions.filter((item) => item.date.startsWith(thisYear));
+    const yearIncome = yearly.filter((item) => item.type === "income" && item.status === "received").reduce((sum, item) => sum + item.amountCents, 0);
+    const yearSpent = yearly.filter((item) => item.type === "expense" && item.status === "paid").reduce((sum, item) => sum + item.amountCents, 0);
+    answer = `Em ${thisYear}, você recebeu ${formatBRL(yearIncome)}, gastou ${formatBRL(yearSpent)} e teve resultado de ${formatBRL(yearIncome - yearSpent)}.`;
+  } else if (/recorrent/.test(question)) {
+    const recurring = personalFinanceTransactions.filter((item) => item.recurrence && item.recurrence !== "once" && item.type === "expense");
+    answer = recurring.length ? `Encontrei ${recurring.length} despesa(s) recorrente(s): ${recurring.map((item) => `${item.description || item.categoryName || "Sem descrição"} (${formatBRL(item.amountCents)})`).join(", ")}.` : "Não encontrei despesas recorrentes cadastradas.";
+  } else if (/compar|m[eê]s anterior/.test(question)) {
+    const previousDate = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 2, 1);
+    const previous = `${previousDate.getFullYear()}-${String(previousDate.getMonth() + 1).padStart(2, "0")}`;
+    const previousTotal = personalFinanceTransactions.filter((item) => item.type === "expense" && item.status === "paid" && item.date.slice(0, 7) === previous).reduce((sum, item) => sum + item.amountCents, 0);
+    answer = `Despesas pagas: ${previous} ${formatBRL(previousTotal)}; ${month} ${formatBRL(spent)}.`;
+  } else if (/d[ií]vida|antecip/.test(question)) {
+    const due = personalFinanceInstallments.filter((item) => !["paid", "cancelled"].includes(item.status)).sort((a, b) => a.due_date.localeCompare(b.due_date))[0];
+    answer = `O saldo estimado das dívidas cadastradas é ${formatBRL(debt)}.${due ? ` O próximo vencimento é ${due.due_date} (${personalFinanceDebts.find((item) => item.id === due.debt_id)?.creditor || "dívida"}).` : ""}`;
+  }
+  else if (/categoria|gastando/.test(question)) answer = topCategory ? `Sua maior categoria de despesa em ${month} é ${topCategory[0]}: ${formatBRL(topCategory[1])}.` : `Ainda não há despesas pagas em ${month}.`;
+  else if (/pendente|conta/.test(question)) answer = pending.length ? `Há ${pending.length} compromisso(s) pendente(s), somando ${formatBRL(pending.reduce((sum, item) => sum + item.amountCents, 0))}.` : "Você não tem compromissos pendentes cadastrados.";
+  else if (/econom|poup|saldo/.test(question)) answer = `Seu resultado entre receitas recebidas e despesas pagas em ${month} é ${formatBRL(income - spent)}.`;
+  output.textContent = answer; output.classList.remove("hidden");
+});
+byId("personal-finance-type").addEventListener("change", renderFinanceTransactionTypeFields);
+byId("personal-finance-category").addEventListener("change", renderFinanceSubcategoryOptions);
+byId("finance-account-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = byId("finance-account-name").value.trim();
+  const openingAmount = Number(byId("finance-account-opening").value);
+  const openingBalanceCents = Math.round(openingAmount * 100);
+  if (!name || !Number.isFinite(openingAmount) || !Number.isSafeInteger(openingBalanceCents)) {
+    showToast("Informe um nome e um saldo inicial válido.");
+    return;
+  }
+  if (personalFinanceAccounts.some((item) => !item.archived && item.name.toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"))) {
+    showToast("Já existe uma conta ativa com esse nome.");
+    return;
+  }
+  let savedAccount;
+  try {
+    savedAccount = await insertFinanceCloudRow("finance_accounts", {
+      id: createFinanceItemId(), name, account_type: byId("finance-account-type").value,
+      opening_balance_cents: openingBalanceCents, include_in_total: true, is_archived: false
+    });
+  } catch (error) {
+    showToast(financeCloudErrorMessage(error));
+    return;
+  }
+  personalFinanceAccounts.push({
+    id: savedAccount.id, name: savedAccount.name, accountType: savedAccount.account_type || savedAccount.accountType,
+    openingBalanceCents: Number(savedAccount.opening_balance_cents ?? savedAccount.openingBalanceCents), archived: false, includeInTotal: true
+  });
+  if (!savePersonalFinanceAccounts()) {
+    personalFinanceAccounts.pop();
+    return;
+  }
+  event.currentTarget.reset();
+  byId("finance-account-opening").value = "0";
+  renderFinanceSettings();
+  renderPersonalFinance();
+  showFinanceSavedAlert("Conta salva com sucesso!");
+});
+byId("finance-account-list").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-archive-account]");
+  if (!button) return;
+  const account = personalFinanceAccounts.find((item) => item.id === button.dataset.archiveAccount);
+  if (!account || account.archived) return;
+  if (personalFinanceAccounts.filter((item) => !item.archived).length <= 1) {
+    showToast("Mantenha ao menos uma conta ativa.");
+    return;
+  }
+  try {
+    await updateFinanceCloudRow("finance_accounts", account.id, { is_archived: true });
+  } catch (error) {
+    showToast(financeCloudErrorMessage(error));
+    return;
+  }
+  account.archived = true;
+  if (!savePersonalFinanceAccounts()) {
+    account.archived = false;
+    return;
+  }
+  renderFinanceSettings();
+  renderPersonalFinance();
+  showFinanceSavedAlert("Conta arquivada com sucesso!");
+});
+byId("finance-category-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = byId("finance-category-name").value.trim();
+  if (!name) return;
+  if (personalFinanceCategories.some((item) => item.name.toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"))) {
+    showToast("Essa categoria já existe.");
+    return;
+  }
+  const categoryType = byId("finance-category-type").value;
+  let savedCategory;
+  try {
+    savedCategory = await insertFinanceCloudRow("finance_categories", {
+      id: createFinanceItemId(), name, category_type: categoryType
+    });
+  } catch (error) {
+    showToast(financeCloudErrorMessage(error));
+    return;
+  }
+  personalFinanceCategories.push({
+    id: savedCategory.id, name: savedCategory.name, categoryType: savedCategory.category_type || categoryType, subcategories: []
+  });
+  if (!savePersonalFinanceCategories()) {
+    personalFinanceCategories.pop();
+    return;
+  }
+  event.currentTarget.reset();
+  renderFinanceSettings();
+  showFinanceSavedAlert("Categoria salva com sucesso!");
+});
+byId("finance-subcategory-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const category = personalFinanceCategories.find((item) => item.id === byId("finance-subcategory-parent").value);
+  const name = byId("finance-subcategory-name").value.trim();
+  if (!category || !name) {
+    showToast("Escolha uma categoria e informe o nome da subcategoria.");
+    return;
+  }
+  if (category.subcategories.some((item) => item.name.toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"))) {
+    showToast("Essa subcategoria já existe nesta categoria.");
+    return;
+  }
+  let savedSubcategory;
+  try {
+    savedSubcategory = await insertFinanceCloudRow("finance_subcategories", {
+      id: createFinanceItemId(), category_id: category.id, name
+    });
+  } catch (error) {
+    showToast(financeCloudErrorMessage(error));
+    return;
+  }
+  const subcategory = { id: savedSubcategory.id, name: savedSubcategory.name };
+  category.subcategories.push(subcategory);
+  if (!savePersonalFinanceCategories()) {
+    category.subcategories.pop();
+    return;
+  }
+  event.currentTarget.reset();
+  renderFinanceSettings();
+  showFinanceSavedAlert("Subcategoria salva com sucesso!");
+});
+byId("finance-category-list").addEventListener("click", async (event) => {
+  const deleteCategory = event.target.closest("[data-delete-category]");
+  const deleteSubcategory = event.target.closest("[data-delete-subcategory]");
+  if (deleteCategory) {
+    const index = personalFinanceCategories.findIndex((item) => item.id === deleteCategory.dataset.deleteCategory);
+    if (index < 0) return;
+    try {
+      await deleteFinanceCloudRow("finance_categories", personalFinanceCategories[index].id);
+    } catch (error) {
+      showToast(financeCloudErrorMessage(error));
+      return;
+    }
+    const [removed] = personalFinanceCategories.splice(index, 1);
+    if (!savePersonalFinanceCategories()) {
+      personalFinanceCategories.splice(index, 0, removed);
+      return;
+    }
+    renderFinanceSettings();
+    for (const transaction of personalFinanceTransactions) {
+      if (transaction.categoryId === removed.id) {
+        transaction.categoryId = null;
+        transaction.subcategoryId = null;
+        transaction.categoryName = "";
+        transaction.subcategoryName = "";
+      }
+    }
+    savePersonalFinanceTransactions();
+    renderPersonalFinance();
+    showFinanceSavedAlert("Categoria removida com sucesso!");
+    return;
+  }
+  if (deleteSubcategory) {
+    const category = personalFinanceCategories.find((item) => item.id === deleteSubcategory.dataset.categoryId);
+    if (!category) return;
+    const index = category.subcategories.findIndex((item) => item.id === deleteSubcategory.dataset.deleteSubcategory);
+    if (index < 0) return;
+    try {
+      await deleteFinanceCloudRow("finance_subcategories", category.subcategories[index].id);
+    } catch (error) {
+      showToast(financeCloudErrorMessage(error));
+      return;
+    }
+    const [removed] = category.subcategories.splice(index, 1);
+    if (!savePersonalFinanceCategories()) {
+      category.subcategories.splice(index, 0, removed);
+      return;
+    }
+    renderFinanceSettings();
+    for (const transaction of personalFinanceTransactions) {
+      if (transaction.subcategoryId === removed.id) {
+        transaction.subcategoryId = null;
+        transaction.subcategoryName = "";
+      }
+    }
+    savePersonalFinanceTransactions();
+    renderPersonalFinance();
+    showFinanceSavedAlert("Subcategoria removida com sucesso!");
+  }
+});
+byId("personal-finance-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submitButton = event.currentTarget.querySelector("button[type='submit']");
+  if (submitButton?.disabled) return;
+  if (submitButton) submitButton.disabled = true;
+  const description = byId("personal-finance-description").value.trim();
+  const amount = Number(byId("personal-finance-amount").value);
+  const amountCents = Math.round(amount * 100);
+  const date = byId("personal-finance-date").value;
+  const dueDate = byId("personal-finance-due-date").value || null;
+  const type = byId("personal-finance-type").value;
+  const accountId = byId("personal-finance-account").value;
+  const status = byId("personal-finance-status").value;
+  const category = personalFinanceCategories.find((item) => item.id === byId("personal-finance-category").value);
+  const subcategory = category?.subcategories.find((item) => item.id === byId("personal-finance-subcategory").value);
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(amountCents) || !date || !accountId) {
+    showToast("Informe um valor válido, uma data e uma conta ativa.");
+    if (submitButton) submitButton.disabled = false;
+    return;
+  }
+  const receiptFile = byId("personal-finance-receipt").files?.[0] || null;
+  if (receiptFile) {
+    if (!financeCloudUserId) { showToast("Entre na sua conta para salvar comprovantes de forma privada."); if (submitButton) submitButton.disabled = false; return; }
+    if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(receiptFile.type) || receiptFile.size > 10 * 1024 * 1024) { showToast("Use um PDF ou uma imagem JPG, PNG ou WebP de até 10 MB."); if (submitButton) submitButton.disabled = false; return; }
+  }
+  const id = createFinanceItemId();
+  let savedTransaction;
+  try {
+    savedTransaction = await insertFinanceCloudRow("finance_transactions", {
+      id,
+      transaction_type: type,
+      amount_cents: amountCents,
+      transaction_date: date,
+      due_date: dueDate,
+      description: description || null,
+      category_id: category?.id || null,
+      subcategory_id: subcategory?.id || null,
+      account_id: accountId,
+      payment_method: type === "expense" ? (byId("personal-finance-payment-method").value || null) : null,
+      expense_nature: type === "expense" ? byId("personal-finance-expense-nature").value : null,
+      income_nature: type === "income" ? byId("personal-finance-income-nature").value : null,
+      recurrence: byId("personal-finance-recurrence").value,
+      status,
+      notes: byId("personal-finance-notes").value.trim() || null
+    });
+  } catch (error) {
+    showToast(financeCloudErrorMessage(error));
+    if (submitButton) submitButton.disabled = false;
+    return;
+  }
+  let receiptPath = savedTransaction.receipt_path || null;
+  let receiptFailed = false;
+  if (receiptFile) {
+    try {
+      receiptPath = await window.supabaseApp.uploadPersonalFinanceReceipt(financeCloudUserId, savedTransaction.id || id, receiptFile);
+      await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", savedTransaction.id || id, { receipt_path: receiptPath });
+    } catch (error) {
+      if (receiptPath) await window.supabaseApp.deletePersonalFinanceReceipt(receiptPath).catch(() => {});
+      receiptPath = null;
+      receiptFailed = true;
+    }
+  }
+  personalFinanceTransactions.push({
+    id: savedTransaction.id || id,
+    description: savedTransaction.description ?? (description || null),
+    type: savedTransaction.transaction_type || type,
+    status: savedTransaction.status || status,
+    amountCents: Number(savedTransaction.amount_cents ?? amountCents),
+    date: savedTransaction.transaction_date || date,
+    dueDate: savedTransaction.due_date ?? dueDate,
+    accountId: savedTransaction.account_id || accountId,
+    expenseNature: savedTransaction.expense_nature ?? (type === "expense" ? byId("personal-finance-expense-nature").value : null),
+    paymentMethod: savedTransaction.payment_method ?? (type === "expense" ? (byId("personal-finance-payment-method").value || null) : null),
+    notes: savedTransaction.notes ?? (byId("personal-finance-notes").value.trim() || null),
+    categoryId: savedTransaction.category_id ?? category?.id ?? null,
+    categoryName: savedTransaction.category_name ?? category?.name ?? "",
+    subcategoryId: savedTransaction.subcategory_id ?? subcategory?.id ?? null,
+    subcategoryName: savedTransaction.subcategory_name ?? subcategory?.name ?? "",
+    recurrence: savedTransaction.recurrence || byId("personal-finance-recurrence").value,
+    recurringParentId: savedTransaction.recurring_parent_id || null,
+    incomeNature: savedTransaction.income_nature ?? (type === "income" ? byId("personal-finance-income-nature").value : null),
+    receiptPath
+  });
+  if (!savePersonalFinanceTransactions()) {
+    personalFinanceTransactions.pop();
+    if (submitButton) submitButton.disabled = false;
+    return;
+  }
+  showFinanceSavedAlert(receiptFailed ? "Lançamento salvo sem o comprovante." : type === "income" ? "Receita salva com sucesso!" : "Despesa salva com sucesso!");
+  if (byId("personal-finance-recurrence").value !== "once") {
+    try { await ensureFinanceRecurringOccurrences(); }
+    catch (error) { console.error("Não foi possível criar a próxima ocorrência recorrente.", error); showFinanceSavedAlert("Lançamento salvo; confira a conexão da recorrência."); }
+  }
+  event.currentTarget.reset();
+  if (activeFinanceView === "new-expense" || activeFinanceView === "new-income") {
+    byId("personal-finance-type").value = activeFinanceView === "new-expense" ? "expense" : "income";
+  }
+  byId("personal-finance-date").value = localDateInputValue();
+  byId("personal-finance-due-date").value = "";
+  renderFinanceTransactionTypeFields();
+  renderFinanceAccountOptions();
+  renderFinanceSubcategoryOptions();
+  renderPersonalFinance();
+  if (submitButton) submitButton.disabled = false;
+});
+byId("personal-finance-month").addEventListener("change", renderPersonalFinance);
+byId("personal-finance-transactions").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-transaction-id]");
+  if (!button) return;
+  const index = personalFinanceTransactions.findIndex((item) => item.id === button.dataset.transactionId);
+  if (index < 0) return;
+  try {
+    if (financeCloudUserId) await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", button.dataset.transactionId, { deleted_at: new Date().toISOString() });
+  } catch (error) {
+    showToast(financeCloudErrorMessage(error));
+    return;
+  }
+  const [removed] = personalFinanceTransactions.splice(index, 1);
+  if (!savePersonalFinanceTransactions()) {
+    personalFinanceTransactions.splice(index, 0, removed);
+    return;
+  }
+  renderPersonalFinance();
+  showFinanceSavedAlert("Alteração salva com sucesso!");
+});
+
+
+const carStorageBaseKey = "meus-estudos-carro-v1";
+let carStorageKey = carStorageBaseKey;
+const fixedVehicle = { model: "Volkswagen Gol G5 2011", plate: "PER4G45" };
+const defaultCarExpenseTypes = ["Manutenção", "Seguro", "Combustível", "Documentação", "Outros"];
+let carCloudUserId = null;
+let activeCarRecordId = null;
+let carData = loadCarData();
+
+function initialCarData() {
+  return { vehicle: { ...fixedVehicle }, monthlyBudgetCents: 0, expenseTypes: [...defaultCarExpenseTypes], records: [] };
+}
+
+function loadCarData(key = carStorageKey) {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "null");
+    if (!value || typeof value !== "object") return initialCarData();
+    const expenseTypes = Array.isArray(value.expenseTypes) ? value.expenseTypes : defaultCarExpenseTypes;
+    return {
+      vehicle: { ...fixedVehicle, id: value.vehicle?.id },
+      monthlyBudgetCents: Number.isSafeInteger(Number(value.monthlyBudgetCents)) && Number(value.monthlyBudgetCents) > 0 ? Number(value.monthlyBudgetCents) : 0,
+      expenseTypes: [...new Map([...defaultCarExpenseTypes, ...expenseTypes]
+        .filter((name) => typeof name === "string" && name.trim())
+        .map((name) => [name.trim().toLocaleLowerCase("pt-BR"), name.trim()])).values()],
+      records: Array.isArray(value.records) ? value.records.filter((record) => record && typeof record.id === "string").map((record) => ({
+        ...record, expenseCategory: record.expenseCategory || carRecordLabel(record.type)
+      })) : []
+    };
+  } catch { return initialCarData(); }
+}
+
+function saveCarData() {
+  try { localStorage.setItem(carStorageKey, JSON.stringify(carData)); return true; }
+  catch (error) { console.error("Não foi possível salvar os dados do veículo.", error); showToast("Não foi possível salvar os dados do veículo."); return false; }
+}
+
+function carRecordLabel(type) {
+  return ({ maintenance: "Manutenção", insurance: "Seguro", expense: "Gasto", loan: "Empréstimo" })[type] || "Gasto";
+}
+
+function carRecordDescription(record) {
+  return record.description?.trim() || record.expenseCategory || carRecordLabel(record.type);
+}
+
+function renderCarExpenseTypes() {
+  const select = byId("car-record-category");
+  select.replaceChildren();
+  for (const name of carData.expenseTypes) {
+    const option = document.createElement("option"); option.value = name; option.textContent = name; select.append(option);
+  }
+  const list = byId("car-types-list"); list.replaceChildren();
+  if (!carData.expenseTypes.length) {
+    const empty = document.createElement("p"); empty.className = "car-empty"; empty.textContent = "Nenhum tipo cadastrado."; list.append(empty); return;
+  }
+  for (const name of carData.expenseTypes) {
+    const row = document.createElement("div"); row.className = "car-type-row";
+    const label = document.createElement("span"); label.textContent = name;
+    row.append(label); list.append(row);
+  }
+}
+
+function renderCarExpenseChart() {
+  const month = localDateInputValue().slice(0, 7);
+  const expenses = carData.records.filter((record) => record.date?.slice(0, 7) === month && record.status === "paid");
+  const totals = new Map();
+  for (const record of expenses) {
+    const category = record.expenseCategory || carRecordLabel(record.type);
+    totals.set(category, (totals.get(category) || 0) + Number(record.amountCents || 0));
+  }
+  const chart = byId("car-expense-chart"); chart.replaceChildren();
+  const sorted = [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  if (!sorted.length) {
+    const empty = document.createElement("p"); empty.className = "car-empty"; empty.textContent = "Ainda não há gastos pagos neste mês."; chart.append(empty); return;
+  }
+  const max = Math.max(...sorted.map(([, amount]) => amount));
+  for (const [category, amount] of sorted) {
+    const row = document.createElement("div"); row.className = "car-chart-row";
+    const heading = document.createElement("div"); heading.className = "car-chart-label";
+    const name = document.createElement("span"); name.textContent = category;
+    const value = document.createElement("strong"); value.textContent = formatBRL(amount);
+    const track = document.createElement("div"); track.className = "car-chart-track";
+    const fill = document.createElement("span"); fill.style.width = `${Math.max(3, amount / max * 100)}%`; track.append(fill);
+    heading.append(name, value); row.append(heading, track); chart.append(row);
+  }
+}
+
+function renderCarMonthlyChart() {
+  const chart = byId("car-monthly-chart"); chart.replaceChildren();
+  const current = new Date();
+  const months = [];
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const monthDate = new Date(current.getFullYear(), current.getMonth() - offset, 1);
+    const key = `${monthDate.getFullYear()}-${String(monthDate.getMonth() + 1).padStart(2, "0")}`;
+    const amount = carData.records.filter((record) => record.date?.slice(0, 7) === key && record.status === "paid")
+      .reduce((total, record) => total + Number(record.amountCents || 0), 0);
+    months.push({ key, amount, label: new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(monthDate).replace(".", "") });
+  }
+  const max = Math.max(0, ...months.map((month) => month.amount));
+  for (const month of months) {
+    const row = document.createElement("div"); row.className = "car-month-row";
+    const label = document.createElement("span"); label.textContent = month.label;
+    const track = document.createElement("div"); track.className = "car-chart-track";
+    const fill = document.createElement("span"); fill.style.width = max ? `${Math.max(month.amount ? 3 : 0, month.amount / max * 100)}%` : "0%"; track.append(fill);
+    const value = document.createElement("strong"); value.textContent = formatBRL(month.amount);
+    row.append(label, track, value); chart.append(row);
+  }
+}
+
+function renderCarSystem() {
+  byId("car-name-summary").textContent = fixedVehicle.model;
+  byId("car-plate-summary").textContent = `Placa ${fixedVehicle.plate}`;
+
+  const month = localDateInputValue().slice(0, 7);
+  const monthCost = carData.records.filter((record) => record.date?.slice(0, 7) === month && record.status === "paid").reduce((total, record) => total + Number(record.amountCents || 0), 0);
+  const debtTotal = carData.records.filter((record) => record.type === "loan" && record.status !== "paid").reduce((total, record) => total + Number(record.amountCents || 0), 0);
+  byId("car-monthly-cost").textContent = formatBRL(monthCost);
+  byId("car-debt-total").textContent = formatBRL(debtTotal);
+  byId("central-car-summary").textContent = monthCost ? `${formatBRL(monthCost)} gasto neste mês` : "Manutenção, seguro, dívidas e gastos";
+  const budget = carData.monthlyBudgetCents || 0;
+  byId("car-budget-title").textContent = budget ? `${formatBRL(monthCost)} de ${formatBRL(budget)}` : "Defina sua cota mensal";
+  byId("car-budget-description").textContent = budget ? (monthCost > budget ? `Você ultrapassou a cota em ${formatBRL(monthCost - budget)}.` : `Restam ${formatBRL(budget - monthCost)} para este mês.`) : "Use Configurações para definir quanto deseja gastar por mês.";
+  byId("car-budget-progress-label").textContent = budget ? `${formatBRL(monthCost)} / ${formatBRL(budget)}` : formatBRL(monthCost);
+  byId("car-budget-progress").style.width = budget ? `${Math.min(100, monthCost / budget * 100)}%` : "0%";
+  byId("car-budget-amount").value = budget ? (budget / 100).toFixed(2) : "";
+
+  const next = carData.records.filter((record) => record.status !== "paid").sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
+  byId("car-next-item").textContent = next ? carRecordDescription(next) : "Sem pendências";
+  byId("car-next-date").textContent = next ? `${carRecordLabel(next.type)} · ${next.date}` : "Adicione uma manutenção ou seguro";
+  renderCarExpenseTypes();
+  renderCarExpenseChart();
+  renderCarMonthlyChart();
+
+  const list = byId("car-records-list"); list.replaceChildren();
+  if (!carData.records.length) {
+    const empty = document.createElement("p"); empty.className = "car-empty"; empty.textContent = "Ainda não há registros do veículo."; list.append(empty); return;
+  }
+  carData.records.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).forEach((record) => {
+    const item = document.createElement("article"); item.className = "car-record";
+    const copy = document.createElement("div"); const title = document.createElement("strong"); title.textContent = carRecordDescription(record);
+    const meta = document.createElement("small"); meta.textContent = `${record.expenseCategory || carRecordLabel(record.type)} · ${record.date} · ${record.status === "paid" ? "Pago" : "Pendente"}${record.sentToFinance ? " · Finanças" : ""}`;
+    copy.append(title, meta);
+    const amount = document.createElement("strong"); amount.textContent = formatBRL(Number(record.amountCents || 0));
+    const actions = document.createElement("div"); actions.className = "car-record-actions";
+    const edit = document.createElement("button"); edit.type = "button"; edit.className = "text-button"; edit.dataset.carRecordAction = "edit"; edit.dataset.carRecordId = record.id; edit.setAttribute("aria-label", `Editar ${carRecordDescription(record)}`); edit.textContent = "Editar";
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "text-button"; remove.dataset.carRecordAction = "delete"; remove.dataset.carRecordId = record.id; remove.setAttribute("aria-label", `Excluir ${carRecordDescription(record)}`); remove.textContent = "Excluir";
+    actions.append(edit, remove);
+    item.append(copy, amount, actions); list.append(item);
+  });
+}
+
+function editCarRecord(recordId) {
+  const record = carData.records.find((item) => item.id === recordId);
+  if (!record) { showToast("Este registro não está mais disponível."); return; }
+  activeCarRecordId = record.id;
+  byId("car-record-form-title").textContent = "Editar registro";
+  byId("car-record-submit").textContent = "Salvar alterações";
+  byId("car-record-cancel-edit").classList.remove("hidden");
+  byId("car-record-type").value = record.type;
+  if (![...byId("car-record-category").options].some((option) => option.value === record.expenseCategory)) {
+    byId("car-record-category").add(new Option(record.expenseCategory || carRecordLabel(record.type), record.expenseCategory || carRecordLabel(record.type)));
+  }
+  byId("car-record-category").value = record.expenseCategory || carRecordLabel(record.type);
+  byId("car-record-description").value = record.description || "";
+  byId("car-record-amount").value = (Number(record.amountCents) / 100).toFixed(2);
+  byId("car-record-date").value = record.date;
+  byId("car-record-status").value = record.status;
+  byId("car-send-finance").checked = Boolean(record.financeTransactionId || record.sentToFinance);
+  byId("car-record-form").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function resetCarRecordForm() {
+  activeCarRecordId = null;
+  byId("car-record-form").reset();
+  byId("car-record-form-title").textContent = "Novo registro";
+  byId("car-record-submit").textContent = "Salvar registro";
+  byId("car-record-cancel-edit").classList.add("hidden");
+  byId("car-record-date").value = localDateInputValue();
+  byId("car-send-finance").checked = true;
+}
+
+async function syncCarRecordFinance(record, shouldSend) {
+  const financeTransactionId = record.financeTransactionId;
+  if (shouldSend && !financeTransactionId) {
+    record.financeTransactionId = await sendCarRecordToFinance(record);
+    record.sentToFinance = true;
+    return;
+  }
+
+  if (shouldSend && financeTransactionId) {
+    const values = {
+      amount_cents: record.amountCents,
+      transaction_date: record.date,
+      due_date: record.date,
+      description: `[Carro] ${carRecordDescription(record)}`,
+      status: record.status === "paid" ? "paid" : "pending",
+      notes: `Registro do veículo: ${record.expenseCategory || carRecordLabel(record.type)}`
+    };
+    if (financeCloudUserId) await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", financeTransactionId, values);
+    const localTransaction = personalFinanceTransactions.find((item) => item.id === financeTransactionId);
+    if (localTransaction) Object.assign(localTransaction, {
+      amountCents: record.amountCents,
+      date: record.date,
+      dueDate: record.date,
+      description: values.description,
+      status: values.status,
+      notes: values.notes
+    });
+    if (localTransaction) {
+      savePersonalFinanceTransactions();
+      renderPersonalFinance();
+    }
+    record.sentToFinance = true;
+    return;
+  }
+
+  if (!shouldSend && financeTransactionId) {
+    if (financeCloudUserId) {
+      await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", financeTransactionId, {
+        deleted_at: new Date().toISOString()
+      });
+    }
+    const index = personalFinanceTransactions.findIndex((item) => item.id === financeTransactionId);
+    if (index >= 0) {
+      personalFinanceTransactions.splice(index, 1);
+      savePersonalFinanceTransactions();
+      renderPersonalFinance();
+    }
+    record.financeTransactionId = null;
+    record.sentToFinance = false;
+  }
+}
+
+async function deleteCarRecord(recordId) {
+  const index = carData.records.findIndex((record) => record.id === recordId);
+  if (index < 0) { showToast("Este registro não está mais disponível."); return; }
+  const record = carData.records[index];
+  if (!window.confirm(`Excluir “${carRecordDescription(record)}” do histórico?${record.financeTransactionId ? " O lançamento vinculado também será removido de Finanças." : ""}`)) return;
+  try {
+    if (cloudUser) {
+      const result = await window.supabaseApp.deleteVehicleRecord(record.id);
+      if (!result?.deleted && record.financeTransactionId) {
+        await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", record.financeTransactionId, {
+          deleted_at: new Date().toISOString()
+        });
+      }
+    } else if (record.financeTransactionId) {
+      const financeIndex = personalFinanceTransactions.findIndex((item) => item.id === record.financeTransactionId);
+      if (financeIndex >= 0) personalFinanceTransactions.splice(financeIndex, 1);
+      savePersonalFinanceTransactions();
+      renderPersonalFinance();
+    }
+    carData.records.splice(index, 1);
+    if (activeCarRecordId === record.id) resetCarRecordForm();
+    saveCarData();
+    renderCarSystem();
+    setCarSyncStatus(cloudUser ? "Dados do veículo sincronizados com sua conta." : "Registro removido deste dispositivo.");
+    showToast("Registro excluído.");
+  } catch (error) {
+    console.error("Não foi possível excluir o registro do veículo.", error);
+    setCarSyncStatus("Não foi possível excluir o registro. Tente novamente.", true);
+    showToast("Não foi possível excluir o registro. Confira a conexão e tente novamente.");
+  }
+}
+
+function showCarView(view) {
+  const settings = view === "settings";
+  byId("car-dashboard-view").classList.toggle("hidden", settings);
+  byId("car-settings-view").classList.toggle("hidden", !settings);
+  byId("car-show-dashboard").classList.toggle("is-active", !settings);
+  byId("car-show-settings").classList.toggle("is-active", settings);
+}
+
+function setCarSyncStatus(message, failed = false) {
+  byId("car-sync-note").textContent = message;
+  byId("car-retry-sync").classList.toggle("hidden", !failed);
+}
+
+function openCarSystem() {
+  const main = document.querySelector(".main-content");
+  main.classList.remove("finance-view"); main.classList.add("car-view");
+  setActiveReminderSystem("vehicle");
+  syncStudyTimerState();
+  syncStudyTimerState();
+  document.querySelector(".app-shell").classList.remove("finance-mode");
+  window.location.hash = "carro"; showCarView("dashboard"); renderCarSystem();
+}
+
+async function ensureCarCloudVehicle() {
+  if (!cloudUser) return null;
+  const vehicle = await window.supabaseApp.saveVehicle({
+    id: carData.vehicle.id, ownerId: cloudUser.id, model: fixedVehicle.model, plate: fixedVehicle.plate,
+    monthlyBudgetCents: carData.monthlyBudgetCents, expenseTypes: carData.expenseTypes
+  });
+  carData.vehicle.id = vehicle.id;
+  return vehicle.id;
+}
+
+async function persistCarCloudSettings() {
+  if (!cloudUser) return;
+  await ensureCarCloudVehicle();
+}
+
+async function setCarUser(user) {
+  const guestData = !carCloudUserId && user ? JSON.parse(JSON.stringify(carData)) : null;
+  carCloudUserId = user?.id || null;
+  const accountStorageKey = user ? `${carStorageBaseKey}:${user.id}` : carStorageBaseKey;
+  let hasAccountData = false;
+  if (user) {
+    try { hasAccountData = localStorage.getItem(accountStorageKey) !== null; }
+    catch (error) { console.warn("Não foi possível verificar os dados locais do veículo.", error); }
+  }
+  carStorageKey = accountStorageKey;
+  carData = loadCarData(carStorageKey);
+  if (!user) { setCarSyncStatus("Seus dados ficam salvos neste dispositivo."); renderCarSystem(); return; }
+  setCarSyncStatus("Sincronizando dados do veículo…");
+  try {
+    const cloud = await window.supabaseApp.loadVehicleManagement(user.id);
+    const localRecords = [...carData.records, ...(guestData?.records || [])];
+    if (cloud.vehicle) {
+      carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
+      carData.monthlyBudgetCents = hasAccountData
+        ? carData.monthlyBudgetCents
+        : Number(cloud.vehicle.monthly_budget_cents || guestData?.monthlyBudgetCents || 0);
+      carData.expenseTypes = [...new Map([
+        ...(cloud.vehicle.expense_types || []), ...carData.expenseTypes, ...(guestData?.expenseTypes || [])
+      ].filter((name) => typeof name === "string" && name.trim()).map((name) => [name.trim().toLocaleLowerCase("pt-BR"), name.trim()])).values()];
+    } else {
+      carData.vehicle = { ...fixedVehicle };
+      carData.monthlyBudgetCents = carData.monthlyBudgetCents || guestData?.monthlyBudgetCents || 0;
+      carData.expenseTypes = [...new Map([...carData.expenseTypes, ...(guestData?.expenseTypes || [])]
+        .map((name) => [name.trim().toLocaleLowerCase("pt-BR"), name.trim()])).values()];
+    }
+    const cloudRecords = cloud.records.map((record) => ({
+      id: record.id, type: record.record_type, expenseCategory: record.expense_category || carRecordLabel(record.record_type),
+      description: record.description, amountCents: Number(record.amount_cents), date: record.due_date,
+      status: record.status, financeTransactionId: record.finance_transaction_id || null, sentToFinance: Boolean(record.finance_transaction_id)
+    }));
+    const recordsById = new Map(cloudRecords.map((record) => [record.id, record]));
+    const pendingRecords = [];
+    for (const record of localRecords) {
+      if (recordsById.has(record.id)) continue;
+      record.syncPending = true;
+      recordsById.set(record.id, record);
+      pendingRecords.push(record);
+    }
+    carData.records = [...recordsById.values()];
+    await ensureCarCloudVehicle();
+    for (const record of pendingRecords) {
+      await window.supabaseApp.upsertVehicleRecord({
+        id: record.id, ownerId: user.id, vehicleId: carData.vehicle.id, type: record.type,
+        expenseCategory: record.expenseCategory || carRecordLabel(record.type), description: record.description,
+        amountCents: record.amountCents, date: record.date, status: record.status,
+        financeTransactionId: record.financeTransactionId
+      });
+      delete record.syncPending;
+    }
+    saveCarData(); setCarSyncStatus("Dados do veículo sincronizados com sua conta."); renderCarSystem();
+  } catch (error) {
+    console.error("Não foi possível carregar/sincronizar os dados do veículo.", error);
+    saveCarData();
+    renderCarSystem();
+    setCarSyncStatus("Não foi possível sincronizar. Confira a migração do Supabase e tente novamente.", true);
+    showToast("Meu Carro não sincronizou. Confira a migração do Supabase e tente novamente.");
+  }
+}
+
+async function refreshCarFromCloud(ownerId) {
+  const cloud = await window.supabaseApp.loadVehicleManagement(ownerId);
+  if (cloudUser?.id !== ownerId || carCloudUserId !== ownerId || !cloud.vehicle) return;
+  const pendingRecords = carData.records.filter((record) => record.syncPending);
+  carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
+  carData.monthlyBudgetCents = Number(cloud.vehicle.monthly_budget_cents || 0);
+  if (Array.isArray(cloud.vehicle.expense_types)) carData.expenseTypes = cloud.vehicle.expense_types;
+  const recordsById = new Map(cloud.records.map((record) => [record.id, ({
+    id: record.id,
+    type: record.record_type,
+    expenseCategory: record.expense_category || carRecordLabel(record.record_type),
+    description: record.description,
+    amountCents: Number(record.amount_cents),
+    date: record.due_date,
+    status: record.status,
+    financeTransactionId: record.finance_transaction_id || null,
+    sentToFinance: Boolean(record.finance_transaction_id)
+  })]));
+  for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record);
+  carData.records = [...recordsById.values()];
+  saveCarData();
+  setCarSyncStatus("Dados do veículo sincronizados com sua conta.");
+  renderCarSystem();
+}
+
+async function sendCarRecordToFinance(record) {
+  const transaction = await insertFinanceCloudRow("finance_transactions", {
+    id: createFinanceItemId(), transaction_type: "expense", amount_cents: record.amountCents,
+    transaction_date: record.date, due_date: record.date, description: `[Carro] ${carRecordDescription(record)}`,
+    status: record.status === "paid" ? "paid" : "pending", recurrence: "once", notes: `Registro do veículo: ${record.expenseCategory || carRecordLabel(record.type)}`
+  });
+  personalFinanceTransactions.unshift({
+    id: transaction.id, type: "expense", amountCents: record.amountCents, date: record.date, dueDate: record.date,
+    status: record.status === "paid" ? "paid" : "pending", description: transaction.description, notes: transaction.notes,
+    recurrence: "once", categoryId: null, categoryName: "Carro", subcategoryId: null, subcategoryName: ""
+  });
+  savePersonalFinanceTransactions(); renderPersonalFinance();
+  return transaction.id;
+}
+
+byId("car-show-dashboard").addEventListener("click", () => showCarView("dashboard"));
+byId("car-show-settings").addEventListener("click", () => showCarView("settings"));
+byId("car-retry-sync").addEventListener("click", () => { if (cloudUser) setCarUser(cloudUser); });
+byId("car-budget-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const amountCents = Math.round(Number(byId("car-budget-amount").value || 0) * 100);
+  if (!Number.isSafeInteger(amountCents) || amountCents < 0) { showToast("Informe uma cota mensal válida."); return; }
+  carData.monthlyBudgetCents = amountCents;
+  if (!saveCarData()) return;
+  try {
+    await persistCarCloudSettings();
+    setCarSyncStatus(cloudUser ? "Dados do veículo sincronizados com sua conta." : "Cota mensal salva neste dispositivo.");
+    showToast(cloudUser ? "Cota mensal salva e sincronizada." : "Cota mensal salva neste dispositivo.");
+  } catch (error) {
+    console.error("Não foi possível sincronizar a cota do veículo.", error);
+    setCarSyncStatus("Cota salva neste dispositivo, mas não sincronizada.", true);
+    showToast("Cota salva neste dispositivo, mas não sincronizada. Tente novamente.");
+  }
+  renderCarSystem();
+});
+byId("car-type-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = byId("car-type-name").value.trim();
+  if (!name) return;
+  if (carData.expenseTypes.some((type) => type.toLocaleLowerCase("pt-BR") === name.toLocaleLowerCase("pt-BR"))) { showToast("Este tipo de gasto já existe."); return; }
+  carData.expenseTypes.push(name);
+  if (!saveCarData()) return;
+  event.currentTarget.reset();
+  try {
+    await persistCarCloudSettings();
+    setCarSyncStatus(cloudUser ? "Dados do veículo sincronizados com sua conta." : "Seus dados ficam salvos neste dispositivo.");
+    showToast(cloudUser ? "Tipo de gasto adicionado e sincronizado." : "Tipo adicionado neste dispositivo.");
+  } catch (error) {
+    console.error("Não foi possível sincronizar o tipo de gasto.", error);
+    setCarSyncStatus("Tipo salvo neste dispositivo, mas não sincronizado.", true);
+    showToast("Tipo salvo neste dispositivo, mas não sincronizado. Tente novamente.");
+  }
+  renderCarSystem();
+});
+
+byId("car-record-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const amountCents = Math.round(Number(byId("car-record-amount").value) * 100);
+  const description = byId("car-record-description").value.trim(); const date = byId("car-record-date").value;
+  if (!date || !Number.isSafeInteger(amountCents) || amountCents < 1) { showToast("Informe valor e data."); return; }
+  const isEditing = activeCarRecordId !== null;
+  const record = isEditing
+    ? carData.records.find((item) => item.id === activeCarRecordId)
+    : { id: createFinanceItemId(), sentToFinance: false };
+  if (!record) {
+    resetCarRecordForm();
+    showToast("Este registro não está mais disponível para edição.");
+    return;
+  }
+  Object.assign(record, {
+    type: byId("car-record-type").value,
+    expenseCategory: byId("car-record-category").value,
+    description: description || null,
+    amountCents,
+    date,
+    status: byId("car-record-status").value
+  });
+  if (!isEditing) carData.records.push(record);
+  saveCarData();
+  let syncFailed = false;
+  try {
+    await syncCarRecordFinance(record, byId("car-send-finance").checked);
+  } catch (error) {
+    syncFailed = true;
+    console.error("Não foi possível sincronizar o lançamento vinculado em Finanças.", error);
+  }
+  if (cloudUser) {
+    try {
+      const vehicleId = await ensureCarCloudVehicle();
+      await window.supabaseApp.upsertVehicleRecord({
+        id: record.id, ownerId: cloudUser.id, vehicleId, type: record.type, expenseCategory: record.expenseCategory,
+        description: record.description, amountCents: record.amountCents, date: record.date, status: record.status,
+        financeTransactionId: record.financeTransactionId
+      });
+      delete record.syncPending;
+    } catch (error) {
+      syncFailed = true;
+      record.syncPending = true;
+      console.error("Não foi possível sincronizar o registro do veículo.", error);
+    }
+  }
+  saveCarData();
+  resetCarRecordForm();
+  renderCarSystem();
+  if (syncFailed) {
+    setCarSyncStatus("Registro salvo, mas uma alteração não foi sincronizada.", true);
+    showToast("Registro salvo, mas uma alteração não foi sincronizada. Confira a conexão e tente novamente.");
+  } else {
+    if (cloudUser) setCarSyncStatus("Dados do veículo sincronizados com sua conta.");
+    showToast(isEditing ? "Registro atualizado." : record.sentToFinance ? "Registro salvo e enviado para Finanças." : cloudUser ? "Registro do veículo salvo e sincronizado." : "Registro do veículo salvo neste dispositivo.");
+  }
+});
+byId("car-record-cancel-edit").addEventListener("click", resetCarRecordForm);
+byId("car-records-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-car-record-action]");
+  if (!button) return;
+  if (button.dataset.carRecordAction === "edit") editCarRecord(button.dataset.carRecordId);
+  else if (button.dataset.carRecordAction === "delete") void deleteCarRecord(button.dataset.carRecordId);
+});
+
+byId("account-button").addEventListener("click", handleAccountClick);
+byId("close-auth").addEventListener("click", closeAuthModal);
+byId("auth-modal").addEventListener("click", (event) => { if (event.target === byId("auth-modal")) closeAuthModal(); });
+byId("auth-mode-toggle").addEventListener("click", () => setAuthMode(authMode === "sign-in" ? "sign-up" : "sign-in"));
+byId("auth-form").addEventListener("submit", handleAuthSubmit);
+byId("study-subject-filter").addEventListener("change", updateSelectedQuestionCount);
+byId("start-study-practice").addEventListener("click", startAdminPractice);
+byId("open-study-help").addEventListener("click", openStudyHelp);
+byId("close-study-help").addEventListener("click", closeStudyHelp);
+byId("study-help-done").addEventListener("click", closeStudyHelp);
+byId("study-help-modal").addEventListener("click", (event) => { if (event.target === byId("study-help-modal")) closeStudyHelp(); });
+byId("close-study-question").addEventListener("click", closeStudyQuestion);
+byId("study-question-submit").addEventListener("click", submitStudyAnswer);
+byId("study-reminder-toggle").addEventListener("click", toggleStudyReminders);
+byId("study-reminder-settings-toggle").addEventListener("click", toggleStudyReminderSettings);
+byId("study-reminder-settings-form").addEventListener("input", () => { studyReminderSettingsDirty = true; });
+byId("study-reminder-settings-form").addEventListener("submit", saveStudyReminderSettings);
+byId("study-reminder-settings-delete").addEventListener("click", deleteStudyReminderSettings);
+document.querySelectorAll(".system-reminder-form").forEach((form) => {
+  form.addEventListener("input", () => setSystemReminderSettingsDirty(form.dataset.systemReminder));
+  form.addEventListener("submit", saveSystemReminderSettings);
+});
+document.querySelectorAll("[data-delete-system-reminder]").forEach((button) => {
+  button.addEventListener("click", () => deleteSystemReminderSettings(button.dataset.deleteSystemReminder));
+});
+byId("study-answer-key").addEventListener("click", revealStudyAnswer);
+byId("study-next-question").addEventListener("click", () => { if (activeStudyQuestion) startAdminPractice(); });
+byId("study-question-modal").addEventListener("click", (event) => { if (event.target === byId("study-question-modal")) closeStudyQuestion(); });
+byId("open-my-studies").addEventListener("click", () => { setActiveReminderSystem("study"); syncStudyTimerState(); byId("estudos").scrollIntoView({ behavior: "smooth", block: "start" }); });
+byId("open-finances").addEventListener("click", openFinanceSystem);
+byId("open-car-system").addEventListener("click", openCarSystem);
+byId("finance-back-to-central").addEventListener("click", () => { document.querySelector(".main-content").classList.remove("finance-view"); document.querySelector(".app-shell").classList.remove("finance-mode"); window.location.hash = "central"; setActiveReminderSystem("study"); syncStudyTimerState(); });
+byId("car-back-to-central").addEventListener("click", () => { document.querySelector(".main-content").classList.remove("car-view"); window.location.hash = "central"; setActiveReminderSystem("study"); syncStudyTimerState(); });
+document.querySelectorAll(".nav-link").forEach((link) => link.addEventListener("click", (event) => {
+  if (link.hash === "#financas") { event.preventDefault(); openFinanceSystem(); }
+  else if (link.hash === "#carro") { event.preventDefault(); openCarSystem(); }
+  else if (link.hash === "#central" || link.hash === "#estudos") { document.querySelector(".main-content").classList.remove("finance-view", "car-view"); document.querySelector(".app-shell").classList.remove("finance-mode"); setActiveReminderSystem("study"); syncStudyTimerState(); }
+}));
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (!byId("study-help-modal").classList.contains("hidden")) closeStudyHelp();
+  closeStudyQuestion(); closeAuthModal();
+});
+byId("personal-finance-date").value = localDateInputValue();
+byId("personal-finance-due-date").value = "";
+byId("personal-finance-month").value = localDateInputValue().slice(0, 7);
+window.financeApp = { setUser: setPersonalFinanceUser };
+try { setFinanceDarkTheme(localStorage.getItem("meus-estudos-financas-tema-v1") === "dark"); } catch (error) { setFinanceDarkTheme(false); }
+savePersonalFinanceAccounts(); savePersonalFinanceCategories(); savePersonalFinanceTransactions();
+renderFinanceTransactionTypeFields(); renderFinanceSettings(); renderPersonalFinance();
+byId("car-record-date").value = localDateInputValue(); renderCarSystem();
+populateStudySubjects(); renderStudy(); setAccountButton();
+startBrasiliaClock();
+setupAppInstallation();
+registerAppServiceWorker();
+window.addEventListener("offline", () => setRealtimeStatusDisplay("offline", "Sem conexão com a internet"));
+window.addEventListener("online", () => {
+  if (cloudUser) startRealtimeSync(cloudUser.id);
+  else setRealtimeStatusDisplay("local", "Somente neste dispositivo");
+});
+document.addEventListener("visibilitychange", () => {
+  syncStudyTimerState();
+  if (document.visibilityState === "visible") {
+    recordActiveSystemReminderActivity();
+    dispatchFinanceReminders();
+  }
+});
+window.addEventListener("focus", recordActiveSystemReminderActivity);
+window.addEventListener("pagehide", stopStudyTimer);
+window.setInterval(() => {
+  if (document.visibilityState === "visible") dispatchFinanceReminders();
+}, 60_000);
+initializeSupabase().then(() => {
+  syncStudyTimerState();
+  const systemReminder = new URLSearchParams(window.location.search).get("systemReminder");
+  if (systemReminder === "finance") {
+    openFinanceSystem();
+    window.history.replaceState(null, "", `${window.location.pathname}#financas`);
+  } else if (systemReminder === "vehicle") {
+    openCarSystem();
+    window.history.replaceState(null, "", `${window.location.pathname}#carro`);
+  }
+  if (!new URLSearchParams(window.location.search).has("studyReminder")) return;
+  window.history.replaceState(null, "", `${window.location.pathname}#estudos`);
+  byId("estudos").scrollIntoView({ behavior: "smooth", block: "start" });
+  startAdminPractice();
+});

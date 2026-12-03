@@ -1,0 +1,225 @@
+.achievement-card.is-gold .achievement-seal-icon {
+  color: #a56a00;
+  background: #fff4cf;
+  border-color: #e8c86b;
+}
+
+.achievement-card.is-gold.is-unlocked {
+  border-color: #e8c86b;
+  background: #fffaf0;
+}
+
+.study-reminder-button {
+  width: 100%;
+  text-align: left;
+}
+
+.study-reminder-settings-toggle {
+  width: 100%;
+  text-align: left;
+}
+
+.study-reminder-settings {
+  margin-top: 12px;
+  padding: 18px;
+}
+
+.study-reminder-settings h3 {
+  margin: 0 0 6px;
+  color: #2e3e33;
+  font: 800 17px Nunito, sans-serif;
+}
+
+.study-reminder-settings > p:not(.eyebrow) {
+  margin: 0 0 14px;
+  color: #718078;
+  font-size: 13px;
+}
+
+#study-reminder-settings-form,
+.system-reminder-form {
+  display: grid;
+  gap: 10px;
+  max-width: 680px;
+}
+
+#study-reminder-settings-form label,
+.system-reminder-form > label:not(.system-reminder-enabled) {
+  color: #526357;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#study-reminder-message,
+#study-reminder-interval,
+.system-reminder-form textarea,
+.system-reminder-form input[type="number"] {
+  width: 100%;
+  border: 1px solid #dce5dc;
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: #2e3e33;
+  background: #fff;
+  font: inherit;
+}
+
+#study-reminder-message {
+  resize: vertical;
+}
+
+.system-reminder-form textarea {
+  resize: vertical;
+}
+
+.system-reminder-enabled {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.system-reminder-enabled input {
+  accent-color: #258257;
+}
+
+.system-reminder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.system-reminder-panel {
+  margin-bottom: 16px;
+}
+
+.car-record-form-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.car-record-form-actions .primary-button {
+  grid-column: auto;
+}
+
+.car-record-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.car-record-actions .text-button {
+  padding: 4px;
+  font-size: 11px;
+}
+
+@media (max-width: 560px) {
+  .car-record {
+    flex-wrap: wrap;
+  }
+
+  .car-record-actions {
+    margin-left: auto;
+  }
+}
+
+.study-reminder-settings-interval {
+  display: grid;
+  gap: 6px;
+  max-width: 240px;
+}
+
+.study-reminder-settings-interval small,
+.study-reminder-settings-status {
+  color: #718078;
+  font-size: 12px;
+}
+
+.study-reminder-settings-status {
+  min-height: 16px;
+  margin: 0;
+}
+
+.study-reminder-settings-status.is-error {
+  color: #a83939;
+}
+
+.study-timer-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+  padding: 14px 18px;
+}
+
+.study-timer-main,
+.study-timer-reward {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.study-timer-icon {
+  font-size: 25px;
+}
+
+.study-timer-main div,
+.study-timer-reward {
+  display: grid;
+  gap: 3px;
+}
+
+.study-timer-label {
+  color: #89948a;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+#study-timer {
+  color: #2e3e33;
+  font: 800 22px Nunito, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+#study-timer-status,
+.study-timer-reward span,
+.study-timer-reward small {
+  color: #849087;
+  font-size: 10px;
+}
+
+.study-timer-reward {
+  justify-items: end;
+}
+
+.study-timer-reward strong {
+  color: #4f8a5e;
+  font-size: 13px;
+}
+
+.study-timer-reward b {
+  color: #516c57;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 560px) {
+  .study-timer-card {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .study-timer-main,
+  .study-timer-reward {
+    gap: 7px;
+  }
+
+  .study-timer-reward {
+    text-align: right;
+  }
+
+  #study-timer {
+    font-size: 18px;
+  }
+}

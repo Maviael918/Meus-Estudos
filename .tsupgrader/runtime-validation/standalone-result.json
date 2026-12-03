@@ -1,0 +1,136 @@
+{
+  "planHash": "66919d54f624ed67a53588edb03ae5a6cf9f8b8519d40072603da77e527ea69a",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-03T02:37:12.7926606Z",
+  "retryCount": 1,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 3310,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "app-script-syntax",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 179
+      },
+      {
+        "name": "supabase-client-syntax",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 147
+      },
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E test\r\n\u003E vitest run\r\n\r\n\r\n RUN  v5.1.2 C:/Users/Estutante/Desktop/Meus-Estudos-main\r\n\r\n\r\n Test Files  1 passed (1)\r\n      Tests  1 passed (1)\r\n   Start at  23:37:11\r\n   Duration  450ms (transform 49%, import 31%, worker 12%, tests 7%, environment 1%)\r\n\r\n",
+        "durationMs": 2312,
+        "testResults": {
+          "testFramework": "vitest",
+          "runnerDetectedFrom": "package_json",
+          "testsTotal": 1,
+          "testsPassed": 1,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": false
+        }
+      },
+      {
+        "name": "home-page-serves",
+        "kind": "http-probe",
+        "verificationMethod": "http-status",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": null,
+        "outputSample": "HTTP 200\n\u003C!doctype html\u003E\r\n\u003Chtml lang=\u0022pt-BR\u0022\u003E\r\n  \u003Chead\u003E\r\n    \u003Cmeta charset=\u0022utf-8\u0022\u003E\r\n    \u003Cmeta name=\u0022viewport\u0022 content=\u0022width=device-width, initial-scale=1, viewport-fit=cover\u0022\u003E\r\n    \u003Cmeta name=\u0022theme-color\u0022 content=\u0022#f5f7f2\u0022\u003E\r\n    \u003Cmeta name=\u0022description\u0022 content=\u0022Estude por mat\u00E9rias, acompanhe seu progresso e conquiste selos de aprendizagem.\u0022\u003E\r\n    \u003Cmeta name=\u0022mobile-web-app-capable\u0022 content=\u0022yes\u0022\u003E\r\n    \u003Cmeta name=\u0022apple-mobile-web-app-capable\u0022 content=\u0022yes\u0022\u003E\r\n    \u003Cmeta name=\u0022apple-mobile-web-app-status-bar-style\u0022 content=\u0022default\u0022\u003E\r\n    \u003Cmeta name=\u0022apple-mobile-web-app-title\u0022 content=\u0022Meus Estudos\u0022\u003E\r\n    \u003Ctitle\u003EMeus Estudos\u003C/title\u003E\r\n    \u003Clink rel=\u0022manifest\u0022 href=\u0022manifest.webmanifest\u0022\u003E\r\n    \u003Clink rel=\u0022apple-touch-icon\u0022 sizes=\u0022180x180\u0022 href=\u0022icons/study-icon-180.png\u0022\u003E\r\n    \u003Clink rel=\u0022icon\u0022 type=\u0022image/png\u0022 sizes=\u0022192x192\u0022 href=\u0022icons/study-icon-192.png\u0022\u003E\r\n    \u003Clink rel=\u0022stylesheet\u0022 href=\u0022style.css\u0022\u003E\r\n    \u003Clink rel=\u0022stylesheet\u0022 href=\u0022study-rewards.css\u0022\u003E\r\n  \u003C/head\u003E\r\n  \u003Cbody\u003E\r\n    \u003Cdiv class=\u0022app-shell study-shell\u0022\u003E\r\n      \u003Caside class=\u0022sidebar\u0022\u003E\r\n        \u003Ca class=\u0022brand\u0022 href=\u0022#central\u0022 aria-label=\u0022Meus Estudos, in\u00EDcio\u0022\u003E\r\n          \u003Cspan class=\u0022brand-icon\u0022 aria-hidden=\u0022true\u0022\u003E\uD83D\uDCDA\u003C/span\u003E\r\n          \u003Cspan\u003E\u003Cstrong\u003Emeus\u003C/strong\u003E\u003Cbr\u003E\u003Cb\u003Eestudos\u003C/b\u003E\u003C/span\u003E\r\n        \u003C/a\u003E\r\n        \u003Cdiv class=\u0022side-label\u0022\u003ESISTEMAS\u003C/div\u003E\r\n        \u003Cnav class=\u0022main-nav\u0022 aria-label=\u0022Navega\u00E7\u00E3o principal\u0022\u003E\r\n          \u003Ca class=\u0022nav-link active\u0022 href=\u0022#central\u0022\u003E\u003Cspan\u003E\u25A6\u003C/span\u003E Central\u003C/a\u003E\r\n          \u003Ca class=\u0022nav-link\u0022 href=\u0022#estudos\u0022\u003E\u003Cspan\u003E\uD83D\uDCDA\u003C/span\u003E Estudos\u003C/a\u003E\r\n          \u003Ca class=\u0022nav-link\u0022 href=\u0022#financas\u0022\u003E\u003Cspan\u003E\uD83D\uDCB0\u003C/span\u003E Finan\u00E7as pessoais\u003C/a\u003E\r\n          \u003Ca class=\u0022nav-link\u0022 href=\u0022#carro\u0022\u003E\u003Cspan\u003E\uD83D\uDE97\u003C/span\u003E Meu Carro\u003C/a\u003E\r\n        \u003C/nav\u003E\r\n        \u003Cdiv class=\u0022sidebar-bottom\u0022\u003E\u003Cp\u003EAprender um pouco todos os dias faz diferen\u00E7a.\u003C/p\u003E\u003C/div\u003E\r\n      \u003C/aside\u003E\r\n      \u003Cmain class=\u0022main-content study-main\u0022\u003E\r\n        \u003Cheader class=\u0022topbar\u0022\u003E\r\n          \u003Cdiv class=\u0022breadcrumb\u0022\u003EMeus Estudos \u003Cspan\u003E/\u003C/span\u003E \u003Cstrong\u003ECentral\u003C/strong\u003E\u003C/div\u003E\r\n          \u003Cdiv class=\u0022top-actions\u0022\u003E\r\n            \u003Cdiv class=\u0022sync-indicator\u0022 id=\u0022sync-indicator\u0022 data-state=\u0022local\u0022 aria-label=\u0022Somente neste dispositivo\u0022\u003E\r\n              \u003Cspan class=\u0022sync-indicator-dot\u0022 aria-hidden=\u0022true\u0022\u003E\u003C/span\u003E\r\n              \u003Cspan id=\u0022sync-status-label\u0022\u003ESomente neste dispositivo\u003C/span\u003E\r\n            \u003C/div\u003E\r\n            \u003Cdiv class=\u0022brasilia-clock\u0022 role=\u0022timer\u0022 aria-label=\u0022Hor\u00E1rio de Bras\u00EDlia\u0022\u003E\r\n              \u003Cspan id=\u0022brasilia-clock-time\u0022\u003E--:--\u003C/span\u003E\r\n              \u003Csmall\u003E\u003Cspan id=\u0022brasilia-clock-date\u0022\u003E\u003C/span\u003E \u00B7 Bras\u00EDlia\u003C/small\u003E\r\n            \u003C/div\u003E\r\n            \u003Cbutton class=\u0022install-app-button\u0022 id=\u0022install-app-button\u0022 type=\u0022button\u0022 aria-label=\u0022Instalar Meus Estudos\u0022\u003E\r\n              \u003Csvg aria-hidden=\u0022true\u0022 viewBox=\u00220 0 24 24\u0022 fill=\u0022none\u0022 stroke=\u0022currentColor\u0022 stroke-width=\u00222\u0022 stroke-linecap=\u0022round\u0022 stroke-linejoin=\u0022round\u0022\u003E\u003Cpath d=\u0022M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\u0022/\u003E\u003Cpath d=\u0022m7 10 5 5 5-5\u0022/\u003E\u003Cpath d=\u0022M12 15V3\u0022/\u003E\u003C/svg\u003E\r\n              \u003Cspan\u003EInstalar app\u003C/span\u003E\r\n            \u003C/button\u003E\r\n            \u003Cbutton class=\u0022account-button\u0022 id=\u0022account-button\u0022 type=\u0022button\u0022 aria-label=\u0022Entrar ou sair da conta\u0022\u003E\u003Cspan id=\u0022account-label\u0022\u003EEntrar\u003C/span\u003E\u003C/button\u003E\r\n          \u003C/div\u003E\r\n        \u003C/header\u003E\r\n        \u003Csection class=\u0022systems-center\u0022 id=\u0022central\u0022 aria-labelledby=\u0022central-title\u0022\u003E\r\n          \u003Cdiv class=\u0022section-heading systems-center-heading\u0022\u003E\r\n            \u003Cdiv\u003E\u003Cp class=\u0022eyebrow\u0022\u003EAPRENDIZAGEM E ORGANIZA\u00C7\u00C3O\u003C/p\u003E\u003Ch2 id=\u0022central-title\u0022\u003ECentral de Sistemas\u003C/h2\u003E\u003C/div\u003E\r\n          \u003C/div\u003E\r\n          \u003Cdiv class=\u0022systems-grid\u0022\u003E\r\n            \u003Cbutton class=\u0022system-launcher\u0022 id=\u0022open-my-studies\u0022 type=\u0022button\u0022\u003E\r\n              \u003Cspan class=\u0022system-launcher-icon\u0022 aria-hidden=\u0022true\u0022\u003E\uD83D\uDCDA\u003C/span\u003E\r\n              \u003Cspan class=\u0022system-launcher-copy\u0022\u003E\u003Cspan class=\u0022system-launcher-label\u0022\u003EMeus Estudos\u003C/span\u003E\u003Csmall id=\u0022central-study-progress\u0022\u003EVeja seus selos e metas de estudo\u003C/small\u003E\u003C/span\u003E\r\n              \u003Cspan class=\u0022system-launcher-arrow\u0022 aria-hidden=\u0022true\u0022\u003E\u2192\u003C/span\u003E\r\n            \u003C/button\u003E\r\n            \u003Cbutton class=\u0022system-launcher finance-launcher\u0022 id=\u0022open-finances\n\u2026[truncated]",
+        "durationMs": 781
+      }
+    ],
+    "executions": [
+      {
+        "source": "setup[0]",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "install",
+          "--no-package-lock"
+        ],
+        "cwd": "C:\\Users\\Estutante\\Desktop\\Meus-Estudos-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "app-script-syntax",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "--check",
+          "app.js"
+        ],
+        "cwd": "C:\\Users\\Estutante\\Desktop\\Meus-Estudos-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "supabase-client-syntax",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "--check",
+          "supabase-client.js"
+        ],
+        "cwd": "C:\\Users\\Estutante\\Desktop\\Meus-Estudos-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.CMD",
+        "args": [
+          "test"
+        ],
+        "cwd": "C:\\Users\\Estutante\\Desktop\\Meus-Estudos-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      },
+      {
+        "source": "home-page-serves",
+        "resolvedExecutable": "C:\\Python312\\python.EXE",
+        "args": [
+          "-m",
+          "http.server",
+          "8000",
+          "--bind",
+          "127.0.0.1"
+        ],
+        "cwd": "C:\\Users\\Estutante\\Desktop\\Meus-Estudos-main",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32"
+      }
+    ]
+  }
+}

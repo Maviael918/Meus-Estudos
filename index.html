@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f7f2">
+    <meta name="description" content="Estude por matérias, acompanhe seu progresso e conquiste selos de aprendizagem.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Meus Estudos">
+    <title>Meus Estudos</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" sizes="180x180" href="icons/study-icon-180.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/study-icon-192.png">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="study-rewards.css">
+  </head>
+  <body>
+    <div class="app-shell study-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#central" aria-label="Meus Estudos, início">
+          <span class="brand-icon" aria-hidden="true">📚</span>
+          <span><strong>meus</strong><br><b>estudos</b></span>
+        </a>
+        <div class="side-label">SISTEMAS</div>
+        <nav class="main-nav" aria-label="Navegação principal">
+          <a class="nav-link active" href="#central"><span>▦</span> Central</a>
+          <a class="nav-link" href="#estudos"><span>📚</span> Estudos</a>
+          <a class="nav-link" href="#financas"><span>💰</span> Finanças pessoais</a>
+          <a class="nav-link" href="#carro"><span>🚗</span> Meu Carro</a>
+        </nav>
+        <div class="sidebar-bottom"><p>Aprender um pouco todos os dias faz diferença.</p></div>
+      </aside>
+      <main class="main-content study-main">
+        <header class="topbar">
+          <div class="breadcrumb">Meus Estudos <span>/</span> <strong>Central</strong></div>
+          <div class="top-actions">
+            <div class="sync-indicator" id="sync-indicator" data-state="local" aria-label="Somente neste dispositivo">
+              <span class="sync-indicator-dot" aria-hidden="true"></span>
+              <span id="sync-status-label">Somente neste dispositivo</span>
+            </div>
+            <div class="brasilia-clock" role="timer" aria-label="Horário de Brasília">
+              <span id="brasilia-clock-time">--:--</span>
+              <small><span id="brasilia-clock-date"></span> · Brasília</small>
+            </div>
+            <button class="install-app-button" id="install-app-button" type="button" aria-label="Instalar Meus Estudos">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+              <span>Instalar app</span>
+            </button>
+            <button class="account-button" id="account-button" type="button" aria-label="Entrar ou sair da conta"><span id="account-label">Entrar</span></button>
+          </div>
+        </header>
+        <section class="systems-center" id="central" aria-labelledby="central-title">
+          <div class="section-heading systems-center-heading">
+            <div><p class="eyebrow">APRENDIZAGEM E ORGANIZAÇÃO</p><h2 id="central-title">Central de Sistemas</h2></div>
+          </div>
+          <div class="systems-grid">
+            <button class="system-launcher" id="open-my-studies" type="button">
+              <span class="system-launcher-icon" aria-hidden="true">📚</span>
+              <span class="system-launcher-copy"><span class="system-launcher-label">Meus Estudos</span><small id="central-study-progress">Veja seus selos e metas de estudo</small></span>
+              <span class="system-launcher-arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="system-launcher finance-launcher" id="open-finances" type="button">
+              <span class="system-launcher-icon" aria-hidden="true">💰</span>
+              <span class="system-launcher-copy"><span class="system-launcher-label">Finanças pessoais</span><small>Organize contas, despesas, receitas e metas</small></span>
+              <span class="system-launcher-arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="system-launcher car-launcher" id="open-car-system" type="button">
+              <span class="system-launcher-icon" aria-hidden="true">🚗</span>
+              <span class="system-launcher-copy"><span class="system-launcher-label">Meu Carro</span><small id="central-car-summary">Manutenção, seguro, dívidas e gastos</small></span>
+              <span class="system-launcher-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </section>
+        <section class="study-hub" id="estudos" aria-labelledby="my-studies-title">
+          <div class="section-heading study-hub-heading">
+            <div><p class="eyebrow">SISTEMA DE ESTUDOS</p><h2 id="my-studies-title">Meus Estudos <span aria-hidden="true">📚</span></h2></div>
+            <span class="study-reference-badge">QUESTÕES AUTORAIS</span>
+          </div>
+          <section class="study-timer-card panel" aria-label="Cronômetro de estudo">
+            <div class="study-timer-main"><span class="study-timer-icon" aria-hidden="true">⏱️</span><div><span class="study-timer-label">TEMPO DE ESTUDO</span><strong id="study-timer">00:00:00</strong><small id="study-timer-status">Cronômetro pausado</small></div></div>
+            <div class="study-timer-reward"><strong>+15 pontos</strong><span>a cada 30 minutos estudados</span><small>Próxima pontuação em <b id="study-time-until-reward">00:30:00</b></small></div>
+          </section>
+          <div class="study-hub-card panel">
+            <div class="study-hub-copy">
+              <span class="study-hub-icon" aria-hidden="true">📝</span>
+              <div>
+                <h3>Agente Administrativo</h3>
+                <p>Pratique questões autorais de diferentes matérias. Quando houver referência a uma prova anterior, consulte a banca e a fonte oficial.</p>
+                <div class="study-hub-meta"><span><strong id="study-question-count">Carregando questões…</strong></span><span>Responda, confira a explicação e acompanhe seus selos.</span></div>
+              </div>
+            </div>
+            <div class="study-hub-actions">
+              <label class="auth-label" for="study-subject-filter">Escolha uma matéria</label>
+              <select class="study-subject-select" id="study-subject-filter"><option value="">Todas as matérias</option></select>
+              <button class="primary-button study-start-button" id="start-study-practice" type="button">Começar a estudar <span>→</span></button>
+              <button class="text-button study-reminder-button" id="study-reminder-toggle" type="button" aria-pressed="false">Ativar lembretes</button>
+              <button class="text-button study-reminder-settings-toggle" id="study-reminder-settings-toggle" type="button" aria-expanded="false" aria-controls="study-reminder-settings">⚙ Configurar notificações</button>
+              <p class="study-access-note">Personalize o texto e o intervalo. Abrir Estudos reinicia o prazo; se não responder nem voltar ao sistema em 30 minutos após o aviso, até 4 pontos podem ser descontados. Push com o app fechado requer conta e permissão.</p>
+              <button class="text-button study-help-button" id="open-study-help" type="button">? Entenda as conquistas</button>
+              <p class="study-access-note" id="study-access-note" aria-live="polite"></p>
+            </div>
+          </div>
+          <section class="study-reminder-settings panel hidden" id="study-reminder-settings" aria-labelledby="study-reminder-settings-title">
+            <p class="eyebrow">PERSONALIZE SEUS AVISOS</p>
+            <h3 id="study-reminder-settings-title">Configurações de notificações</h3>
+            <p>As preferências ficam salvas na sua conta e valem também quando o app está fechado.</p>
+            <form id="study-reminder-settings-form">
+              <label for="study-reminder-message">Mensagem do lembrete</label>
+              <textarea id="study-reminder-message" maxlength="240" rows="3" required>Você tem metas de estudo para alcançar. Reserve um tempo para estudar agora e continue avançando!</textarea>
+              <div class="study-reminder-settings-interval">
+                <label for="study-reminder-interval">Repetir a cada (horas)</label>
+                <input id="study-reminder-interval" type="number" min="1" max="24" step="1" value="2" required>
+                <small>Escolha de 1 a 24 horas. O padrão é 2 horas.</small>
+              </div>
+              <div class="system-reminder-actions">
+                <button class="primary-button" id="study-reminder-settings-submit" type="submit">Salvar configurações</button>
+                <button class="subtle-button" id="study-reminder-settings-delete" type="button">Excluir lembrete</button>
+              </div>
+              <p class="study-reminder-settings-status" id="study-reminder-settings-status" aria-live="polite"></p>
+            </form>
+          </section>
+          <section class="study-achievements-panel panel" aria-labelledby="study-achievements-title">
+            <div class="section-heading"><div><p class="eyebrow">SEU PROGRESSO</p><h2 id="study-achievements-title">Conquistas de estudos 🏅</h2></div></div>
+            <div class="study-achievement-layout">
+              <div class="achievement-grid" id="achievement-grid" aria-label="Selos de conquistas de estudos"></div>
+              <aside class="right-column">
+                <section class="mission-card">
+                  <div class="mission-top"><span class="mission-icon" id="mission-icon" aria-hidden="true"></span><span class="eyebrow">PRÓXIMA CONQUISTA</span><span class="mission-count" id="mission-count">0 selos</span></div>
+                  <h3 id="mission-title">Primeiro passo</h3>
+                  <p id="mission-description">Responda sua primeira questão no sistema de Estudos.</p>
+                  <div class="progress-label"><span>Progresso</span><strong id="mission-progress-text">0 / 1</strong></div>
+                  <div class="progress-track"><span id="mission-progress"></span></div>
+                  <div class="reward"><span>📚</span> <span id="mission-reward-label">Progresso geral:</span> <strong id="mission-reward">0 respostas</strong></div>
+                </section>
+                <section class="quick-report panel">
+                  <div class="quick-title"><h3>Meu progresso</h3><span class="report-period">ESTUDOS</span></div>
+                  <div class="report-row"><span>🏅 Selos conquistados</span><strong id="homes-count">0</strong></div>
+                  <div class="report-row"><span>✍️ Respostas realizadas</span><strong id="services-count">0</strong></div>
+                  <div class="report-row"><span>⭐ Pontos</span><strong id="study-points">0 pontos</strong></div>
+                  <div class="report-row"><span>🔥 Melhor sequência</span><strong id="knowledge-count">0 acertos</strong></div>
+                </section>
+              </aside>
+            </div>
+          </section>
+        </section>
+        <section class="car-system" id="carro" aria-labelledby="car-system-title">
+          <div class="section-heading car-system-heading">
+            <div><p class="eyebrow">CONTROLE DO VEÍCULO</p><h2 id="car-system-title">Meu Carro <span aria-hidden="true">🚗</span></h2></div>
+            <button class="subtle-button car-back-button" id="car-back-to-central" type="button">← <span>Central de Sistemas</span></button>
+          </div>
+          <div class="car-actions" aria-label="Ações do sistema Meu Carro"><button class="car-action is-active" id="car-show-dashboard" type="button">Resumo</button><button class="car-action" id="car-show-settings" type="button">Configurações</button></div>
+          <div class="car-sync-status"><p id="car-sync-note" aria-live="polite">Seus dados ficam salvos neste dispositivo.</p><button class="text-button hidden" id="car-retry-sync" type="button">Tentar sincronizar novamente</button></div>
+          <div id="car-dashboard-view">
+          <div class="car-summary-grid">
+            <article class="car-summary-card"><span class="car-summary-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8"/><path d="M7 14h.01M17 14h.01"/><rect width="18" height="8" x="3" y="10" rx="2"/><path d="M5 18v2M19 18v2"/></svg>Veículo</span><strong id="car-name-summary">Meu veículo</strong><small id="car-plate-summary">Cadastre os dados do carro</small></article>
+            <article class="car-summary-card"><span class="car-summary-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>Gasto neste mês</span><strong id="car-monthly-cost">R$ 0,00</strong><small>Enviado para Finanças</small></article>
+            <article class="car-summary-card"><span class="car-summary-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z"/></svg>Próximo compromisso</span><strong id="car-next-item">Sem pendências</strong><small id="car-next-date">Adicione uma manutenção ou seguro</small></article>
+            <article class="car-summary-card"><span class="car-summary-label"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20M6 14h2"/></svg>Dívida do veículo</span><strong id="car-debt-total">R$ 0,00</strong><small>Empréstimos e parcelas em aberto</small></article>
+          </div>
+          <section class="car-budget-panel panel"><div><p class="eyebrow">COTA MENSAL</p><h3 id="car-budget-title">Defina sua cota mensal</h3><p id="car-budget-description">Use Configurações para definir quanto deseja gastar por mês.</p></div><div class="car-budget-progress"><div class="progress-label"><span>Uso da cota</span><strong id="car-budget-progress-label">R$ 0,00</strong></div><div class="progress-track"><span id="car-budget-progress"></span></div></div></section>
+          <section class="car-chart-panel panel"><div class="section-heading"><div><p class="eyebrow">GASTOS DO MÊS</p><h3>Por categoria</h3></div></div><div id="car-expense-chart" class="car-expense-chart" aria-live="polite"></div></section>
+          <section class="car-chart-panel panel"><div class="section-heading"><div><p class="eyebrow">ÚLTIMOS 6 MESES</p><h3>Evolução dos gastos</h3></div></div><div id="car-monthly-chart" class="car-monthly-chart" aria-live="polite"></div></section>
+          <div class="car-layout">
+            <section class="car-panel panel"><h3>Veículo cadastrado</h3><div class="car-fixed-vehicle"><span aria-hidden="true">🚗</span><div><strong>Volkswagen Gol G5</strong><small>Ano 2011 · Placa PER4G45</small></div></div><p class="car-fixed-note">Este sistema é exclusivo para este veículo.</p></section>
+            <section class="car-panel panel"><h3 id="car-record-form-title">Novo registro</h3><form id="car-record-form" class="car-form"><label>Tipo<select id="car-record-type"><option value="maintenance">Manutenção</option><option value="insurance">Seguro</option><option value="expense">Gasto</option><option value="loan">Empréstimo ou parcela</option></select></label><label>Categoria do gasto<select id="car-record-category" required></select></label><label>Descrição (opcional)<input id="car-record-description" maxlength="120" placeholder="Ex.: Troca de óleo"></label><label>Valor<input id="car-record-amount" type="number" min="0.01" step="0.01" placeholder="0,00" required></label><label>Data ou vencimento<input id="car-record-date" type="date" required></label><label>Estado<select id="car-record-status"><option value="paid">Pago</option><option value="pending">Pendente</option></select></label><label class="car-finance-link"><input id="car-send-finance" type="checkbox" checked> Enviar este gasto para Finanças pessoais</label><div class="car-record-form-actions"><button class="primary-button" id="car-record-submit" type="submit">Salvar registro</button><button class="subtle-button hidden" id="car-record-cancel-edit" type="button">Cancelar edição</button></div></form></section>
+          </div>
+          <section class="car-panel panel car-records-panel"><div class="section-heading"><div><p class="eyebrow">HISTÓRICO DO VEÍCULO</p><h3>Manutenções, seguros e pagamentos</h3></div></div><div id="car-records-list" class="car-records-list"></div></section>
+          </div>
+          <section class="car-settings-view hidden" id="car-settings-view" aria-labelledby="car-settings-title">
+            <div class="car-settings-grid">
+              <section class="car-panel panel"><p class="eyebrow">PLANEJAMENTO</p><h3 id="car-settings-title">Cota mensal do veículo</h3><p class="car-settings-copy">Defina quanto pretende gastar por mês com o Gol. O resumo mostrará quanto já foi usado.</p><form class="car-form" id="car-budget-form"><label class="car-wide-field">Cota mensal (R$)<input id="car-budget-amount" type="number" min="0" step="0.01" placeholder="0,00"></label><button class="primary-button" type="submit">Salvar cota</button></form></section>
+              <section class="car-panel panel system-reminder-panel"><p class="eyebrow">NOTIFICAÇÕES</p><h3>Lembrete de atividade</h3><p class="car-settings-copy">Receba um aviso se ficar sem abrir Meu Carro. Ao voltar ao sistema, o prazo reinicia.</p><form class="system-reminder-form" data-system-reminder="vehicle"><label class="system-reminder-enabled"><input id="vehicle-system-reminder-enabled" type="checkbox"> Ativar lembrete</label><label for="vehicle-system-reminder-message">Mensagem do lembrete</label><textarea id="vehicle-system-reminder-message" maxlength="240" rows="3" required>Está na hora de conferir seu veículo e manter os registros em dia.</textarea><div class="study-reminder-settings-interval"><label for="vehicle-system-reminder-interval">Repetir a cada (horas)</label><input id="vehicle-system-reminder-interval" type="number" min="1" max="24" step="1" value="2" required><small>Escolha de 1 a 24 horas.</small></div><div class="system-reminder-actions"><button class="primary-button" type="submit">Salvar lembrete</button><button class="subtle-button" type="button" data-delete-system-reminder="vehicle">Excluir lembrete</button></div><p class="study-reminder-settings-status" id="vehicle-system-reminder-status" aria-live="polite"></p></form></section>
+              <section class="car-panel panel"><p class="eyebrow">CATEGORIAS</p><h3>Tipos de gastos</h3><p class="car-settings-copy">Crie tipos como pneus, combustível, lavagem ou documentação.</p><form class="car-form" id="car-type-form"><label class="car-wide-field">Nome do tipo<input id="car-type-name" maxlength="40" placeholder="Ex.: Pneus" required></label><button class="primary-button" type="submit">Adicionar tipo</button></form><div id="car-types-list" class="car-types-list"></div></section>
+            </div>
+          </section>
+        </section>
+        <section class="finance-system" id="financas" aria-labelledby="finance-system-title">
+          <div class="section-heading finance-system-heading">
+            <div><p class="eyebrow">ORGANIZE SUA VIDA FINANCEIRA</p><h2 id="finance-system-title">Finanças <span aria-hidden="true">💰</span></h2></div>
+            <button class="subtle-button finance-back-button" id="finance-back-to-central" type="button">← <span>Central de Sistemas</span></button>
+          </div>
+          <div class="finance-layout">
+            <aside class="finance-sidebar" aria-label="Navegação de Finanças">
+              <p class="finance-sidebar-label">MEU SISTEMA</p>
+              <button class="finance-side-link is-active" id="finance-show-overview" data-finance-page="overview" type="button"><span aria-hidden="true">▦</span> Dashboard</button>
+              <p class="finance-sidebar-label">NOVO LANÇAMENTO</p>
+              <button class="finance-side-link finance-create-link" data-finance-page="new-expense" type="button"><span aria-hidden="true">＋</span> Nova despesa</button>
+              <button class="finance-side-link finance-create-link" data-finance-page="new-income" type="button"><span aria-hidden="true">＋</span> Nova receita</button>
+              <p class="finance-sidebar-label">ACOMPANHAMENTO</p>
+              <button class="finance-side-link" data-finance-page="expenses" type="button"><span aria-hidden="true">↘</span> Despesas</button>
+              <button class="finance-side-link" data-finance-page="income" type="button"><span aria-hidden="true">↗</span> Receitas</button>
+              <button class="finance-side-link" data-finance-page="debts" type="button"><span aria-hidden="true">◷</span> Dívidas</button>
+              <button class="finance-side-link" data-finance-page="bills-payable" type="button"><span aria-hidden="true">▣</span> Contas a pagar</button>
+              <button class="finance-side-link" data-finance-page="bills-receivable" type="button"><span aria-hidden="true">▣</span> Contas a receber</button>
+              <button class="finance-side-link" data-finance-page="accounts" type="button"><span aria-hidden="true">▤</span> Minhas contas</button>
+              <button class="finance-side-link" data-finance-page="transfers" type="button"><span aria-hidden="true">⇄</span> Transferências</button>
+              <button class="finance-side-link" data-finance-page="planning" type="button"><span aria-hidden="true">◎</span> Planejamento</button>
+              <button class="finance-side-link" data-finance-page="calendar" type="button"><span aria-hidden="true">▦</span> Calendário</button>
+              <button class="finance-side-link" data-finance-page="history" type="button"><span aria-hidden="true">☷</span> Histórico</button>
+              <button class="finance-side-link" data-finance-page="reports" type="button"><span aria-hidden="true">▥</span> Relatórios</button>
+              <button class="finance-side-link" data-finance-page="assistant" type="button"><span aria-hidden="true">✦</span> Assistente</button>
+              <button class="finance-side-link" id="finance-show-settings" data-finance-page="settings" type="button"><span aria-hidden="true">⚙</span> Configurações</button>
+              <button class="finance-side-link finance-theme-button" id="finance-theme-toggle" type="button" aria-pressed="false"><span aria-hidden="true">◐</span> Tema escuro</button>
+            </aside>
+            <div class="finance-main-panel">
+              <div class="finance-dashboard-view" id="finance-dashboard-view">
+                <div class="finance-summary-grid" aria-label="Resumo financeiro">
+                  <article class="finance-summary-card"><span>Saldo disponível</span><strong id="personal-finance-total-balance">R$ 0,00</strong><small>Todas as contas ativas</small></article>
+                  <article class="finance-summary-card"><span>Saldo do mês</span><strong id="personal-finance-balance">R$ 0,00</strong><small>Receitas menos despesas</small></article>
+                  <article class="finance-summary-card income"><span>Receitas</span><strong id="personal-finance-income">R$ 0,00</strong><small>Neste mês</small></article>
+                  <article class="finance-summary-card expense"><span>Despesas</span><strong id="personal-finance-expense">R$ 0,00</strong><small>Neste mês</small></article>
+                  <article class="finance-summary-card expense"><span>Dívidas em aberto</span><strong id="personal-finance-debt-total">R$ 0,00</strong><small>Saldo devedor cadastrado</small></article>
+                  <article class="finance-summary-card"><span>Contas a pagar</span><strong id="personal-finance-payable">R$ 0,00</strong><small>Pendentes e vencidas</small></article>
+                  <article class="finance-summary-card income"><span>Contas pagas</span><strong id="personal-finance-paid-total">R$ 0,00</strong><small>Neste mês</small></article>
+                  <article class="finance-summary-card"><span>Comparativo</span><strong id="personal-finance-month-compare">0%</strong><small>Despesas vs. mês anterior</small></article>
+                </div>
+                <section class="finance-dashboard-insights">
+                  <article class="finance-insight-card panel"><h3>Receitas e despesas</h3><div id="finance-month-chart" class="finance-month-chart" aria-label="Gráfico comparativo mensal"></div></article>
+                  <article class="finance-insight-card panel"><h3>Despesas por categoria</h3><div id="finance-category-chart" class="finance-report-bars"></div></article>
+                  <article class="finance-insight-card panel"><h3>Evolução do saldo total</h3><div id="finance-balance-history" class="finance-month-chart"></div></article>
+                  <article class="finance-insight-card panel"><h3>Próximos vencimentos</h3><div id="finance-upcoming-list" class="finance-transactions-list"></div><div class="finance-reminder-controls"><label>Avisar com<select id="finance-reminder-days"><option value="1">1 dia</option><option value="3" selected>3 dias</option><option value="7">7 dias</option></select></label><button class="subtle-button" id="finance-reminder-toggle" type="button">Ativar lembretes</button></div></article>
+                </section>
+                <div class="finance-workspace">
+                  <section class="finance-transactions-card panel" aria-labelledby="finance-transactions-title">
+                    <div class="finance-transactions-heading"><div><p class="eyebrow">ACOMPANHAMENTO</p><h3 id="finance-transactions-title">Movimentações</h3></div><label class="finance-month-filter">Mês<input id="personal-finance-month" type="month" aria-label="Filtrar por mês"></label></div>
+                    <div class="finance-transactions-list" id="personal-finance-transactions" aria-live="polite"></div>
+                  </section>
+                </div>
+              </div>
+              <section class="finance-entry-view hidden" id="finance-entry-view" aria-labelledby="finance-entry-title">
+                <section class="finance-entry-card panel" aria-labelledby="finance-entry-title">
+                  <p class="eyebrow">LANÇAMENTO</p><h3 id="finance-entry-title">Adicionar movimentação</h3>
+                  <form id="personal-finance-form" class="personal-finance-form">
+                    <label class="finance-type-field">Tipo<select id="personal-finance-type" name="type"><option value="income">Receita</option><option value="expense">Despesa</option></select></label>
+                    <label>Descrição (opcional)<input id="personal-finance-description" name="description" maxlength="80" placeholder="Ex.: manutenção, gasolina"></label>
+                    <label>Valor<input id="personal-finance-amount" name="amount" type="number" min="0.01" step="0.01" placeholder="0,00" required></label>
+                    <div class="finance-form-row">
+                      <label>Conta<select id="personal-finance-account" name="accountId" required></select></label>
+                      <label>Estado<select id="personal-finance-status" name="status"><option value="paid">Paga / recebida</option><option value="pending">Pendente</option><option value="forecast">Prevista</option></select></label>
+                    </div>
+                    <label>Recorrência<select id="personal-finance-recurrence" name="recurrence"><option value="once">Única</option><option value="weekly">Semanal</option><option value="monthly">Mensal</option><option value="yearly">Anual</option></select></label>
+                    <div class="finance-category-fields" id="finance-category-fields">
+                      <label>Categoria<select id="personal-finance-category"><option value="">Sem categoria</option></select></label>
+                      <label>Subcategoria<select id="personal-finance-subcategory" disabled><option value="">Selecione uma categoria</option></select></label>
+                    </div>
+                    <div class="finance-form-row">
+                      <label>Data<input id="personal-finance-date" name="date" type="date" required></label>
+                      <label>Vencimento<input id="personal-finance-due-date" name="dueDate" type="date"></label>
+                    </div>
+                    <div class="finance-form-row" id="finance-expense-options">
+                      <label>Natureza<select id="personal-finance-expense-nature"><option value="variable">Variável</option><option value="fixed">Fixa</option></select></label>
+                      <label>Pagamento<select id="personal-finance-payment-method"><option value="">Não informado</option><option value="cash">Dinheiro</option><option value="debit_card">Débito</option><option value="credit_card">Crédito</option><option value="pix">Pix</option><option value="transfer">Transferência</option><option value="boleto">Boleto</option><option value="other">Outro</option></select></label>
+                    </div>
+                    <div id="finance-income-options" class="hidden"><label>Natureza da receita<select id="personal-finance-income-nature"><option value="variable">Variável</option><option value="fixed">Fixa</option></select></label></div>
+                    <label>Observações<input id="personal-finance-notes" maxlength="500" placeholder="Opcional"></label>
+                    <label>Comprovativo (PDF ou imagem, até 10 MB)<input id="personal-finance-receipt" name="receipt" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></label>
+                    <button class="primary-button" type="submit">Salvar movimentação <span>→</span></button>
+                  </form>
+                  <p class="finance-local-note" id="finance-storage-note" aria-live="polite">Seus lançamentos ficam salvos neste dispositivo.</p>
+                  <button class="text-button finance-retry-button hidden" id="finance-retry-sync" type="button">Tentar sincronizar novamente</button>
+                </section>
+              </section>
+              <section class="finance-settings-view hidden" id="finance-settings-view" aria-labelledby="finance-settings-title">
+                <p class="eyebrow">PERSONALIZE SEU CONTROLE</p><h3 id="finance-settings-title">Configurações</h3>
+                <p class="finance-settings-intro">Crie categorias e subcategorias para organizar seus gastos. Por exemplo, “Carro” pode ter “Manutenção” e “Gasolina”.</p>
+                <section class="study-reminder-settings panel system-reminder-panel" aria-labelledby="finance-system-reminder-title"><p class="eyebrow">NOTIFICAÇÕES</p><h3 id="finance-system-reminder-title">Lembrete de atividade</h3><p>Receba um aviso se ficar sem abrir Finanças. Ao voltar ao sistema, o prazo reinicia.</p><form class="system-reminder-form" data-system-reminder="finance"><label class="system-reminder-enabled"><input id="finance-system-reminder-enabled" type="checkbox"> Ativar lembrete</label><label for="finance-system-reminder-message">Mensagem do lembrete</label><textarea id="finance-system-reminder-message" maxlength="240" rows="3" required>Está na hora de conferir suas finanças e manter seu planejamento em dia.</textarea><div class="study-reminder-settings-interval"><label for="finance-system-reminder-interval">Repetir a cada (horas)</label><input id="finance-system-reminder-interval" type="number" min="1" max="24" step="1" value="2" required><small>Escolha de 1 a 24 horas.</small></div><div class="system-reminder-actions"><button class="primary-button" type="submit">Salvar lembrete</button><button class="subtle-button" type="button" data-delete-system-reminder="finance">Excluir lembrete</button></div><p class="study-reminder-settings-status" id="finance-system-reminder-status" aria-live="polite"></p></form></section>
+                <div class="finance-settings-grid">
+                  <form class="finance-settings-card panel" id="finance-account-form">
+                    <h4>Adicionar conta ou carteira</h4><label>Nome<input id="finance-account-name" maxlength="80" placeholder="Ex.: Conta principal" required></label>
+                    <label>Tipo<select id="finance-account-type"><option value="bank">Conta bancária</option><option value="cash">Dinheiro em espécie</option><option value="savings">Poupança</option><option value="wallet">Carteira digital</option><option value="other">Outro</option></select></label>
+                    <label>Saldo inicial<input id="finance-account-opening" type="number" step="0.01" value="0" required></label>
+                    <button class="primary-button" type="submit">Adicionar conta</button>
+                  </form>
+                  <form class="finance-settings-card panel" id="finance-category-form">
+                    <h4>Adicionar categoria</h4><label>Nome da categoria<input id="finance-category-name" maxlength="40" placeholder="Ex.: Carro" required></label>
+                    <label>Tipo de lançamento<select id="finance-category-type"><option value="expense">Despesa</option><option value="income">Receita</option><option value="both">Receita e despesa</option></select></label>
+                    <button class="primary-button" type="submit">Adicionar categoria</button>
+                  </form>
+                  <form class="finance-settings-card panel" id="finance-subcategory-form">
+                    <h4>Adicionar subcategoria</h4><label>Categoria<select id="finance-subcategory-parent" required><option value="">Selecione uma categoria</option></select></label>
+                    <label>Nome da subcategoria<input id="finance-subcategory-name" maxlength="40" placeholder="Ex.: Gasolina" required></label>
+                    <button class="primary-button" type="submit">Adicionar subcategoria</button>
+                  </form>
+                </div>
+                <div class="finance-category-list-wrap"><h4>Suas contas</h4><div class="finance-category-list" id="finance-account-list"></div></div>
+                <div class="finance-category-list-wrap"><h4>Suas categorias</h4><div class="finance-category-list" id="finance-category-list"></div></div>
+                <div class="finance-category-list-wrap"><h4>Backup dos seus dados</h4><p class="finance-settings-intro">Baixe uma cópia local das contas, movimentações, dívidas, parcelas, orçamentos e metas.</p><button class="subtle-button" id="finance-backup-button" type="button">Exportar backup JSON</button></div>
+              </section>
+              <section class="finance-route-view hidden" id="finance-route-view" aria-live="polite"></section>
+            </div>
+          </div>
+        </section>
+        <footer class="footer-note">Continue praticando e acompanhe seu progresso.</footer>
+      </main>
+    </div>
+    <div class="modal-backdrop hidden" id="study-help-modal" role="dialog" aria-modal="true" aria-labelledby="study-help-title" aria-hidden="true">
+      <div class="quiz-card study-help-card">
+        <button class="modal-close" id="close-study-help" type="button" aria-label="Fechar explicação">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">GUIA DE ESTUDOS</span><span>CONQUISTAS</span></div>
+        <div class="study-icon" aria-hidden="true">📚</div>
+        <h2 id="study-help-title">Entenda as conquistas</h2>
+        <p class="quiz-intro">Suas respostas liberam selos de estudo. Acompanhe a galeria e veja o próximo objetivo.</p>
+        <div class="study-help-content">
+          <section><h3>Selos por matéria</h3><p>Realize <strong>40 respostas de uma matéria</strong> para liberar o selo correspondente, como Português, Matemática ou História.</p></section>
+          <section><h3>Sequências e rotina</h3><p>Acerte 3 questões seguidas para ganhar Mira certeira. Estude em 3 dias seguidos para liberar Rotina de estudo; 7 dias liberam Semana dedicada.</p></section>
+          <section><h3>Pontos e selo de ouro</h3><p>Acertos em Informática e nas demais matérias valem 2 pontos; Matemática e Português valem 4. Ao acumular 1.000 pontos, você conquista o Selo de ouro. Respostas erradas não pontuam.</p></section>
+          <section><h3>Tempo de estudo</h3><p>O cronômetro conta enquanto a área de Estudos estiver aberta e visível. Ele pausa ao ocultar ou fechar a tela, e concede 15 pontos a cada 30 minutos acumulados.</p></section>
+          <section><h3>Lembretes de estudo</h3><p>Personalize a mensagem e o intervalo em Configurar notificações. Abrir Estudos reinicia o prazo. Se não responder nem voltar a Estudos em 30 minutos após o aviso, perde até 4 pontos. Para receber push com o app fechado, entre na sua conta, permita notificações e instale o app quando estiver no iPhone.</p></section>
+          <section><h3>Continue no seu ritmo</h3><p>Volte a estudar depois de pelo menos 24 horas para liberar Volta em 24 horas. A coleção também inclui metas de 1 e 100 respostas. Tentativas erradas contam para o total, mas encerram a sequência de acertos.</p></section>
+          <section><h3>Seu progresso</h3><p>As conquistas ficam salvas neste dispositivo e podem ser sincronizadas entre dispositivos quando você entrar na sua conta.</p></section>
+        </div>
+        <button class="primary-button quiz-submit" id="study-help-done" type="button">Entendi, vamos estudar</button>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="study-question-modal" role="dialog" aria-modal="true" aria-labelledby="study-question-title" aria-hidden="true">
+      <div class="quiz-card">
+        <button class="modal-close" id="close-study-question" type="button" aria-label="Fechar questão">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject" id="study-question-subject">MATÉRIA</span><span id="study-question-sequence">QUESTÃO</span></div>
+        <div class="study-icon" id="study-question-icon" aria-hidden="true">📚</div>
+        <h2 id="study-question-title">Prática de estudos</h2>
+        <p class="quiz-intro" id="study-question-intro">Escolha uma alternativa.</p>
+        <div class="question-box"><p id="study-question-prompt"></p><div id="study-question-options" class="quiz-options"></div></div>
+        <section class="question-reference hidden" id="study-reference" aria-label="Dificuldade e fonte da questão">
+          <span class="question-difficulty" id="study-difficulty"></span><p id="study-topic"></p>
+          <p><strong>Prova de referência:</strong> <span id="study-exam"></span></p><p><strong>Banca:</strong> <span id="study-board"></span></p>
+          <a id="study-source-link" href="#" target="_blank" rel="noopener">Consultar fonte oficial ↗</a><p class="question-reference-note" id="study-reference-note"></p>
+        </section>
+        <p class="quiz-feedback" id="study-question-feedback" aria-live="polite"></p>
+        <button class="text-button answer-key-button hidden" id="study-answer-key" type="button">Ver gabarito e explicação</button>
+        <button class="primary-button quiz-submit hidden" id="study-next-question" type="button">Próxima questão <span>→</span></button>
+        <button class="primary-button quiz-submit" id="study-question-submit" type="button" disabled>Confirmar resposta <span>→</span></button>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-hidden="true">
+      <form class="quiz-card auth-card" id="auth-form">
+        <button class="modal-close" id="close-auth" type="button" aria-label="Fechar acesso">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">MEUS ESTUDOS</span><span>SINCRONIZAÇÃO</span></div>
+        <div class="study-icon" aria-hidden="true">📚</div>
+        <h2 id="auth-title">Entre para sincronizar seus estudos</h2>
+        <p class="quiz-intro">Seu progresso também fica salvo neste dispositivo.</p>
+        <label class="auth-label" for="auth-email">E-mail</label><input class="auth-input" id="auth-email" type="email" autocomplete="email" required>
+        <label class="auth-label" for="auth-password">Senha</label><input class="auth-input" id="auth-password" type="password" minlength="6" autocomplete="current-password" required>
+        <p class="auth-feedback" id="auth-feedback" aria-live="polite"></p>
+        <button class="primary-button quiz-submit" id="auth-submit" type="submit">Entrar</button>
+        <button class="text-button auth-mode-toggle" id="auth-mode-toggle" type="button">Ainda não tem conta? Criar conta</button>
+      </form>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="finance-save-alert hidden" id="finance-save-alert" role="status" aria-live="polite"><div class="finance-save-alert-card"><span class="finance-save-alert-check" aria-hidden="true">✓</span><span id="finance-save-alert-message">Salvo com sucesso!</span></div></div>
+    <script src="supabase-config.js"></script>
+    <script src="supabase-client.js"></script>
+    <script src="pernambuco-question-bank.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
