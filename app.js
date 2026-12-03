@@ -2936,6 +2936,7 @@ byId("personal-finance-transactions").addEventListener("click", async (event) =>
 
 
 const carStorageBaseKey = "meus-estudos-carro-v1";
+const CAR_RECORD_SYNC_VERSION = 2;
 let carStorageKey = carStorageBaseKey;
 const fixedVehicle = { model: "Volkswagen Gol G5 2011", plate: "PER4G45" };
 const defaultCarExpenseTypes = ["Manutenção", "Seguro", "Combustível", "Documentação", "Outros"];
@@ -3251,9 +3252,14 @@ async function setCarUser(user) {
   setCarSyncStatus("Sincronizando dados do veículo…");
   try {
     const cloud = await window.supabaseApp.loadVehicleManagement(user.id);
+    const deletedRecordIds = new Set(cloud.deletedRecordIds || []);
     const localRecords = [
-      ...carData.records.filter((record) => record.syncPending),
-      ...(guestData?.records || []).map((record) => ({ ...record, syncPending: true }))
+      ...carData.records.filter((record) => record.syncPending === true
+        && record.syncPendingVersion === CAR_RECORD_SYNC_VERSION
+        && !deletedRecordIds.has(record.id)),
+      ...(guestData?.records || [])
+        .filter((record) => !deletedRecordIds.has(record.id))
+        .map((record) => ({ ...record, syncPending: true, syncPendingVersion: CAR_RECORD_SYNC_VERSION }))
     ];
     if (cloud.vehicle) {
       carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
@@ -3279,6 +3285,7 @@ async function setCarUser(user) {
     for (const record of localRecords) {
       if (recordsById.has(record.id)) continue;
       record.syncPending = true;
+      record.syncPendingVersion = CAR_RECORD_SYNC_VERSION;
       recordsById.set(record.id, record);
       pendingRecords.push(record);
     }
@@ -3292,6 +3299,7 @@ async function setCarUser(user) {
         financeTransactionId: record.financeTransactionId
       });
       delete record.syncPending;
+      delete record.syncPendingVersion;
     }
     saveCarData(); setCarSyncStatus("Dados do veículo sincronizados com sua conta."); renderCarSystem();
   } catch (error) {
@@ -3306,7 +3314,10 @@ async function setCarUser(user) {
 async function refreshCarFromCloud(ownerId) {
   const cloud = await window.supabaseApp.loadVehicleManagement(ownerId);
   if (cloudUser?.id !== ownerId || carCloudUserId !== ownerId || !cloud.vehicle) return;
-  const pendingRecords = carData.records.filter((record) => record.syncPending);
+  const deletedRecordIds = new Set(cloud.deletedRecordIds || []);
+  const pendingRecords = carData.records.filter((record) => record.syncPending === true
+    && record.syncPendingVersion === CAR_RECORD_SYNC_VERSION
+    && !deletedRecordIds.has(record.id));
   carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
   carData.monthlyBudgetCents = Number(cloud.vehicle.monthly_budget_cents || 0);
   if (Array.isArray(cloud.vehicle.expense_types)) carData.expenseTypes = cloud.vehicle.expense_types;
@@ -3423,9 +3434,11 @@ byId("car-record-form").addEventListener("submit", async (event) => {
         financeTransactionId: record.financeTransactionId
       });
       delete record.syncPending;
+      delete record.syncPendingVersion;
     } catch (error) {
       syncFailed = true;
       record.syncPending = true;
+      record.syncPendingVersion = CAR_RECORD_SYNC_VERSION;
       console.error("Não foi possível sincronizar o registro do veículo.", error);
     }
   }

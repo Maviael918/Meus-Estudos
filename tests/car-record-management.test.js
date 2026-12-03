@@ -35,8 +35,9 @@ describe("vehicle record management", () => {
 
   it("keeps locally saved records visible when the cloud upload fails", () => {
     expect(app).toContain("record.syncPending = true");
+    expect(app).toContain("record.syncPendingVersion = CAR_RECORD_SYNC_VERSION");
     expect(app).toMatch(/saveCarData\(\);\s+renderCarSystem\(\);\s+setCarSyncStatus\("Não foi possível sincronizar\./);
-    expect(app).toContain("const pendingRecords = carData.records.filter((record) => record.syncPending)");
+    expect(app).toContain("record.syncPendingVersion === CAR_RECORD_SYNC_VERSION");
     expect(app).toContain("for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record)");
   });
 
@@ -65,9 +66,16 @@ describe("vehicle record management", () => {
     expect(softDeleteMigration).toContain("add column if not exists deleted_at timestamptz");
     expect(softDeleteMigration).toContain("set deleted_at = coalesce(deleted_at, now())");
     expect(softDeleteMigration).not.toContain("delete from public.vehicle_records");
-    expect(client).toContain('.is("deleted_at", null)');
-    expect(app).toContain("...carData.records.filter((record) => record.syncPending)");
+    expect(client).toContain('deletedRecordIds: records.filter((record) => record.deleted_at).map((record) => record.id)');
+    expect(app).toContain("!deletedRecordIds.has(record.id)");
+    expect(app).toContain("...carData.records.filter((record) => record.syncPending === true");
     expect(app).toContain("for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record)");
+  });
+
+  it("discards unversioned stale pending flags from older app versions", () => {
+    expect(app).toContain("const CAR_RECORD_SYNC_VERSION = 2");
+    expect(app).toContain("record.syncPending === true");
+    expect(app).toContain("record.syncPendingVersion === CAR_RECORD_SYNC_VERSION");
   });
 
   it("does not subscribe to optional reminder changes if that table is not installed", () => {

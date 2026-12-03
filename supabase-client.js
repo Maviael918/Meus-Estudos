@@ -196,11 +196,16 @@
       if (!supabase) throw new Error("Supabase não está configurado.");
       const [vehicleResult, recordsResult] = await Promise.all([
         supabase.from("vehicles").select("id,model,plate,monthly_budget_cents,expense_types").eq("owner_id", ownerId).order("created_at").limit(1),
-        supabase.from("vehicle_records").select("id,vehicle_id,record_type,expense_category,description,amount_cents,due_date,status,finance_transaction_id").eq("owner_id", ownerId).is("deleted_at", null).order("due_date", { ascending: false })
+        supabase.from("vehicle_records").select("id,vehicle_id,record_type,expense_category,description,amount_cents,due_date,status,finance_transaction_id,deleted_at").eq("owner_id", ownerId).order("due_date", { ascending: false })
       ]);
       if (vehicleResult.error) throw vehicleResult.error;
       if (recordsResult.error) throw recordsResult.error;
-      return { vehicle: vehicleResult.data?.[0] || null, records: recordsResult.data || [] };
+      const records = recordsResult.data || [];
+      return {
+        vehicle: vehicleResult.data?.[0] || null,
+        records: records.filter((record) => !record.deleted_at),
+        deletedRecordIds: records.filter((record) => record.deleted_at).map((record) => record.id)
+      };
     },
     async saveVehicle(values) {
       const supabase = await getClient();
