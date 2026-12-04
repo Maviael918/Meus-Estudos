@@ -65,10 +65,10 @@ O Web Push exige uma chave VAPID, uma tarefa agendada no Supabase e permissão d
 
    ```powershell
    supabase secrets set STUDY_VAPID_PUBLIC_KEY=<chave-publica> STUDY_VAPID_PRIVATE_KEY=<chave-privada> STUDY_VAPID_SUBJECT=mailto:seu-email@exemplo.com --project-ref <project-ref>
-   supabase functions deploy study-notifications --project-ref <project-ref>
+   supabase functions deploy study-notifications --project-ref <project-ref> --no-verify-jwt
    ```
 
-3. No painel do Supabase, habilite as extensões `pg_cron`, `pg_net` e `vault`. No SQL Editor, guarde a URL da função e a chave **Secret API key** (`sb_secret_...`) no Vault, nunca no frontend. Em **Edge Functions → study-notifications → Settings**, deixe **Verify JWT with legacy secret** desativado; a função valida o cabeçalho `apikey` por conta própria.
+3. No painel do Supabase, habilite as extensões `pg_cron`, `pg_net` e `vault`. No SQL Editor, guarde a URL da função e a chave **Secret API key** (`sb_secret_...`) no Vault, nunca no frontend. A função trata a autenticação e autorização dentro do código; por isso, mantenha **Verify JWT with legacy secret** desativado. O parâmetro `--no-verify-jwt` também é necessário na implantação pela CLI para permitir o preflight CORS do botão de teste.
 
    ```sql
    select vault.create_secret(
@@ -97,7 +97,7 @@ O Web Push exige uma chave VAPID, uma tarefa agendada no Supabase e permissão d
    );
    ```
 
-Depois disso, entre na conta pelo app e ative os lembretes desejados na **Central de Sistemas**. Configure a mensagem e a condição de cada regra; o prazo de inatividade começa quando a regra é salva ou quando o sistema é aberto. Reimplante `study-notifications` após atualizar o código do projeto. Se já existir uma tarefa com o mesmo nome no projeto, remova-a com `select cron.unschedule('study-push-every-minute');` antes de criá-la novamente. No iPhone, é necessário adicionar o app à Tela de Início pelo Safari para permitir notificações push.
+Depois disso, entre na conta pelo app e ative os lembretes desejados na **Central de Sistemas**. Configure a mensagem e a condição de cada regra; o prazo de inatividade começa quando a regra é salva ou quando o sistema é aberto. Em **Estudos**, use o botão **Testar notificação** (visível ao lado das opções de lembrete) para validar a permissão, a inscrição do dispositivo e o envio push sem aguardar o intervalo. Reimplante `study-notifications` após atualizar o código do projeto. Se já existir uma tarefa com o mesmo nome no projeto, remova-a com `select cron.unschedule('study-push-every-minute');` antes de criá-la novamente. No iPhone, é necessário adicionar o app à Tela de Início pelo Safari para permitir notificações push.
 
 As regras de vencimento e de inatividade usam o agendamento push descrito acima e podem disparar mesmo com o app fechado.
 

@@ -2141,6 +2141,43 @@ async function saveStudyReminderSettings(event) {
     submit.disabled = false;
   }
 }
+async function testStudyReminderNotification() {
+  const status = byId("study-reminder-settings-status");
+  const button = byId("study-reminder-settings-test");
+  status.textContent = "";
+  status.classList.remove("is-error");
+  if (!cloudUser) {
+    showToast("Entre na sua conta para testar as notificações.");
+    showAuthModal();
+    return;
+  }
+  if (!studyCloudReady) {
+    status.textContent = "Aguarde a sincronização da sua conta.";
+    status.classList.add("is-error");
+    return;
+  }
+  const message = byId("study-reminder-message").value.trim();
+  if (!message || message.length > 240) {
+    status.textContent = "Escreva uma mensagem de até 240 caracteres antes de testar.";
+    status.classList.add("is-error");
+    return;
+  }
+  button.disabled = true;
+  try {
+    if (!await ensureStudyPushSubscription()) return;
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) throw new Error("Não foi possível registrar este dispositivo para notificações.");
+    await window.supabaseApp.testStudyPushNotification(subscription.endpoint, message);
+    status.textContent = "Teste enviado para este dispositivo. Confira se a notificação apareceu.";
+  } catch (error) {
+    console.error("Não foi possível enviar a notificação de teste.", error);
+    status.textContent = error.message || "Falha ao enviar o teste. Confira a configuração do serviço de notificações.";
+    status.classList.add("is-error");
+  } finally {
+    button.disabled = false;
+  }
+}
 function populateStudySubjects() {
   const select = byId("study-subject-filter"); select.replaceChildren();
   const all = document.createElement("option"); all.value = ""; all.textContent = "Todas as matérias"; select.append(all);
@@ -3564,6 +3601,7 @@ byId("study-reminder-toggle").addEventListener("click", toggleStudyReminders);
 byId("study-reminder-settings-toggle").addEventListener("click", toggleStudyReminderSettings);
 byId("study-reminder-settings-form").addEventListener("input", () => { studyReminderSettingsDirty = true; });
 byId("study-reminder-settings-form").addEventListener("submit", saveStudyReminderSettings);
+byId("study-reminder-settings-test").addEventListener("click", testStudyReminderNotification);
 byId("study-reminder-settings-delete").addEventListener("click", deleteStudyReminderSettings);
 byId("notification-reminder-list").addEventListener("click", (event) => {
   const button = event.target.closest("button");

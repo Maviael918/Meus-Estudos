@@ -389,6 +389,24 @@
       if (!supabase) throw new Error("Supabase não está configurado.");
       const { error } = await supabase.from("study_push_subscriptions").delete().eq("endpoint", endpoint);
       if (error) throw error;
+    },
+    async testStudyPushNotification(endpoint, message) {
+      const supabase = await getClient();
+      if (!supabase) throw new Error("Supabase não está configurado.");
+      const { data, error } = await supabase.functions.invoke("study-notifications", {
+        body: { action: "test", endpoint, message }
+      });
+      if (error) {
+        if (error.name === "FunctionsFetchError") {
+          throw new Error("A Edge Function está bloqueando a conexão do navegador. No Supabase, desative “Verify JWT with legacy secret” em study-notifications e reimplante a função com --no-verify-jwt.");
+        }
+        if (error.context instanceof Response) {
+          const responseError = await error.context.json();
+          if (typeof responseError?.error === "string") throw new Error(responseError.error);
+        }
+        throw error;
+      }
+      if (!data?.delivered) throw new Error(data?.error || "O servidor não confirmou o envio do teste.");
     }
   };
 })();

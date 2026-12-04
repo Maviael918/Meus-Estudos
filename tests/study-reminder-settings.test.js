@@ -18,6 +18,28 @@ describe("study reminder settings", () => {
     expect(page).toContain('id="study-reminder-settings-submit"');
   });
 
+  it("sends an authenticated push test to the current device using the edited message", () => {
+    expect(page).toContain('id="study-reminder-settings-test" type="button">Testar notificação');
+    expect(page.indexOf('id="study-reminder-settings-test"')).toBeLessThan(page.indexOf('id="study-reminder-settings"'));
+    expect(app).toContain('byId("study-reminder-settings-test").addEventListener("click", testStudyReminderNotification)');
+    expect(app).toContain("testStudyPushNotification(subscription.endpoint, message)");
+    expect(supabaseClient).toContain('functions.invoke("study-notifications"');
+    expect(supabaseClient).toContain('error.name === "FunctionsFetchError"');
+    expect(supabaseClient).toContain("--no-verify-jwt");
+    expect(notifications).toContain('action !== "test"');
+    expect(notifications).toContain('.eq("owner_id", userData.user.id)');
+    expect(notifications).toContain('title: "Teste de notificação"');
+  });
+
+  it("only records an additional reminder after at least one push is accepted", () => {
+    const rulesDelivery = notifications.slice(
+      notifications.indexOf("const rules = (notificationRules.data || [])"),
+      notifications.indexOf("return jsonResponse({ processed })")
+    );
+    expect(rulesDelivery).toMatch(/if \(!await deliverPush\(subscriptions, payload\)\) continue;[\s\S]*?rpc\("apply_notification_reminder"/);
+    expect(rulesDelivery).toMatch(/if \(!await deliverPush\(subscriptions, payload\)\) continue;[\s\S]*?rpc\("apply_notification_event_reminder"/);
+  });
+
   it("resets the configured reminder deadline when the signed-in app is active", () => {
     expect(migration).toContain("now() + make_interval(hours => reminder_interval_hours)");
     expect(migration).toContain("warning_sent_at = null");

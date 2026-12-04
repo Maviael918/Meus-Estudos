@@ -46,7 +46,20 @@ function addDateDays(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 };
 
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return Response.json(body, { status, headers: corsHeaders });
+}
+
 Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed." }, 405);
+
   const secretKeys: Record<string, string> = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
   const serviceRoleKey = secretKeys.default;
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -56,16 +69,63 @@ Deno.serve(async (request) => {
 
   if (!serviceRoleKey || !supabaseUrl || !publicKey || !privateKey || !subject) {
     console.error("Study notification secrets are incomplete.");
-    return new Response("Notification service is not configured.", { status: 500 });
-  }
-  if (request.headers.get("apikey") !== serviceRoleKey) {
-    return new Response("Unauthorized.", { status: 401 });
+    return jsonResponse({ error: "Notification service is not configured." }, 500);
   }
 
   webpush.setVapidDetails(subject, publicKey, privateKey);
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { autoRefreshToken: false, persistSession: false }
   });
+  const isScheduledRequest = request.headers.get("apikey") === serviceRoleKey;
+  if (!isScheduledRequest) {
+    const accessToken = request.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!accessToken) return jsonResponse({ error: "Entre na sua conta para testar as notificações." }, 401);
+    const { data: userData, error: userError } = await supabase.auth.getUser(accessToken);
+    if (userError || !userData.user) return jsonResponse({ error: "Sua sessão expirou. Entre novamente e tente o teste." }, 401);
+
+    let testRequest: { action?: string; endpoint?: string; message?: string };
+    try {
+      testRequest = await request.json();
+    } catch {
+      return jsonResponse({ error: "Não foi possível ler os dados do teste." }, 400);
+    }
+    const endpoint = testRequest.endpoint?.trim();
+    const message = testRequest.message?.trim();
+    if (testRequest.action !== "test" || !endpoint || !message || message.length > 240) {
+      return jsonResponse({ error: "Informe uma mensagem válida para testar." }, 400);
+    }
+    const { data: subscription, error: subscriptionError } = await supabase.from("study_push_subscriptions")
+      .select("endpoint,p256dh,auth")
+      .eq("owner_id", userData.user.id)
+      .eq("endpoint", endpoint)
+      .maybeSingle();
+    if (subscriptionError) throw subscriptionError;
+    if (!subscription) return jsonResponse({ error: "Este dispositivo não está registrado. Ative os lembretes e tente novamente." }, 404);
+
+    try {
+      await webpush.sendNotification({
+        endpoint: subscription.endpoint,
+        keys: { p256dh: subscription.p256dh, auth: subscription.auth }
+      }, JSON.stringify({
+        title: "Teste de notificação",
+        body: message,
+        tag: "study-reminder-test",
+        url: "./#estudos"
+      }), { TTL: 60 * 60, urgency: "high" });
+    } catch (error) {
+      const statusCode = Number((error as { statusCode?: number })?.statusCode);
+      if (statusCode === 404 || statusCode === 410) {
+        const { error: deleteError } = await supabase.from("study_push_subscriptions")
+          .delete().eq("endpoint", subscription.endpoint).eq("owner_id", userData.user.id);
+        if (deleteError) throw deleteError;
+        return jsonResponse({ error: "O serviço de notificações recusou este dispositivo. Ative os lembretes novamente para renovar o cadastro." }, 410);
+      }
+      console.error("Test push delivery failed.", error);
+      return jsonResponse({ error: "O serviço de notificações não aceitou o teste. Verifique as chaves VAPID do servidor." }, 502);
+    }
+    return jsonResponse({ delivered: true });
+  }
+
   const now = new Date().toISOString();
   const [warnings, penalties, notificationRules] = await Promise.all([
     supabase.from("study_reminders").select("owner_id,reminder_message")
@@ -266,28 +326,22 @@ Deno.serve(async (request) => {
       : rule.system_key === "finance" ? "./?systemReminder=finance#financas" : "./?systemReminder=vehicle#carro";
 
     if (rule.condition_type === "inactivity") {
-      const { data, error } = await supabase.rpc("apply_notification_reminder", { p_rule_id: rule.id });
-      if (error) throw error;
-      if (!data?.applied) continue;
       const payload = JSON.stringify({
         title,
-        body: data.reminder_message?.trim() || rule.reminder_message,
+        body: rule.reminder_message,
         tag: `notification-rule-${rule.id}`,
         url
       });
-      if (await deliverPush(subscriptions, payload)) processed++;
+      if (!await deliverPush(subscriptions, payload)) continue;
+      const { data, error } = await supabase.rpc("apply_notification_reminder", { p_rule_id: rule.id });
+      if (error) throw error;
+      if (data?.applied) processed++;
       continue;
     }
 
     const dueDate = addDateDays(saoPauloDate(new Date()), rule.lead_days || 0);
     for (const event of dueEvents) {
-      const { data, error } = await supabase.rpc("apply_notification_event_reminder", {
-        p_rule_id: rule.id,
-        p_event_key: event.key
-      });
-      if (error) throw error;
-      if (!data?.applied) continue;
-      const body = [data.reminder_message?.trim() || rule.reminder_message, event.description, `Vencimento: ${dueDate}`]
+      const body = [rule.reminder_message, event.description, `Vencimento: ${dueDate}`]
         .filter(Boolean).join(" · ");
       const payload = JSON.stringify({
         title,
@@ -295,9 +349,15 @@ Deno.serve(async (request) => {
         tag: `notification-rule-${rule.id}-${event.key}`,
         url
       });
-      if (await deliverPush(subscriptions, payload)) processed++;
+      if (!await deliverPush(subscriptions, payload)) continue;
+      const { data, error } = await supabase.rpc("apply_notification_event_reminder", {
+        p_rule_id: rule.id,
+        p_event_key: event.key
+      });
+      if (error) throw error;
+      if (data?.applied) processed++;
     }
   }
 
-  return Response.json({ processed });
+  return jsonResponse({ processed });
 });
