@@ -625,12 +625,40 @@ function savePersonalFinanceTransactions() {
   }
 }
 
-function renderPersonalFinance() {
-  const selectedMonth = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
-  const monthTransactions = personalFinanceTransactions.filter((item) => item.date.slice(0, 7) === selectedMonth);
+// Totais puros de Finanças para um mês (mesmos filtros de renderPersonalFinance).
+// Usado também pelo resumo da Central; não soma o gasto do carro por fora:
+// os gastos do carro já estão dentro de personalFinanceTransactions.
+function computePersonalFinanceMonthlyTotals(month) {
+  const monthTransactions = personalFinanceTransactions.filter((item) => item.date.slice(0, 7) === month);
   const incomeCents = monthTransactions.filter((item) => item.type === "income" && item.status === "received").reduce((sum, item) => sum + item.amountCents, 0);
   const expenseCents = monthTransactions.filter((item) => item.type === "expense" && item.status === "paid").reduce((sum, item) => sum + item.amountCents, 0);
   const totalBalanceCents = personalFinanceAccounts.filter((item) => !item.archived && item.includeInTotal).reduce((sum, item) => sum + accountBalanceCents(item.id), 0);
+  return { month, incomeCents, expenseCents, balanceCents: incomeCents - expenseCents, totalBalanceCents };
+}
+
+const CENTRAL_FINANCE_SUMMARY_FALLBACK = "Organize contas, despesas, receitas e metas";
+
+function updateCentralFinanceSummary() {
+  const summary = byId("central-finance-summary");
+  if (!summary) return;
+  if (financeCloudUserId && !financeCloudReady) {
+    summary.textContent = "Carregando dados financeiros...";
+    return;
+  }
+  // A Central sempre fixa o mês atual, independente do filtro #personal-finance-month.
+  const totals = computePersonalFinanceMonthlyTotals(localDateInputValue().slice(0, 7));
+  if (!totals.incomeCents && !totals.expenseCents) {
+    summary.textContent = CENTRAL_FINANCE_SUMMARY_FALLBACK;
+    return;
+  }
+  summary.textContent = `Saldo do mês ${formatBRL(totals.balanceCents)} · Despesas ${formatBRL(totals.expenseCents)}`;
+}
+
+function renderPersonalFinance() {
+  const selectedMonth = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
+  const monthTransactions = personalFinanceTransactions.filter((item) => item.date.slice(0, 7) === selectedMonth);
+  const { incomeCents, expenseCents, totalBalanceCents } = computePersonalFinanceMonthlyTotals(selectedMonth);
+  updateCentralFinanceSummary();
   byId("personal-finance-total-balance").textContent = formatBRL(totalBalanceCents);
   byId("personal-finance-income").textContent = formatBRL(incomeCents);
   byId("personal-finance-expense").textContent = formatBRL(expenseCents);
@@ -747,20 +775,48 @@ function renderPersonalFinance() {
   }
 }
 
-function openFinanceSystem() {
+let currentSection = "central";
+const sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro" };
+
+// Roteador central de navegação (Fase 1): único ponto que troca de seção.
+// Limpa finance-view/car-view/finance-mode antes de ativar a seção pedida,
+// para que Carro -> Finanças não deixe as duas classes ativas ao mesmo tempo.
+function showSection(section) {
+  const normalized = ["central", "estudos", "financas", "carro"].includes(section) ? section : "central";
   const mainContent = document.querySelector(".main-content");
-  mainContent.classList.remove("central-view", "study-view");
-  mainContent.classList.add("finance-view");
-  document.querySelector(".app-shell").classList.add("finance-mode");
+  const appShell = document.querySelector(".app-shell");
+  mainContent.classList.remove("finance-view", "car-view");
+  appShell.classList.remove("finance-mode");
+  if (normalized === "financas") {
+    mainContent.classList.add("finance-view");
+    appShell.classList.add("finance-mode");
+  } else if (normalized === "carro") {
+    mainContent.classList.add("car-view");
+  }
+  document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.hash === `#${normalized}`));
+  const breadcrumbTitle = document.querySelector(".breadcrumb strong");
+  if (breadcrumbTitle) breadcrumbTitle.textContent = sectionTitles[normalized];
+  if (normalized === "financas") setActiveReminderSystem("finance");
+  else if (normalized === "carro") setActiveReminderSystem("vehicle");
+  else setActiveReminderSystem("study");
+  if (normalized === "financas") {
+    renderFinanceSettings();
+    showFinanceView("overview");
+    renderPersonalFinance();
+  } else if (normalized === "carro") {
+    showCarView("dashboard");
+    renderCarSystem();
+  } else {
+    renderStudy();
+  }
   syncStudyTimerState();
-  document.querySelectorAll(".nav-link").forEach((item) => item.classList.toggle("active", item.hash === "#central"));
-  document.querySelector('.nav-link[href="#central"]').lastChild.textContent = " â Voltar à Central";
-  document.querySelector(".breadcrumb").firstChild.textContent = "Sistemas pessoais ";
-  document.querySelector(".breadcrumb strong").textContent = "Finanças";
-  window.location.hash = "financas";
-  renderFinanceSettings();
-  showFinanceView("overview");
-  renderPersonalFinance();
+  currentSection = normalized;
+  // Só escreve o hash quando ele difere: o listener de hashchange ignora o
+  // próprio hash que showSection acabou de definir (section === currentSection),
+  // então não há loop de reentrada.
+  if (window.location.hash !== `#${normalized}`) window.location.hash = normalized;
+  if (normalized === "estudos") byId("estudos").scrollIntoView({ behavior: "smooth", block: "start" });
+  else window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 function setFinanceDarkTheme(enabled) {
@@ -1275,6 +1331,9 @@ function applyPersonalFinanceCloudData(data, accountRows = data.accounts, catego
     incomeNature: item.income_nature,
     recurrence: item.recurrence,
     recurringParentId: item.recurring_parent_id,
+    sourceSystem: item.source_system || null,
+    sourceRecordId: item.source_record_id || null,
+    idempotencyKey: item.idempotency_key || null,
     receiptPath: item.receipt_path,
     notes: item.notes,
     debtId: item.debt_id,
@@ -2390,12 +2449,7 @@ async function handleAuthSubmit(event) {
   finally { submit.disabled = false; }
 }
 function openFinanceSystem() {
-  const mainContent = document.querySelector(".main-content");
-  mainContent.classList.add("finance-view"); document.querySelector(".app-shell").classList.add("finance-mode");
-  setActiveReminderSystem("finance");
-  syncStudyTimerState();
-  syncStudyTimerState();
-  window.location.hash = "financas"; renderFinanceSettings(); showFinanceView("overview"); renderPersonalFinance();
+  showSection("financas");
 }
 
 byId("finance-retry-sync").addEventListener("click", () => {
@@ -3224,7 +3278,7 @@ function editCarRecord(recordId) {
   byId("car-record-amount").value = (Number(record.amountCents) / 100).toFixed(2);
   byId("car-record-date").value = record.date;
   byId("car-record-status").value = record.status;
-  byId("car-send-finance").checked = Boolean(record.financeTransactionId || record.sentToFinance);
+  byId("car-send-finance").checked = Boolean(record.sentToFinance);
   byId("car-record-form").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
@@ -3238,53 +3292,217 @@ function resetCarRecordForm() {
   byId("car-send-finance").checked = true;
 }
 
-async function syncCarRecordFinance(record, shouldSend) {
-  const financeTransactionId = record.financeTransactionId;
-  if (shouldSend && !financeTransactionId) {
-    record.financeTransactionId = await sendCarRecordToFinance(record);
-    record.sentToFinance = true;
-    return;
-  }
+// Sincronização central de Finanças (Fase 1): único ponto que cria, atualiza
+// em place ou anula um lançamento financeiro a partir de outro sistema.
+// Idempotência: idempotencyKey = sourceSystem + ":" + sourceRecordId
+// (ex.: "vehicle:<uuid do registro do carro>"). O mesmo par nunca cria dois
+// lançamentos: cria só se não houver lançamento vinculado, atualiza o
+// existente em place (reativando-o com deleted_at = null se foi soft-deletado)
+// e anula por soft-delete, de forma idempotente. Chamadas simultâneas com a
+// mesma chave compartilham a mesma Promise em voo (financeSyncInflight).
+const financeSyncInflight = new Map();
 
-  if (shouldSend && financeTransactionId) {
-    const values = {
-      amount_cents: record.amountCents,
-      transaction_date: record.date,
-      due_date: record.date,
+function financeEntryIdempotencyKey(sourceSystem, sourceRecordId) {
+  return `${sourceSystem}:${sourceRecordId}`;
+}
+
+function truncateFinanceEntryDescription(description) {
+  if (description === null || description === undefined) return null;
+  return String(description).slice(0, 80);
+}
+
+function isMissingFinanceSourceColumn(error) {
+  return error?.code === "PGRST204" || /source_system|source_record_id|idempotency_key/.test(error?.message || "");
+}
+
+function isMissingFinanceEntry(error) {
+  return error?.code === "PGRST116" || /contains 0 rows/i.test(error?.message || "");
+}
+
+async function syncFinanceEntryFromSource(sourceSystem, sourceRecordId, options = {}) {
+  const idempotencyKey = financeEntryIdempotencyKey(sourceSystem, sourceRecordId);
+  if (financeSyncInflight.has(idempotencyKey)) return financeSyncInflight.get(idempotencyKey);
+  const task = (async () => {
+    const action = options.action || "upsert";
+    const description = truncateFinanceEntryDescription(options.description ?? null);
+    const status = options.status || (options.transactionType === "income" ? "received" : "paid");
+    const findLinked = () => personalFinanceTransactions.find((item) => item.idempotencyKey === idempotencyKey
+      || (item.sourceSystem === sourceSystem && item.sourceRecordId === sourceRecordId));
+    let linked = findLinked();
+    if (!linked && options.existingTransactionId) {
+      linked = personalFinanceTransactions.find((item) => item.id === options.existingTransactionId);
+    }
+
+    if (action === "void") {
+      const transactionId = linked?.id || options.existingTransactionId || null;
+      if (!transactionId) return { transactionId: null, state: "voided" };
+      if (financeCloudUserId) {
+        try {
+          await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", transactionId, {
+            deleted_at: new Date().toISOString()
+          });
+        } catch (error) {
+          if (!isMissingFinanceEntry(error)) throw error;
+          // A linha já não existe na nuvem: anulação idempotente, nada a fazer lá.
+        }
+      }
+      const index = personalFinanceTransactions.findIndex((item) => item.id === transactionId);
+      if (index >= 0) personalFinanceTransactions.splice(index, 1);
+      savePersonalFinanceTransactions();
+      renderPersonalFinance();
+      return { transactionId, state: "voided" };
+    }
+
+    const amountCents = Number(options.amountCents);
+    if (!Number.isSafeInteger(amountCents) || amountCents < 1) {
+      throw new Error("Informe um valor válido para o lançamento financeiro.");
+    }
+    const transactionDate = options.transactionDate;
+    const dueDate = options.dueDate || transactionDate;
+    if (!transactionDate) throw new Error("Informe a data do lançamento financeiro.");
+    // Atualização em place: só valor/data/vencimento/descrição/status/notas
+    // (e deleted_at = null para reativar). Não inclui account_id/category_id/
+    // subcategory_id/payment_method/natures: não sobrescreve conta/categoria.
+    const updateValues = {
+      amount_cents: amountCents,
+      transaction_date: transactionDate,
+      due_date: dueDate,
+      description,
+      status,
+      notes: options.notes ?? linked?.notes ?? null,
+      deleted_at: null
+    };
+
+    // O lançamento vinculado existe na nuvem mas não na lista local
+    // (ex.: foi soft-deletado em Finanças): reativa em place em vez de criar outro.
+    // Se a linha nunca existiu na nuvem (ex.: UUID local de visitante), descarta
+    // o id obsoleto e cria um lançamento novo abaixo.
+    if (!linked && options.existingTransactionId && financeCloudUserId) {
+      const cloudRow = await window.supabaseApp.getPersonalFinanceRow("finance_transactions", options.existingTransactionId).catch(() => null);
+      if (cloudRow) {
+        await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", cloudRow.id, updateValues);
+        const revived = {
+          id: cloudRow.id, type: cloudRow.transaction_type || options.transactionType || "expense",
+          amountCents, date: transactionDate, dueDate, status, description, notes: updateValues.notes,
+          accountId: cloudRow.account_id ?? options.accountId ?? null,
+          categoryId: cloudRow.category_id ?? null, categoryName: cloudRow.category_name || "Carro",
+          subcategoryId: cloudRow.subcategory_id ?? null, subcategoryName: cloudRow.subcategory_name || "",
+          paymentMethod: cloudRow.payment_method ?? options.paymentMethod ?? null,
+          expenseNature: cloudRow.expense_nature ?? options.expenseNature ?? null,
+          incomeNature: cloudRow.income_nature ?? options.incomeNature ?? null,
+          recurrence: "once", sourceSystem, sourceRecordId, idempotencyKey
+        };
+        personalFinanceTransactions.unshift(revived);
+        savePersonalFinanceTransactions();
+        renderPersonalFinance();
+        return { transactionId: revived.id, state: "active" };
+      }
+    }
+
+    if (linked) {
+      let cloudRowMissing = false;
+      if (financeCloudUserId) {
+        try {
+          await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", linked.id, updateValues);
+        } catch (error) {
+          if (!isMissingFinanceEntry(error)) throw error;
+          cloudRowMissing = true;
+        }
+      }
+      if (!cloudRowMissing) {
+        Object.assign(linked, {
+          amountCents, date: transactionDate, dueDate, description, status,
+          notes: updateValues.notes, sourceSystem, sourceRecordId, idempotencyKey
+        });
+        savePersonalFinanceTransactions();
+        renderPersonalFinance();
+        return { transactionId: linked.id, state: "active" };
+      }
+      // A linha sumiu da nuvem: descarta o vínculo obsoleto e cria um novo lançamento.
+      personalFinanceTransactions = personalFinanceTransactions.filter((item) => item.id !== linked.id);
+      linked = null;
+    }
+
+    // Cria somente se não houver lançamento vinculado (idempotência local).
+    const transactionId = createFinanceItemId();
+    const createValues = {
+      id: transactionId, transaction_type: options.transactionType || "expense", amount_cents: amountCents,
+      transaction_date: transactionDate, due_date: dueDate, description, status,
+      account_id: options.accountId ?? null, category_id: options.categoryId ?? null,
+      subcategory_id: options.subcategoryId ?? null, payment_method: options.paymentMethod ?? null,
+      expense_nature: options.expenseNature ?? null, income_nature: options.incomeNature ?? null,
+      recurrence: "once", notes: options.notes ?? null,
+      source_system: sourceSystem, source_record_id: sourceRecordId, idempotency_key: idempotencyKey
+    };
+    let transaction;
+    try {
+      transaction = await insertFinanceCloudRow("finance_transactions", createValues);
+    } catch (error) {
+      // Migração 20261206010000 ainda não aplicada na nuvem: as colunas
+      // source_* não existem; tenta de novo sem elas (o vínculo continua
+      // garantido localmente e por vehicle_records.finance_transaction_id).
+      if (financeCloudUserId && isMissingFinanceSourceColumn(error)) {
+        const { source_system, source_record_id, idempotency_key, ...legacyValues } = createValues;
+        transaction = await insertFinanceCloudRow("finance_transactions", legacyValues);
+      } else throw error;
+    }
+    const created = {
+      id: transaction.id || transactionId, type: transaction.transaction_type || createValues.transaction_type,
+      amountCents, date: transaction.transaction_date || transactionDate,
+      dueDate: transaction.due_date || dueDate, status: transaction.status || status,
+      description: transaction.description ?? description, notes: transaction.notes ?? createValues.notes,
+      accountId: transaction.account_id ?? createValues.account_id,
+      categoryId: transaction.category_id ?? null,
+      categoryName: transaction.category_name || (sourceSystem === "vehicle" ? "Carro" : ""),
+      subcategoryId: transaction.subcategory_id ?? null, subcategoryName: transaction.subcategory_name || "",
+      paymentMethod: transaction.payment_method ?? createValues.payment_method,
+      expenseNature: transaction.expense_nature ?? null, incomeNature: transaction.income_nature ?? null,
+      recurrence: "once", sourceSystem, sourceRecordId, idempotencyKey
+    };
+    personalFinanceTransactions.unshift(created);
+    savePersonalFinanceTransactions();
+    renderPersonalFinance();
+    return { transactionId: created.id, state: "active" };
+  })();
+  financeSyncInflight.set(idempotencyKey, task);
+  try {
+    return await task;
+  } finally {
+    if (financeSyncInflight.get(idempotencyKey) === task) financeSyncInflight.delete(idempotencyKey);
+  }
+}
+
+// O vínculo do carro só é "enviado" quando o lançamento existe de fato
+// nos dados de Finanças carregados. Se a nuvem ainda não foi carregada,
+// não dá para verificar: mantém o vínculo até a verificação.
+function carRecordFinanceLinkIsActive(cloudRecord) {
+  if (!cloudRecord.finance_transaction_id) return false;
+  if (financeCloudUserId && !financeCloudReady) return true;
+  return personalFinanceTransactions.some((item) => item.id === cloudRecord.finance_transaction_id);
+}
+
+async function syncCarRecordFinance(record, shouldSend) {
+  if (shouldSend) {
+    const result = await syncFinanceEntryFromSource("vehicle", record.id, {
+      action: "upsert",
+      transactionType: "expense",
+      amountCents: record.amountCents,
+      transactionDate: record.date,
+      dueDate: record.date,
       description: `[Carro] ${carRecordDescription(record)}`,
       status: record.status === "paid" ? "paid" : "pending",
-      notes: `Registro do veículo: ${record.expenseCategory || carRecordLabel(record.type)}`
-    };
-    if (financeCloudUserId) await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", financeTransactionId, values);
-    const localTransaction = personalFinanceTransactions.find((item) => item.id === financeTransactionId);
-    if (localTransaction) Object.assign(localTransaction, {
-      amountCents: record.amountCents,
-      date: record.date,
-      dueDate: record.date,
-      description: values.description,
-      status: values.status,
-      notes: values.notes
+      notes: `Registro do veículo: ${record.expenseCategory || carRecordLabel(record.type)}`,
+      existingTransactionId: record.financeTransactionId || null
     });
-    if (localTransaction) {
-      savePersonalFinanceTransactions();
-      renderPersonalFinance();
-    }
-    record.sentToFinance = true;
+    record.financeTransactionId = result.transactionId;
+    record.sentToFinance = result.state === "active";
     return;
   }
-
-  if (!shouldSend && financeTransactionId) {
-    if (financeCloudUserId) {
-      await window.supabaseApp.updatePersonalFinanceRow("finance_transactions", financeTransactionId, {
-        deleted_at: new Date().toISOString()
-      });
-    }
-    const index = personalFinanceTransactions.findIndex((item) => item.id === financeTransactionId);
-    if (index >= 0) {
-      personalFinanceTransactions.splice(index, 1);
-      savePersonalFinanceTransactions();
-      renderPersonalFinance();
-    }
+  const result = await syncFinanceEntryFromSource("vehicle", record.id, {
+    action: "void",
+    existingTransactionId: record.financeTransactionId || null
+  });
+  if (result.state === "voided") {
     record.financeTransactionId = null;
     record.sentToFinance = false;
   }
@@ -3336,13 +3554,7 @@ function setCarSyncStatus(message, failed = false) {
 }
 
 function openCarSystem() {
-  const main = document.querySelector(".main-content");
-  main.classList.remove("finance-view"); main.classList.add("car-view");
-  setActiveReminderSystem("vehicle");
-  syncStudyTimerState();
-  syncStudyTimerState();
-  document.querySelector(".app-shell").classList.remove("finance-mode");
-  window.location.hash = "carro"; showCarView("dashboard"); renderCarSystem();
+  showSection("carro");
 }
 
 async function ensureCarCloudVehicle() {
@@ -3401,7 +3613,7 @@ async function setCarUser(user) {
     const cloudRecords = cloud.records.map((record) => ({
       id: record.id, type: record.record_type, expenseCategory: record.expense_category || carRecordLabel(record.record_type),
       description: record.description, amountCents: Number(record.amount_cents), date: record.due_date,
-      status: record.status, financeTransactionId: record.finance_transaction_id || null, sentToFinance: Boolean(record.finance_transaction_id)
+      status: record.status, financeTransactionId: record.finance_transaction_id || null, sentToFinance: carRecordFinanceLinkIsActive(record)
     }));
     const recordsById = new Map(cloudRecords.map((record) => [record.id, record]));
     const pendingRecords = [];
@@ -3453,7 +3665,7 @@ async function refreshCarFromCloud(ownerId) {
     date: record.due_date,
     status: record.status,
     financeTransactionId: record.finance_transaction_id || null,
-    sentToFinance: Boolean(record.finance_transaction_id)
+    sentToFinance: carRecordFinanceLinkIsActive(record)
   })]));
   for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record);
   carData.records = [...recordsById.values()];
@@ -3462,20 +3674,6 @@ async function refreshCarFromCloud(ownerId) {
   renderCarSystem();
 }
 
-async function sendCarRecordToFinance(record) {
-  const transaction = await insertFinanceCloudRow("finance_transactions", {
-    id: createFinanceItemId(), transaction_type: "expense", amount_cents: record.amountCents,
-    transaction_date: record.date, due_date: record.date, description: `[Carro] ${carRecordDescription(record)}`,
-    status: record.status === "paid" ? "paid" : "pending", recurrence: "once", notes: `Registro do veículo: ${record.expenseCategory || carRecordLabel(record.type)}`
-  });
-  personalFinanceTransactions.unshift({
-    id: transaction.id, type: "expense", amountCents: record.amountCents, date: record.date, dueDate: record.date,
-    status: record.status === "paid" ? "paid" : "pending", description: transaction.description, notes: transaction.notes,
-    recurrence: "once", categoryId: null, categoryName: "Carro", subcategoryId: null, subcategoryName: ""
-  });
-  savePersonalFinanceTransactions(); renderPersonalFinance();
-  return transaction.id;
-}
 
 byId("car-show-dashboard").addEventListener("click", () => showCarView("dashboard"));
 byId("car-show-settings").addEventListener("click", () => showCarView("settings"));
@@ -3541,11 +3739,17 @@ byId("car-record-form").addEventListener("submit", async (event) => {
   });
   if (!isEditing) carData.records.push(record);
   saveCarData();
+  // Desabilita o envio enquanto a sincronização está em voo: sem duplo
+  // submit e sem uma segunda chamada criando outro lançamento financeiro.
+  const submitButton = byId("car-record-submit");
+  submitButton.disabled = true;
   let syncFailed = false;
+  let financeSyncFailed = false;
   try {
     await syncCarRecordFinance(record, byId("car-send-finance").checked);
   } catch (error) {
     syncFailed = true;
+    financeSyncFailed = true;
     console.error("Não foi possível sincronizar o lançamento vinculado em Finanças.", error);
   }
   if (cloudUser) {
@@ -3566,6 +3770,18 @@ byId("car-record-form").addEventListener("submit", async (event) => {
     }
   }
   saveCarData();
+  submitButton.disabled = false;
+  if (financeSyncFailed) {
+    // Falha só em Finanças: não limpa o formulário nem activeCarRecordId.
+    // O registro continua em edição, então a nova tentativa atualiza o
+    // mesmo registro (e o mesmo lançamento, pela chave de idempotência)
+    // em vez de criar um segundo registro.
+    renderCarSystem();
+    byId("car-record-category").value = record.expenseCategory;
+    setCarSyncStatus("Registro salvo, mas o lançamento em Finanças não foi sincronizado.", true);
+    showToast("Registro salvo, mas o lançamento em Finanças não foi sincronizado. Confira a conexão e tente novamente.");
+    return;
+  }
   resetCarRecordForm();
   renderCarSystem();
   if (syncFailed) {
@@ -3621,16 +3837,19 @@ byId("notification-rule-cancel").addEventListener("click", () => byId("notificat
 byId("study-answer-key").addEventListener("click", revealStudyAnswer);
 byId("study-next-question").addEventListener("click", () => { if (activeStudyQuestion) startAdminPractice(); });
 byId("study-question-modal").addEventListener("click", (event) => { if (event.target === byId("study-question-modal")) closeStudyQuestion(); });
-byId("open-my-studies").addEventListener("click", () => { setActiveReminderSystem("study"); syncStudyTimerState(); byId("estudos").scrollIntoView({ behavior: "smooth", block: "start" }); });
-byId("open-finances").addEventListener("click", openFinanceSystem);
-byId("open-car-system").addEventListener("click", openCarSystem);
-byId("finance-back-to-central").addEventListener("click", () => { document.querySelector(".main-content").classList.remove("finance-view"); document.querySelector(".app-shell").classList.remove("finance-mode"); window.location.hash = "central"; setActiveReminderSystem("study"); syncStudyTimerState(); });
-byId("car-back-to-central").addEventListener("click", () => { document.querySelector(".main-content").classList.remove("car-view"); window.location.hash = "central"; setActiveReminderSystem("study"); syncStudyTimerState(); });
+byId("open-my-studies").addEventListener("click", () => showSection("estudos"));
+byId("open-finances").addEventListener("click", () => showSection("financas"));
+byId("open-car-system").addEventListener("click", () => showSection("carro"));
+byId("finance-back-to-central").addEventListener("click", () => showSection("central"));
+byId("car-back-to-central").addEventListener("click", () => showSection("central"));
 document.querySelectorAll(".nav-link").forEach((link) => link.addEventListener("click", (event) => {
-  if (link.hash === "#financas") { event.preventDefault(); openFinanceSystem(); }
-  else if (link.hash === "#carro") { event.preventDefault(); openCarSystem(); }
-  else if (link.hash === "#central" || link.hash === "#estudos") { document.querySelector(".main-content").classList.remove("finance-view", "car-view"); document.querySelector(".app-shell").classList.remove("finance-mode"); setActiveReminderSystem("study"); syncStudyTimerState(); }
+  event.preventDefault();
+  showSection(link.hash.replace("#", "") || "central");
 }));
+window.addEventListener("hashchange", () => {
+  const section = window.location.hash.replace("#", "") || "central";
+  if (section !== currentSection) showSection(section);
+});
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (!byId("study-help-modal").classList.contains("hidden")) closeStudyHelp();
@@ -3645,6 +3864,7 @@ savePersonalFinanceAccounts(); savePersonalFinanceCategories(); savePersonalFina
 renderFinanceTransactionTypeFields(); renderFinanceSettings(); renderPersonalFinance();
 byId("car-record-date").value = localDateInputValue(); renderCarSystem();
 populateStudySubjects(); renderStudy(); setAccountButton();
+updateCentralFinanceSummary();
 startBrasiliaClock();
 setupAppInstallation();
 registerAppServiceWorker();
@@ -3663,14 +3883,16 @@ initializeSupabase().then(() => {
   syncStudyTimerState();
   const systemReminder = new URLSearchParams(window.location.search).get("systemReminder");
   if (systemReminder === "finance") {
-    openFinanceSystem();
+    showSection("financas");
     window.history.replaceState(null, "", `${window.location.pathname}#financas`);
   } else if (systemReminder === "vehicle") {
-    openCarSystem();
+    showSection("carro");
     window.history.replaceState(null, "", `${window.location.pathname}#carro`);
+  } else if (window.location.hash) {
+    showSection(window.location.hash.replace("#", "") || "central");
   }
   if (!new URLSearchParams(window.location.search).has("studyReminder")) return;
   window.history.replaceState(null, "", `${window.location.pathname}#estudos`);
-  byId("estudos").scrollIntoView({ behavior: "smooth", block: "start" });
+  showSection("estudos");
   startAdminPractice();
 });
