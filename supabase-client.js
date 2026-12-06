@@ -67,6 +67,14 @@
       if (error) throw error;
       return data;
     },
+    async getPersonalFinanceRow(table, id) {
+      const supabase = await getClient();
+      if (!supabase) throw new Error("Supabase não está configurado.");
+      if (!["finance_accounts", "finance_categories", "finance_subcategories", "finance_transactions", "finance_debts", "finance_debt_installments", "finance_debt_payments", "finance_budgets", "finance_goals", "finance_goal_contributions"].includes(table)) throw new Error("Tabela de Finanças inválida.");
+      const { data, error } = await supabase.from(table).select("*").eq("id", id).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
     async deletePersonalFinanceRow(table, id) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");
