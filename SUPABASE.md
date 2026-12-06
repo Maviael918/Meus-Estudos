@@ -18,6 +18,10 @@ O sistema de Estudos salva o progresso em `public.study_progress`. O módulo sep
 
 O progresso de visitantes fica no navegador. Ao entrar, ele é sincronizado com a conta se ainda não houver progresso remoto. Execute primeiro a migração de `study_progress`: ela copia os selos existentes do antigo estado do jogo antes que a migração seguinte apague os dados da cidade e da economia fictícia.
 
+## Gamificação (Fase 2) — sem migração
+
+Níveis, sequência de dias, missões diárias, desafio relâmpago, flashcards e comemoração de selos não precisam de migração: níveis derivam do saldo de pontos (`studyLevel`, 100 XP por nível), a sequência usa os campos existentes de `study_progress.progress.achievements`, e as missões vivem em duas chaves novas dentro desse mesmo JSONB (`missionDay` e `missionsToday`), normalizadas por `normalizeStudyProgress()` sem zerar dados antigos. Os pontos continuam vindo só das respostas (0/2/4 via `record_study_answer`) e do tempo (+15 a cada 30 min); nenhuma função nova de pontos foi criada.
+
 ## Manter Finanças pessoais
 
 Para habilitar também o módulo independente de Finanças pessoais, execute estas migrações na ordem indicada:

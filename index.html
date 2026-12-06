@@ -130,6 +130,8 @@
               <label class="auth-label" for="study-subject-filter">Escolha uma matéria</label>
               <select class="study-subject-select" id="study-subject-filter"><option value="">Todas as matérias</option></select>
               <button class="primary-button study-start-button" id="start-study-practice" type="button">Começar a estudar <span>→</span></button>
+              <button class="subtle-button study-challenge-button" id="start-study-challenge" type="button">⏱ Desafio relâmpago · 5 min</button>
+              <button class="subtle-button study-flashcard-button" id="start-study-flashcards" type="button">🗂 Flashcards</button>
               <button class="text-button study-reminder-button" id="study-reminder-toggle" type="button" aria-pressed="false">Ativar lembretes</button>
               <button class="text-button study-reminder-settings-toggle" id="study-reminder-settings-toggle" type="button" aria-expanded="false" aria-controls="study-reminder-settings">⚙ Configurar notificações</button>
               <button class="primary-button" id="study-reminder-settings-test" type="button">Testar notificação</button>
@@ -159,6 +161,10 @@
           </section>
           <section class="study-achievements-panel panel" aria-labelledby="study-achievements-title">
             <div class="section-heading"><div><p class="eyebrow">SEU PROGRESSO</p><h2 id="study-achievements-title">Conquistas de estudos 🏅</h2></div></div>
+            <div class="study-level-panel" aria-label="Nível de estudo">
+              <div class="study-level-info"><span class="study-level-badge" id="study-level-label">Nível 1</span><span id="study-level-xp-text">0 / 100 XP</span></div>
+              <div class="progress-track study-level-track"><span id="study-level-progress"></span></div>
+            </div>
             <div class="study-achievement-layout">
               <div class="achievement-grid" id="achievement-grid" aria-label="Selos de conquistas de estudos"></div>
               <aside class="right-column">
@@ -170,12 +176,18 @@
                   <div class="progress-track"><span id="mission-progress"></span></div>
                   <div class="reward"><span>📚</span> <span id="mission-reward-label">Progresso geral:</span> <strong id="mission-reward">0 respostas</strong></div>
                 </section>
+                <section class="daily-missions-card panel" aria-labelledby="daily-missions-title">
+                  <div class="section-heading"><div><p class="eyebrow">HOJE</p><h3 id="daily-missions-title">Missões do dia 🎯</h3></div></div>
+                  <ul class="daily-missions-list" id="daily-missions-list"></ul>
+                  <p class="daily-missions-note">As missões não dão pontos extras: os pontos continuam vindo das respostas certas e do tempo de estudo.</p>
+                </section>
                 <section class="quick-report panel">
                   <div class="quick-title"><h3>Meu progresso</h3><span class="report-period">ESTUDOS</span></div>
                   <div class="report-row"><span>🏅 Selos conquistados</span><strong id="homes-count">0</strong></div>
                   <div class="report-row"><span>✍️ Respostas realizadas</span><strong id="services-count">0</strong></div>
                   <div class="report-row"><span>⭐ Pontos</span><strong id="study-points">0 pontos</strong></div>
                   <div class="report-row"><span>🔥 Melhor sequência</span><strong id="knowledge-count">0 acertos</strong></div>
+                  <div class="report-row"><span>📅 Sequência de dias</span><strong id="study-day-streak">0 dias</strong></div>
                 </section>
               </aside>
             </div>
@@ -343,6 +355,7 @@
           <section><h3>Tempo de estudo</h3><p>O cronômetro conta enquanto a área de Estudos estiver aberta e visível. Ele pausa ao ocultar ou fechar a tela, e concede 15 pontos a cada 30 minutos acumulados.</p></section>
           <section><h3>Lembretes de estudo</h3><p>Personalize a mensagem e o intervalo em Configurar notificações. Abrir Estudos reinicia o prazo. Se não responder nem voltar a Estudos em 30 minutos após o aviso, perde até 4 pontos. Para receber push com o app fechado, entre na sua conta, permita notificações e instale o app quando estiver no iPhone.</p></section>
           <section><h3>Continue no seu ritmo</h3><p>Volte a estudar depois de pelo menos 24 horas para liberar Volta em 24 horas. A coleção também inclui metas de 1 e 100 respostas. Tentativas erradas contam para o total, mas encerram a sequência de acertos.</p></section>
+          <section><h3>Níveis, missões e desafios</h3><p>Cada 100 pontos valem um nível: o nível 1 vai de 0 a 99 pontos, o nível 2 de 100 a 199, e assim por diante. As missões do dia pedem 5 respostas, 3 acertos e 10 minutos de estudo — sem pontos extras por concluí-las. O desafio relâmpago dá 5 minutos para até 10 questões, e os flashcards mostram a pergunta na frente e o gabarito com a explicação no verso.</p></section>
           <section><h3>Seu progresso</h3><p>As conquistas ficam salvas neste dispositivo e podem ser sincronizadas entre dispositivos quando você entrar na sua conta.</p></section>
         </div>
         <button class="primary-button quiz-submit" id="study-help-done" type="button">Entendi, vamos estudar</button>
@@ -365,6 +378,30 @@
         <button class="text-button answer-key-button hidden" id="study-answer-key" type="button">Ver gabarito e explicação</button>
         <button class="primary-button quiz-submit hidden" id="study-next-question" type="button">Próxima questão <span>→</span></button>
         <button class="primary-button quiz-submit" id="study-question-submit" type="button" disabled>Confirmar resposta <span>→</span></button>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="study-badge-modal" role="dialog" aria-modal="true" aria-labelledby="study-badge-title" aria-hidden="true">
+      <div class="quiz-card study-badge-card">
+        <button class="modal-close" id="close-study-badge" type="button" aria-label="Fechar comemoração">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">NOVA CONQUISTA</span><span>SELO</span></div>
+        <div class="study-icon study-badge-icon" id="study-badge-icon" aria-hidden="true">🏅</div>
+        <h2 id="study-badge-title">Novo selo conquistado!</h2>
+        <p class="quiz-intro" id="study-badge-description"></p>
+        <button class="primary-button quiz-submit" id="study-badge-done" type="button">Continuar estudando</button>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="study-flashcard-modal" role="dialog" aria-modal="true" aria-labelledby="study-flashcard-title" aria-hidden="true">
+      <div class="quiz-card study-flashcard-card">
+        <button class="modal-close" id="close-study-flashcard" type="button" aria-label="Fechar flashcards">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject" id="study-flashcard-subject">MATÉRIA</span><span>FLASHCARD</span></div>
+        <div class="study-icon" aria-hidden="true">🗂️</div>
+        <h2 id="study-flashcard-title">Flashcards</h2>
+        <p class="quiz-intro" id="study-flashcard-topic"></p>
+        <div class="question-box"><p id="study-flashcard-front"></p>
+          <div class="study-flashcard-back hidden" id="study-flashcard-back"><p><strong>Resposta:</strong> <span id="study-flashcard-answer"></span></p><p id="study-flashcard-explanation"></p></div>
+        </div>
+        <button class="primary-button quiz-submit" id="study-flashcard-flip" type="button">Virar carta</button>
+        <button class="text-button" id="study-flashcard-next" type="button">Próxima carta →</button>
       </div>
     </div>
     <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-hidden="true">

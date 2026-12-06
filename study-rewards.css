@@ -400,3 +400,188 @@
     font-size: 18px;
   }
 }
+
+/* Fase 2 — gamificação: movimento leve, só transform, sem mexer no layout. */
+@keyframes study-float {
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes study-wiggle {
+  50% { transform: rotate(-3deg); }
+}
+
+@keyframes study-badge-pop {
+  0% { transform: scale(0.92); }
+  50% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.brand-icon,
+.study-timer-icon,
+.study-hub-icon,
+.system-launcher-icon,
+.study-icon {
+  animation: study-float 3.2s ease-in-out infinite;
+}
+
+.achievement-seal-icon {
+  animation: study-wiggle 3.2s ease-in-out infinite;
+}
+
+.study-badge-card {
+  animation: study-badge-pop 0.45s ease-out;
+}
+
+.study-badge-icon svg {
+  width: 44px;
+  height: 44px;
+}
+
+/* Nível / XP */
+.study-level-panel {
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: 1px solid #e0eddf;
+  border-radius: 10px;
+  background: #f2f8f1;
+}
+
+.study-level-info {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.study-level-badge {
+  color: #fff;
+  background: #4f8a5e;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+#study-level-xp-text {
+  color: #5c6e60;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.study-level-track span {
+  background: #4f8a5e;
+}
+
+/* Missões do dia */
+.daily-missions-card {
+  padding: 16px;
+}
+
+.daily-missions-card h3 {
+  margin: 0;
+  color: #2e3e33;
+  font: 800 15px Nunito, sans-serif;
+}
+
+.daily-missions-list {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.daily-mission {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid #e8eee8;
+  border-radius: 10px;
+  background: #fbfdfb;
+}
+
+.daily-mission.is-done {
+  border-color: #cfe4cf;
+  background: #eef6ee;
+}
+
+.daily-mission-check {
+  color: #4f8a5e;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.daily-mission-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.daily-mission-copy strong {
+  color: #2e3e33;
+  font-size: 12px;
+}
+
+.daily-mission-copy small {
+  color: #75867a;
+  font-size: 11px;
+}
+
+.daily-mission-track {
+  grid-column: 1 / -1;
+}
+
+.daily-missions-note {
+  margin: 0;
+  color: #849087;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Desafio e flashcards */
+.study-challenge-button,
+.study-flashcard-button {
+  width: 100%;
+  text-align: left;
+}
+
+.study-flashcard-card .question-box > p {
+  margin-bottom: 0;
+}
+
+.study-flashcard-back {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #e3e9e1;
+}
+
+.study-flashcard-back p {
+  margin: 0 0 8px;
+  color: #66736a;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+.study-flashcard-back p:last-child {
+  margin-bottom: 0;
+}
+
+#study-flashcard-next {
+  margin-top: 10px;
+}
+
+/* Sem movimento para quem prefere movimento reduzido (além da regra global). */
+@media (prefers-reduced-motion: reduce) {
+  .brand-icon,
+  .study-timer-icon,
+  .study-hub-icon,
+  .system-launcher-icon,
+  .study-icon,
+  .achievement-seal-icon,
+  .study-badge-card {
+    animation: none;
+  }
+}

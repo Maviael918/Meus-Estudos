@@ -44,6 +44,11 @@ let systemReminderActivityHeartbeat;
 let selectedAnswer = null;
 let activeStudyQuestion = null;
 let activeStudyModal = null;
+let studyChallenge = null;
+let studyChallengeTimer;
+let studyFlashcardCursor = 0;
+let activeStudyFlashcard = null;
+let dailyMissionMinuteRemainderSeconds = 0;
 let realtimeChannel = null;
 let activeRealtimeUserId = null;
 let realtimeRefreshTimer;
@@ -69,7 +74,7 @@ const studyDateValue = (date = new Date()) => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 function initialStudyProgress() {
-  return { version: 1, adminCursor: 0, achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0 } };
+  return { version: 1, adminCursor: 0, achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0, missionDay: null, missionsToday: { answered: 0, correct: 0, minutes: 0 } } };
 }
 function normalizeStudyProgress(value) {
   if (!value || typeof value !== "object") return initialStudyProgress();
@@ -88,6 +93,12 @@ function normalizeStudyProgress(value) {
       lastResponseAt: typeof achievements.lastResponseAt === "string" && Number.isFinite(Date.parse(achievements.lastResponseAt)) ? achievements.lastResponseAt : null,
       returnedAfter24h: achievements.returnedAfter24h === true, points: nonnegative(achievements.points),
       studySeconds: nonnegative(achievements.studySeconds),
+      missionDay: typeof achievements.missionDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(achievements.missionDay) ? achievements.missionDay : null,
+      missionsToday: {
+        answered: nonnegative(achievements.missionsToday?.answered),
+        correct: nonnegative(achievements.missionsToday?.correct),
+        minutes: nonnegative(achievements.missionsToday?.minutes)
+      },
       studyRemainderSeconds: Number.isSafeInteger(achievements.studyRemainderSeconds) && achievements.studyRemainderSeconds >= 0 && achievements.studyRemainderSeconds < 1800
         ? achievements.studyRemainderSeconds
         : nonnegative(achievements.studySeconds) % 1800
@@ -1431,6 +1442,86 @@ async function setPersonalFinanceUser(user) {
 }
 
 function formatNumber(number) { return new Intl.NumberFormat("pt-BR").format(number); }
+const STUDY_XP_PER_LEVEL = 100;
+function studyLevel(points) {
+  const safePoints = Number.isSafeInteger(points) && points >= 0 ? points : 0;
+  const level = Math.floor(safePoints / STUDY_XP_PER_LEVEL) + 1;
+  const xpInLevel = safePoints % STUDY_XP_PER_LEVEL;
+  return { level, xpInLevel, xpToNextLevel: STUDY_XP_PER_LEVEL - xpInLevel, xpPerLevel: STUDY_XP_PER_LEVEL, totalPoints: safePoints };
+}
+// Missões diárias: metas pequenas ligadas à atividade que já existe (responder,
+// acertar e tempo com o cronômetro). Não concedem pontos extras: os pontos
+// continuam vindo só das respostas (0/2/4) e do tempo de estudo (+15/30 min).
+// O estado vive dentro de study_progress.progress.achievements (JSONB), sem
+// migração: missionDay marca o dia (America/Sao_Paulo) e missionsToday zera
+// quando o dia vira.
+const DAILY_MISSIONS = [
+  { id: "daily-answer-5", title: "Responder 5 questões", description: "Responda 5 questões hoje.", target: 5, kind: "answered" },
+  { id: "daily-correct-3", title: "Acertar 3 questões", description: "Acerte 3 questões hoje.", target: 3, kind: "correct" },
+  { id: "daily-study-10", title: "Estudar 10 minutos", description: "Acumule 10 minutos com o cronômetro hoje.", target: 10, kind: "minutes" }
+];
+function ensureDailyMissions() {
+  const achievements = studyProgress.achievements;
+  const today = studyDateValue();
+  if (achievements.missionDay !== today) {
+    achievements.missionDay = today;
+    achievements.missionsToday = { answered: 0, correct: 0, minutes: 0 };
+    dailyMissionMinuteRemainderSeconds = 0;
+  }
+}
+function getDailyMissions() {
+  ensureDailyMissions();
+  const today = studyProgress.achievements.missionsToday;
+  return DAILY_MISSIONS.map((mission) => {
+    const progress = Math.min(today[mission.kind] || 0, mission.target);
+    return { ...mission, progress, done: progress >= mission.target };
+  });
+}
+function recordDailyMissionAnswer(correct) {
+  ensureDailyMissions();
+  const today = studyProgress.achievements.missionsToday;
+  today.answered++;
+  if (correct) today.correct++;
+}
+function addDailyMissionMinutes(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return;
+  ensureDailyMissions();
+  dailyMissionMinuteRemainderSeconds += seconds;
+  let completed = false;
+  while (dailyMissionMinuteRemainderSeconds >= 60) {
+    dailyMissionMinuteRemainderSeconds -= 60;
+    studyProgress.achievements.missionsToday.minutes++;
+    completed = true;
+  }
+  if (completed) renderDailyMissions();
+}
+function renderDailyMissions() {
+  const list = byId("daily-missions-list");
+  if (!list) return;
+  list.replaceChildren();
+  for (const mission of getDailyMissions()) {
+    const item = document.createElement("li");
+    item.className = `daily-mission${mission.done ? " is-done" : ""}`;
+    const check = document.createElement("span");
+    check.className = "daily-mission-check";
+    check.setAttribute("aria-hidden", "true");
+    check.textContent = mission.done ? "✓" : "○";
+    const copy = document.createElement("div");
+    copy.className = "daily-mission-copy";
+    const title = document.createElement("strong");
+    title.textContent = mission.title;
+    const progress = document.createElement("small");
+    progress.textContent = mission.done ? "Concluída!" : `${formatNumber(mission.progress)} / ${formatNumber(mission.target)}`;
+    copy.append(title, progress);
+    const track = document.createElement("span");
+    track.className = "progress-track daily-mission-track";
+    const bar = document.createElement("span");
+    bar.style.width = `${Math.min(100, mission.progress / mission.target * 100)}%`;
+    track.append(bar);
+    item.append(check, copy, track);
+    list.append(item);
+  }
+}
 function formatBRL(cents) { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100); }
 function showToast(message) {
   const toast = byId("toast"); toast.textContent = message; toast.classList.add("show");
@@ -1551,7 +1642,13 @@ function renderAchievementGallery() {
   byId("homes-count").textContent = `${unlocked} / ${badges.length}`;
   byId("services-count").textContent = formatNumber(studyProgress.achievements.totalAnswered);
   byId("knowledge-count").textContent = `${formatNumber(studyProgress.achievements.bestCorrectStreak)} acertos`;
-  byId("central-study-progress").textContent = `${unlocked} de ${badges.length} selos · ${formatNumber(studyProgress.achievements.totalAnswered)} respostas`;
+  byId("study-day-streak").textContent = `${formatNumber(studyProgress.achievements.activeDayStreak)} ${studyProgress.achievements.activeDayStreak === 1 ? "dia" : "dias"} · melhor ${formatNumber(studyProgress.achievements.bestActiveDayStreak)}`;
+  const level = studyLevel(studyPointBalance);
+  byId("study-level-label").textContent = `Nível ${formatNumber(level.level)}`;
+  byId("study-level-xp-text").textContent = `${formatNumber(level.xpInLevel)} / ${formatNumber(level.xpPerLevel)} XP · faltam ${formatNumber(level.xpToNextLevel)} para o nível ${formatNumber(level.level + 1)}`;
+  byId("study-level-progress").style.width = `${level.xpInLevel / level.xpPerLevel * 100}%`;
+  byId("central-study-progress").textContent = `${unlocked} de ${badges.length} selos · ${formatNumber(studyProgress.achievements.totalAnswered)} respostas · Nível ${formatNumber(level.level)}`;
+  renderDailyMissions();
   const next = badges.find((badge) => !badge.unlocked);
   const missionIcon = byId("mission-icon");
   missionIcon.replaceChildren(createStudyIcon(next?.icon || "award", "mission-svg"));
@@ -1590,9 +1687,10 @@ function recordStudyResponse(question, correct) {
   progress.bestActiveDayStreak = Math.max(progress.bestActiveDayStreak, progress.activeDayStreak); progress.lastActiveDate = today;
   if (progress.lastResponseAt && now.getTime() - Date.parse(progress.lastResponseAt) >= 86400000) progress.returnedAfter24h = true;
   progress.lastResponseAt = now.toISOString();
+  recordDailyMissionAnswer(correct);
   const newlyUnlocked = getStudyAchievements().find((badge) => badge.unlocked && !before.has(badge.id));
   renderAchievementGallery(); saveStudyProgress();
-  if (newlyUnlocked) showToast(`Novo selo conquistado: ${newlyUnlocked.title}!`);
+  if (newlyUnlocked) { showToast(`Novo selo conquistado: ${newlyUnlocked.title}!`); openStudyBadgeCelebration(newlyUnlocked); }
   return pointsAwarded;
 }
 function updateStudyPointState(state, render = true) {
@@ -1624,7 +1722,10 @@ function updateStudyPointState(state, render = true) {
     renderStudyTimer();
     if (studyPointBalance >= 1000) renderAchievementGallery();
   }
-  if (!wasGoldUnlocked && studyPointBalance >= 1000) showToast("Novo selo conquistado: Selo de ouro!");
+  if (!wasGoldUnlocked && studyPointBalance >= 1000) {
+    showToast("Novo selo conquistado: Selo de ouro!");
+    openStudyBadgeCelebration({ id: "gold-1000-points", icon: "award", title: "Selo de ouro", description: "Acumule 1.000 pontos respondendo corretamente." });
+  }
 }
 function formatStudyDuration(seconds) {
   const hours = Math.floor(seconds / 3600);
@@ -1717,6 +1818,7 @@ function tickGuestStudyTimer() {
   studyTimerStartedAt += elapsed * 1000;
   studyTimeSeconds += elapsed;
   studyTimeRemainderSeconds += elapsed;
+  addDailyMissionMinutes(elapsed);
   let awardedPoints = 0;
   while (studyTimeRemainderSeconds >= 1800) {
     studyTimeRemainderSeconds -= 1800;
@@ -1730,7 +1832,10 @@ function tickGuestStudyTimer() {
     studyProgress.achievements.points = studyPointBalance;
     renderAchievementGallery();
     showToast(`+${formatNumber(awardedPoints)} pontos por tempo de estudo!`);
-    if (!wasGoldUnlocked && studyPointBalance >= 1000) showToast("Novo selo conquistado: Selo de ouro!");
+    if (!wasGoldUnlocked && studyPointBalance >= 1000) {
+      showToast("Novo selo conquistado: Selo de ouro!");
+      openStudyBadgeCelebration({ id: "gold-1000-points", icon: "award", title: "Selo de ouro", description: "Acumule 1.000 pontos respondendo corretamente." });
+    }
   } else renderStudyTimer();
 }
 function startStudyTimer() {
@@ -1741,7 +1846,7 @@ function startStudyTimer() {
   studyTimerStartedAt = performance.now();
   renderStudyTimer();
   studyTimerInterval = window.setInterval(() => {
-    if (cloudUser) renderStudyTimer();
+    if (cloudUser) { renderStudyTimer(); addDailyMissionMinutes(1); }
     else tickGuestStudyTimer();
   }, 1000);
   if (cloudUser) {
@@ -2284,7 +2389,8 @@ function startAdminPractice() {
     }
     byId("study-question-prompt").textContent = question.question;
     byId("study-question-feedback").textContent = ""; byId("study-question-feedback").className = "quiz-feedback";
-    byId("study-answer-key").classList.add("hidden"); byId("study-next-question").classList.add("hidden"); byId("study-question-submit").disabled = true;
+    byId("study-answer-key").classList.add("hidden"); byId("study-next-question").classList.add("hidden"); byId("study-question-submit").classList.remove("hidden"); byId("study-question-submit").disabled = true;
+    byId("study-next-question").textContent = "Próxima questão →";
     const options = byId("study-question-options"); options.replaceChildren();
     question.options.forEach((label, index) => {
       const option = document.createElement("button"); option.type = "button"; option.className = "quiz-option"; option.textContent = `${String.fromCharCode(65 + index)}. ${label}`;
@@ -2294,12 +2400,19 @@ function startAdminPractice() {
     byId("study-question-modal").classList.remove("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "false"); saveStudyProgress();
   } catch (error) { console.error("Não foi possível carregar uma questão.", error); showToast(error.message || "Não foi possível carregar uma questão."); }
 }
-function closeStudyQuestion() { byId("study-question-modal").classList.add("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "true"); activeStudyQuestion = null; activeStudyModal = null; }
+function closeStudyQuestion() { byId("study-question-modal").classList.add("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "true"); activeStudyQuestion = null; activeStudyModal = null; if (studyChallenge) { window.clearInterval(studyChallengeTimer); studyChallengeTimer = undefined; studyChallenge = null; } }
 function submitStudyAnswer() {
   if (!requireStudyAccess() || !activeStudyQuestion || selectedAnswer === null) return;
   const { question } = activeStudyQuestion; const correct = selectedAnswer === question.correctIndex;
   const pointsAwarded = recordStudyResponse(question, correct);
   if (cloudUser) void saveCloudStudyAnswer(pointsAwarded);
+  if (studyChallenge?.active && studyChallenge.lastCountedQuestionId !== question.id) {
+    studyChallenge.lastCountedQuestionId = question.id;
+    studyChallenge.answered++;
+    if (correct) studyChallenge.correct++;
+    studyChallenge.points += pointsAwarded;
+    if (studyChallenge.answered >= studyChallenge.totalQuestions) byId("study-next-question").textContent = "Ver resultado →";
+  }
   const feedback = byId("study-question-feedback");
   if (correct) {
     feedback.textContent = `Correto! +${pointsAwarded} pontos. ${question.explanation}`; feedback.className = "quiz-feedback correct";
@@ -2320,6 +2433,121 @@ function revealStudyAnswer() {
 }
 function openStudyHelp() { const modal = byId("study-help-modal"); modal.classList.remove("hidden"); modal.setAttribute("aria-hidden", "false"); byId("close-study-help").focus(); }
 function closeStudyHelp() { const modal = byId("study-help-modal"); modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); byId("open-study-help").focus(); }
+// Comemoração de selo: modal leve, só visual, que não bloqueia o fluxo de
+// respostas — o progresso já foi salvo e o toast continua sendo exibido.
+function openStudyBadgeCelebration(badge) {
+  if (!badge) return;
+  const modal = byId("study-badge-modal");
+  if (!modal) return;
+  byId("study-badge-title").textContent = badge.title;
+  byId("study-badge-description").textContent = badge.description || "";
+  byId("study-badge-icon").replaceChildren(createStudyIcon(badge.icon || "award"));
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+  byId("close-study-badge").focus();
+}
+function closeStudyBadgeCelebration() {
+  const modal = byId("study-badge-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+}
+// Desafio relâmpago: 5 minutos para responder até 10 questões do banco, com a
+// contagem regressiva no próprio modal de questões. Os pontos são só os de
+// cada resposta, via recordStudyResponse() — nenhum bônus por concluir.
+const STUDY_CHALLENGE_DURATION_SECONDS = 300;
+const STUDY_CHALLENGE_TOTAL_QUESTIONS = 10;
+function startStudyChallenge() {
+  if (!requireStudyAccess()) return;
+  if (studyChallenge?.active) return;
+  studyChallenge = { active: true, finished: false, remainingSeconds: STUDY_CHALLENGE_DURATION_SECONDS, answered: 0, correct: 0, points: 0, totalQuestions: STUDY_CHALLENGE_TOTAL_QUESTIONS, lastCountedQuestionId: null };
+  activeStudyQuestion = null;
+  startChallengeQuestion();
+  if (!activeStudyQuestion) { studyChallenge = null; return; }
+  studyChallengeTimer = window.setInterval(() => {
+    if (!studyChallenge?.active) return;
+    studyChallenge.remainingSeconds--;
+    updateChallengeCountdown();
+    if (studyChallenge.remainingSeconds <= 0) endStudyChallenge("time");
+  }, 1000);
+}
+function updateChallengeCountdown() {
+  if (!studyChallenge?.active || !activeStudyQuestion) return;
+  byId("study-question-sequence").textContent = `DESAFIO · ${formatStudyDuration(studyChallenge.remainingSeconds)}`;
+}
+function startChallengeQuestion() {
+  startAdminPractice();
+  if (!activeStudyQuestion || !studyChallenge) return;
+  byId("study-question-title").textContent = "Desafio relâmpago";
+  byId("study-question-intro").textContent = `Responda até ${studyChallenge.totalQuestions} questões em 5 minutos. Cada acerto vale os pontos normais.`;
+  updateChallengeCountdown();
+}
+function advanceStudyQuestion() {
+  if (!activeStudyQuestion) return;
+  if (studyChallenge?.finished) { studyChallenge = null; closeStudyQuestion(); return; }
+  if (studyChallenge?.active && studyChallenge.answered >= studyChallenge.totalQuestions) { endStudyChallenge("complete"); return; }
+  if (studyChallenge?.active) { startChallengeQuestion(); return; }
+  startAdminPractice();
+}
+function endStudyChallenge(reason) {
+  if (!studyChallenge) return;
+  window.clearInterval(studyChallengeTimer);
+  studyChallengeTimer = undefined;
+  const result = studyChallenge;
+  studyChallenge = { ...result, active: false, finished: true };
+  byId("study-question-title").textContent = "Desafio concluído!";
+  byId("study-question-intro").textContent = reason === "time" ? "O tempo acabou!" : "Você respondeu todas as questões do desafio!";
+  byId("study-question-prompt").textContent = `Respostas: ${formatNumber(result.answered)} · Acertos: ${formatNumber(result.correct)} · Pontos ganhos: ${formatNumber(result.points)}.`;
+  byId("study-question-options").replaceChildren();
+  byId("study-question-feedback").textContent = "";
+  byId("study-question-feedback").className = "quiz-feedback";
+  byId("study-answer-key").classList.add("hidden");
+  byId("study-question-submit").classList.add("hidden");
+  const nextButton = byId("study-next-question");
+  nextButton.textContent = "Fechar desafio";
+  nextButton.classList.remove("hidden");
+  showToast(`Desafio concluído: ${formatNumber(result.correct)} acertos e ${formatNumber(result.points)} pontos!`);
+  saveStudyProgress();
+}
+// Flashcards: revisão sem estado — cada carta vem de nextQuestion() com um
+// cursor próprio (a sequência da prática não muda). Frente: enunciado;
+// verso: gabarito + explicação. Sem repetição espaçada.
+function openStudyFlashcards() {
+  if (!requireStudyAccess()) return;
+  loadNextStudyFlashcard();
+  if (!activeStudyFlashcard) return;
+  const modal = byId("study-flashcard-modal");
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+  byId("close-study-flashcard").focus();
+}
+function loadNextStudyFlashcard() {
+  try {
+    const subjectFilter = byId("study-subject-filter").value;
+    const question = window.pernambucoQuestionBank.nextQuestion(studyFlashcardCursor, subjectFilter);
+    studyFlashcardCursor = question.nextCursor;
+    activeStudyFlashcard = question;
+    byId("study-flashcard-subject").textContent = question.subject;
+    byId("study-flashcard-topic").textContent = `Tema: ${question.topic || question.subject} · Nível ${question.difficulty || "Básica"}`;
+    byId("study-flashcard-front").textContent = question.question;
+    byId("study-flashcard-back").classList.add("hidden");
+    byId("study-flashcard-answer").textContent = `${String.fromCharCode(65 + question.correctIndex)}. ${question.options[question.correctIndex]}`;
+    byId("study-flashcard-explanation").textContent = question.explanation;
+    byId("study-flashcard-flip").textContent = "Virar carta";
+  } catch (error) { console.error("Não foi possível carregar um flashcard.", error); showToast(error.message || "Não foi possível carregar um flashcard."); }
+}
+function flipStudyFlashcard() {
+  if (!activeStudyFlashcard) return;
+  const backHidden = byId("study-flashcard-back").classList.toggle("hidden");
+  byId("study-flashcard-flip").textContent = backHidden ? "Virar carta" : "Ver pergunta";
+}
+function closeStudyFlashcards() {
+  const modal = byId("study-flashcard-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+  activeStudyFlashcard = null;
+}
 function setAccountButton() { byId("account-label").textContent = cloudUser ? "Sair" : "Entrar"; byId("account-button").setAttribute("aria-label", cloudUser ? "Sair da conta" : "Entrar ou criar conta"); }
 function showAuthModal() { byId("auth-feedback").textContent = ""; byId("auth-feedback").className = "auth-feedback"; byId("auth-modal").classList.remove("hidden"); byId("auth-modal").setAttribute("aria-hidden", "false"); byId("auth-email").focus(); }
 function closeAuthModal() { byId("auth-modal").classList.add("hidden"); byId("auth-modal").setAttribute("aria-hidden", "true"); }
@@ -3835,7 +4063,16 @@ byId("notification-rule-form").addEventListener("submit", saveNotificationRemind
 byId("notification-rule-condition").addEventListener("change", updateNotificationRuleConditionFields);
 byId("notification-rule-cancel").addEventListener("click", () => byId("notification-rule-dialog").close());
 byId("study-answer-key").addEventListener("click", revealStudyAnswer);
-byId("study-next-question").addEventListener("click", () => { if (activeStudyQuestion) startAdminPractice(); });
+byId("study-next-question").addEventListener("click", advanceStudyQuestion);
+byId("start-study-challenge").addEventListener("click", startStudyChallenge);
+byId("start-study-flashcards").addEventListener("click", openStudyFlashcards);
+byId("close-study-badge").addEventListener("click", closeStudyBadgeCelebration);
+byId("study-badge-done").addEventListener("click", closeStudyBadgeCelebration);
+byId("study-badge-modal").addEventListener("click", (event) => { if (event.target === byId("study-badge-modal")) closeStudyBadgeCelebration(); });
+byId("close-study-flashcard").addEventListener("click", closeStudyFlashcards);
+byId("study-flashcard-flip").addEventListener("click", flipStudyFlashcard);
+byId("study-flashcard-next").addEventListener("click", loadNextStudyFlashcard);
+byId("study-flashcard-modal").addEventListener("click", (event) => { if (event.target === byId("study-flashcard-modal")) closeStudyFlashcards(); });
 byId("study-question-modal").addEventListener("click", (event) => { if (event.target === byId("study-question-modal")) closeStudyQuestion(); });
 byId("open-my-studies").addEventListener("click", () => showSection("estudos"));
 byId("open-finances").addEventListener("click", () => showSection("financas"));
@@ -3853,6 +4090,8 @@ window.addEventListener("hashchange", () => {
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (!byId("study-help-modal").classList.contains("hidden")) closeStudyHelp();
+  if (!byId("study-badge-modal").classList.contains("hidden")) closeStudyBadgeCelebration();
+  closeStudyFlashcards();
   closeStudyQuestion(); closeAuthModal();
 });
 byId("personal-finance-date").value = localDateInputValue();
