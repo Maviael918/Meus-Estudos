@@ -22,6 +22,10 @@ O progresso de visitantes fica no navegador. Ao entrar, ele é sincronizado com 
 
 Níveis, sequência de dias, missões diárias, desafio relâmpago, flashcards e comemoração de selos não precisam de migração: níveis derivam do saldo de pontos (`studyLevel`, 100 XP por nível), a sequência usa os campos existentes de `study_progress.progress.achievements`, e as missões vivem em duas chaves novas dentro desse mesmo JSONB (`missionDay` e `missionsToday`), normalizadas por `normalizeStudyProgress()` sem zerar dados antigos. Os pontos continuam vindo só das respostas (0/2/4 via `record_study_answer`) e do tempo (+15 a cada 30 min); nenhuma função nova de pontos foi criada.
 
+## Bem-estar (Fase 3) — somente local, sem migração
+
+O módulo de Bem-estar (check-in, gatilhos, álcool, momentos íntimos, equilíbrio cortisol/dopamina, gráficos, exercícios, rotinas e revisão semanal) é **somente local e privado**: todos os registros ficam em uma única chave do navegador, `meus-estudos-bemestar-v1`, e nunca são enviados ao Supabase. Não há tabela nova, não há migração para aplicar, nada é somado a `study_progress.achievements` e nada entra na exportação de Finanças. Abrir Bem-estar também não conta como atividade de estudo: o cronômetro de estudo pausa (como em Finanças e Meu Carro) e os lembretes de estudo não são reiniciados. O equilíbrio cortisol/dopamina é só um guia de acompanhamento calculado a partir dos registros — não é exame, valor de laboratório ou diagnóstico.
+
 ## Manter Finanças pessoais
 
 Para habilitar também o módulo independente de Finanças pessoais, execute estas migrações na ordem indicada:
