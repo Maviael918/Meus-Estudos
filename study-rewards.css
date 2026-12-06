@@ -581,7 +581,88 @@
   .system-launcher-icon,
   .study-icon,
   .achievement-seal-icon,
-  .study-badge-card {
+  .study-badge-card,
+  .bemestar-breath-circle,
+  .bemestar-launcher .system-launcher-icon {
     animation: none;
   }
+}
+
+/* Fase 3 — Bem-estar: módulo privado, só neste dispositivo. */
+.bemestar-system{display:none;margin-top:24px;scroll-margin-top:16px}
+.main-content.bemestar-view>:not(#bemestar){display:none}
+.main-content.bemestar-view #bemestar{display:block}
+.bemestar-system-heading{margin-bottom:14px}
+.bemestar-privacy-note{margin:0 0 14px;padding:12px 14px;border:1px solid #e0eddf;border-radius:10px;background:#f2f8f1;color:#5c6e60;font-size:12px;line-height:1.6}
+.bemestar-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bemestar-card{padding:17px}
+.bemestar-card h3{margin:0 0 8px;color:#314438;font:800 15px Nunito,sans-serif}
+.bemestar-card-note{margin:0 0 12px;color:#75867a;font-size:11px;line-height:1.55}
+.bemestar-wide-card{grid-column:1/-1}
+.bemestar-subheading{margin:16px 0 8px;color:#314438;font:800 13px Nunito,sans-serif}
+.bemestar-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bemestar-form label{display:grid;gap:5px;color:#637066;font-size:10px;font-weight:700}
+.bemestar-form input,.bemestar-form select,.bemestar-form textarea{width:100%;min-height:39px;border:1px solid #dfe7dd;border-radius:6px;padding:8px 9px;color:#344238;background:#fff;font:12px "DM Sans",sans-serif}
+.bemestar-form textarea{min-height:56px;resize:vertical}
+.bemestar-wide-field,.bemestar-form-actions{grid-column:1/-1}
+.bemestar-form-actions{display:flex;flex-wrap:wrap;gap:8px}
+.bemestar-status{min-height:16px;margin:10px 0 0;color:#5c6e60;font-size:12px}
+.bemestar-empty{margin:0;color:#879188;font-size:11px}
+.bemestar-balance-value{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px}
+.bemestar-balance-value strong{color:#314438;font:800 16px Nunito,sans-serif}
+.bemestar-balance-value span{color:#5c6e60;font-size:12px;font-weight:700}
+.bemestar-balance-track span{background:#4f8a5e}
+.bemestar-balance-detail{margin:10px 0 0;color:#5c6e60;font-size:12px;line-height:1.55}
+.bemestar-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.bemestar-chart-block h5{margin:0 0 8px;color:#5c6e60;font-size:11px;font-weight:800}
+.bemestar-chart-row{display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:8px;margin-bottom:5px}
+.bemestar-chart-label{color:#75867a;font-size:10px}
+.bemestar-chart-track{height:8px;border-radius:8px;background:#e3eae3;overflow:hidden}
+.bemestar-chart-track span{display:block;height:100%;background:#67a36e;border-radius:8px}
+.bemestar-chart-row strong{color:#405347;font-size:10px;font-weight:700;white-space:nowrap}
+.bemestar-correlation p,.bemestar-insights p,.bemestar-patterns p,.bemestar-summary p{margin:6px 0;color:#5c6e60;font-size:12px;line-height:1.55}
+.bemestar-list{display:grid;gap:0;margin-top:10px}
+.bemestar-list-row{padding:9px 0;border-top:1px solid #edf1eb}
+.bemestar-list-row:first-child{border-top:0}
+.bemestar-list-row strong{color:#405347;font-size:11px;font-weight:600;line-height:1.5}
+.bemestar-danger-button{margin-top:14px;border-color:#e5c5c0;color:#a83939}
+.bemestar-exercise-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bemestar-exercise-buttons .subtle-button,.bemestar-exercise-buttons .primary-button{min-height:44px;text-align:left}
+.bemestar-impulsive{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding:12px;border:1px solid #e8eee8;border-radius:10px;background:#fbfdfb}
+.bemestar-impulsive span{color:#5c6e60;font-size:12px}
+.bemestar-healthy-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bemestar-healthy-menu .subtle-button{min-height:40px;text-align:left}
+.bemestar-routine{display:flex;align-items:center;gap:8px;margin-bottom:8px;color:#405347;font-size:12px;font-weight:600}
+.bemestar-routine input{accent-color:#397d53;width:16px;height:16px}
+.bemestar-previous-review p{margin:6px 0;color:#5c6e60;font-size:12px;line-height:1.55}
+.bemestar-previous-review strong{color:#314438}
+.bemestar-break-banner{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;padding:14px 16px}
+.bemestar-break-banner p{margin:0;color:#405347;font-size:12px;line-height:1.5}
+.bemestar-break-actions{display:flex;gap:8px;flex:none}
+.bemestar-launcher{border-color:#dce8dc;background:#f7fbf7}
+.bemestar-launcher .system-launcher-icon{background:#e5f2e5}
+.bemestar-launcher:hover{border-color:#a9c5ab}
+.bemestar-modal-card{text-align:left}
+.bemestar-breath-wrap{display:grid;place-items:center;padding:18px 0 8px}
+.bemestar-breath-circle{width:120px;height:120px;border-radius:50%;background:#cfe4cf;border:2px solid #9dc39d;transition:transform 4s ease-in-out}
+.bemestar-breath-circle.is-in{transform:scale(1.25)}
+.bemestar-breath-circle.is-out{transform:scale(0.85)}
+.bemestar-breath-phase,.bemestar-grounding-step{text-align:center;color:#314438;font:800 16px Nunito,sans-serif}
+.bemestar-breath-timer,.bemestar-urge-timer,.bemestar-focus-timer{text-align:center;color:#5c6e60;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.bemestar-focus-timer{font:800 34px Nunito,sans-serif;color:#314438}
+.bemestar-urge-log p{margin:6px 0;color:#5c6e60;font-size:12px}
+.bemestar-urge-outcomes{display:flex;flex-wrap:wrap;gap:8px}
+.bemestar-halt-list{display:grid;gap:10px;margin:12px 0}
+.bemestar-halt-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border:1px solid #e8eee8;border-radius:10px;background:#fbfdfb}
+.bemestar-halt-row div{display:grid;gap:2px}
+.bemestar-halt-row strong{color:#314438;font-size:13px}
+.bemestar-halt-row span{color:#75867a;font-size:11px}
+@media (max-width: 820px) {
+  .bemestar-grid,.bemestar-charts{grid-template-columns:1fr}
+}
+@media (max-width: 560px) {
+  .main-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .main-nav .nav-link{padding:0 6px;gap:6px;font-size:11px}
+  .bemestar-form,.bemestar-exercise-buttons,.bemestar-healthy-menu{grid-template-columns:1fr}
+  .bemestar-break-banner{flex-wrap:wrap}
 }

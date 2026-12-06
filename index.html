@@ -29,6 +29,7 @@
           <a class="nav-link" href="#estudos"><span>📚</span> Estudos</a>
           <a class="nav-link" href="#financas"><span>💰</span> Finanças pessoais</a>
           <a class="nav-link" href="#carro"><span>🚗</span> Meu Carro</a>
+          <a class="nav-link" href="#bemestar"><span>🌿</span> Bem-estar</a>
         </nav>
         <div class="sidebar-bottom"><p>Aprender um pouco todos os dias faz diferença.</p></div>
       </aside>
@@ -69,6 +70,11 @@
             <button class="system-launcher car-launcher" id="open-car-system" type="button">
               <span class="system-launcher-icon" aria-hidden="true">🚗</span>
               <span class="system-launcher-copy"><span class="system-launcher-label">Meu Carro</span><small id="central-car-summary">Manutenção, seguro, dívidas e gastos</small></span>
+              <span class="system-launcher-arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="system-launcher bemestar-launcher" id="open-bemestar" type="button">
+              <span class="system-launcher-icon" aria-hidden="true">🌿</span>
+              <span class="system-launcher-copy"><span class="system-launcher-label">Bem-estar</span><small id="central-bemestar-summary">Um momento para você hoje</small></span>
               <span class="system-launcher-arrow" aria-hidden="true">→</span>
             </button>
           </div>
@@ -117,6 +123,10 @@
             <div class="study-timer-main"><span class="study-timer-icon" aria-hidden="true">⏱️</span><div><span class="study-timer-label">TEMPO DE ESTUDO</span><strong id="study-timer">00:00:00</strong><small id="study-timer-status">Cronômetro pausado</small></div></div>
             <div class="study-timer-reward"><strong>+15 pontos</strong><span>a cada 30 minutos estudados</span><small>Próxima pontuação em <b id="study-time-until-reward">00:30:00</b></small></div>
           </section>
+          <div class="bemestar-break-banner panel hidden" id="bemestar-study-break" role="status">
+            <p><strong>Você já estuda há 30 minutos.</strong> Que tal uma pausa curta? Respire um pouco, sem celular.</p>
+            <div class="bemestar-break-actions"><button class="primary-button" id="bemestar-study-break-pause" type="button">Pausar agora</button><button class="subtle-button" id="bemestar-study-break-dismiss" type="button">Agora não</button></div>
+          </div>
           <div class="study-hub-card panel">
             <div class="study-hub-copy">
               <span class="study-hub-icon" aria-hidden="true">📝</span>
@@ -222,6 +232,141 @@
               <section class="car-panel panel"><p class="eyebrow">CATEGORIAS</p><h3>Tipos de gastos</h3><p class="car-settings-copy">Crie tipos como pneus, combustível, lavagem ou documentação.</p><form class="car-form" id="car-type-form"><label class="car-wide-field">Nome do tipo<input id="car-type-name" maxlength="40" placeholder="Ex.: Pneus" required></label><button class="primary-button" type="submit">Adicionar tipo</button></form><div id="car-types-list" class="car-types-list"></div></section>
             </div>
           </section>
+        </section>
+        <section class="bemestar-system" id="bemestar" aria-labelledby="bemestar-title">
+          <div class="section-heading bemestar-system-heading">
+            <div><p class="eyebrow">CUIDADO COM VOCÊ</p><h2 id="bemestar-title">Bem-estar <span aria-hidden="true">🌿</span></h2></div>
+            <button class="subtle-button bemestar-back-button" id="bemestar-back-to-central" type="button">← <span>Central de Sistemas</span></button>
+          </div>
+          <p class="bemestar-privacy-note">Tudo aqui fica somente neste dispositivo e não é enviado para a nuvem. Isto é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS/serviço de saúde da sua cidade. Se você bebe muito todos os dias, converse com um profissional de saúde antes de cortar de uma vez.</p>
+          <div class="bemestar-grid">
+            <section class="panel bemestar-card" aria-labelledby="bemestar-checkin-title">
+              <p class="eyebrow">HOJE</p><h3 id="bemestar-checkin-title">Check-in do dia</h3>
+              <p class="bemestar-card-note">Sem julgamento e sem perda de pontos: descansar ou ter um dia difícil também conta.</p>
+              <form class="bemestar-form" id="bemestar-checkin-form">
+                <label>Humor (1–5)<select id="bemestar-mood"><option value="1">1 · Muito mal</option><option value="2">2 · Mal</option><option value="3" selected>3 · Mais ou menos</option><option value="4">4 · Bem</option><option value="5">5 · Muito bem</option></select></label>
+                <label>Energia (1–5)<select id="bemestar-energy"><option value="1">1 · Esgotado</option><option value="2">2 · Cansado</option><option value="3" selected>3 · Normal</option><option value="4">4 · Disposto</option><option value="5">5 · Cheio de energia</option></select></label>
+                <label>Estresse / calma (1–5)<select id="bemestar-stress"><option value="1">1 · Muito calmo</option><option value="2">2 · Calmo</option><option value="3" selected>3 · Normal</option><option value="4">4 · Estressado</option><option value="5">5 · Muito estressado</option></select></label>
+                <label>Horas de sono<input id="bemestar-sleep-hours" type="number" min="0" max="14" step="0.5" placeholder="7,5"></label>
+                <label>Qualidade do sono (1–5)<select id="bemestar-sleep-quality"><option value="1">1 · Péssima</option><option value="2">2 · Ruim</option><option value="3" selected>3 · Normal</option><option value="4">4 · Boa</option><option value="5">5 · Ótima</option></select></label>
+                <label class="bemestar-wide-field">Registro rápido e privado (opcional)<textarea id="bemestar-checkin-note" maxlength="280" rows="2" placeholder="Como você está, em poucas palavras?"></textarea></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Salvar check-in</button></div>
+              </form>
+              <p class="bemestar-status" id="bemestar-checkin-status" aria-live="polite"></p>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="bemestar-balance-title">
+              <p class="eyebrow">EQUILÍBRIO · SÓ UM GUIA PESSOAL</p><h3 id="bemestar-balance-title">Cortisol × dopamina saudável</h3>
+              <p class="bemestar-card-note">Isto não é um exame nem um valor de laboratório: é um guia de acompanhamento feito a partir do que você registra.</p>
+              <div class="bemestar-balance-value"><strong id="bemestar-balance-label">Sem registros ainda</strong><span id="bemestar-balance-score"></span></div>
+              <div class="progress-track bemestar-balance-track"><span id="bemestar-balance-bar"></span></div>
+              <p class="bemestar-balance-detail" id="bemestar-balance-detail">Faça o check-in do dia para ver seu equilíbrio aqui.</p>
+              <p class="bemestar-card-note" id="bemestar-balance-note">Sobe com exercício, sol, sono, conexão de verdade, terminar uma tarefa e respiração. Cai com estresse, álcool, sono ruim, muito celular e gatilhos.</p>
+            </section>
+            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="bemestar-charts-title">
+              <p class="eyebrow">ÚLTIMOS 7 DIAS</p><h3 id="bemestar-charts-title">Gráficos</h3>
+              <div class="bemestar-charts" id="bemestar-charts" aria-live="polite"></div>
+              <h4 class="bemestar-subheading">Correlações simples</h4>
+              <div id="bemestar-correlation" class="bemestar-correlation" aria-live="polite"></div>
+              <h4 class="bemestar-subheading">O que percebi</h4>
+              <div id="bemestar-insights" class="bemestar-insights" aria-live="polite"></div>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="bemestar-trigger-title">
+              <p class="eyebrow">DIÁRIO</p><h3 id="bemestar-trigger-title">Gatilhos</h3>
+              <p class="bemestar-card-note">Anotar o que aconteceu ajuda a perceber o padrão — sem se culpar.</p>
+              <form class="bemestar-form" id="bemestar-trigger-form">
+                <label class="bemestar-wide-field">O que aconteceu?<input id="bemestar-trigger-what" maxlength="140" placeholder="Ex.: discussão no trabalho"></label>
+                <label>Onde / com quem<input id="bemestar-trigger-where" maxlength="80" placeholder="Ex.: em casa, sozinho"></label>
+                <label>Horário<input id="bemestar-trigger-time" type="time"></label>
+                <label>Como me senti<input id="bemestar-trigger-feeling" maxlength="60" placeholder="Ex.: irritado, ansioso"></label>
+                <label>Intensidade da vontade (0–10)<input id="bemestar-trigger-urge" type="number" min="0" max="10" step="1" value="5"></label>
+                <label>Etiqueta<select id="bemestar-trigger-tag"><option value="estresse">Estresse</option><option value="tédio">Tédio</option><option value="noite">Noite</option><option value="festa">Festa</option><option value="briga">Briga</option><option value="solidão">Solidão</option><option value="cansaço">Cansaço</option><option value="celular">Celular</option></select></label>
+                <label>O que eu queria fazer<input id="bemestar-trigger-wanted" maxlength="80" placeholder="Ex.: beber, abrir o celular"></label>
+                <label>O que fiz no lugar<input id="bemestar-trigger-instead" maxlength="80" placeholder="Ex.: respirei e caminhei"></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Salvar gatilho</button></div>
+              </form>
+              <div id="bemestar-trigger-patterns" class="bemestar-patterns" aria-live="polite"></div>
+              <div id="bemestar-trigger-list" class="bemestar-list" aria-live="polite"></div>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="bemestar-alcohol-title">
+              <p class="eyebrow">REGISTRO DISCRETO</p><h3 id="bemestar-alcohol-title">Álcool</h3>
+              <p class="bemestar-card-note">1 dose padrão ≈ 1 cerveja (350 ml), 1 taça de vinho (150 ml) ou 1 dose de destilado (45 ml). Só você vê isto aqui.</p>
+              <form class="bemestar-form" id="bemestar-alcohol-form">
+                <label>Data<input id="bemestar-alcohol-date" type="date" required></label>
+                <label>Doses<input id="bemestar-alcohol-doses" type="number" min="1" max="30" step="1" value="1" required></label>
+                <label>Tipo<select id="bemestar-alcohol-type"><option value="cerveja">Cerveja</option><option value="vinho">Vinho</option><option value="destilado">Destilado</option></select></label>
+                <label>Contexto / gatilho<select id="bemestar-alcohol-context"><option value="estresse">Estresse</option><option value="tédio">Tédio</option><option value="noite">Noite</option><option value="festa">Festa</option><option value="briga">Briga</option><option value="solidão">Solidão</option><option value="cansaço">Cansaço</option><option value="celular">Celular</option><option value="social">Encontro social</option><option value="outro">Outro</option></select></label>
+                <label>Como dormi depois<select id="bemestar-alcohol-sleep"><option value="">Não sei ainda</option><option value="bem">Dormi bem</option><option value="mal">Dormi mal</option><option value="acordei">Acordei no meio da noite</option></select></label>
+                <label>Meta semanal (doses)<input id="bemestar-alcohol-goal" type="number" min="0" max="30" step="1" placeholder="Ex.: 4"></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Salvar registro</button></div>
+              </form>
+              <div id="bemestar-alcohol-summary" class="bemestar-summary" aria-live="polite"></div>
+              <div id="bemestar-alcohol-list" class="bemestar-list" aria-live="polite"></div>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="bemestar-intimacy-title">
+              <p class="eyebrow">REGISTRO DISCRETO</p><h3 id="bemestar-intimacy-title">Momentos íntimos</h3>
+              <p class="bemestar-card-note">Sem detalhes explícitos e sem texto obrigatório. Só o contexto e como você se sentiu depois.</p>
+              <form class="bemestar-form" id="bemestar-intimacy-form">
+                <label>Data<input id="bemestar-intimacy-date" type="date" required></label>
+                <label>Contexto<select id="bemestar-intimacy-context"><option value="sozinho">Sozinho(a)</option><option value="acompanhado">Acompanhado(a)</option><option value="tédio">Tédio</option><option value="estresse">Estresse</option><option value="conexão">Conexão</option></select></label>
+                <label>Foi escolha ou impulso?<select id="bemestar-intimacy-choice"><option value="escolha">Escolha</option><option value="impulso">Impulso</option></select></label>
+                <label>Como me senti depois<select id="bemestar-intimacy-after"><option value="calmo">Calmo(a)</option><option value="culpado">Culpado(a)</option><option value="energizado">Energizado(a)</option><option value="vazio">Vazio(a)</option><option value="conectado">Conectado(a)</option></select></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Salvar registro</button></div>
+              </form>
+              <div id="bemestar-intimacy-list" class="bemestar-list" aria-live="polite"></div>
+              <button class="subtle-button bemestar-danger-button" id="bemestar-delete-all" type="button">Apagar todos os dados de Bem-estar</button>
+              <p class="bemestar-card-note">Apaga de uma vez check-ins, gatilhos, álcool, momentos íntimos, rotinas e revisões deste dispositivo. Não há como desfazer.</p>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="bemestar-exercises-title">
+              <p class="eyebrow">NA HORA DO APERTO</p><h3 id="bemestar-exercises-title">Exercícios e pausa</h3>
+              <div class="bemestar-exercise-buttons">
+                <button class="subtle-button" id="bemestar-open-breathing" type="button">🫁 Respiração guiada</button>
+                <button class="subtle-button" id="bemestar-open-grounding" type="button">🌱 Aterramento 5-4-3-2-1</button>
+                <button class="subtle-button" id="bemestar-open-urge" type="button">🌊 Surfando a vontade</button>
+                <button class="subtle-button" id="bemestar-open-halt" type="button">✋ HALT — fome, raiva, solidão, cansaço</button>
+                <button class="primary-button" id="bemestar-open-stop" type="button">⏸ Pausar agora</button>
+                <button class="subtle-button" id="bemestar-open-focus" type="button">📵 Foco sem celular · 25 min</button>
+              </div>
+              <div class="bemestar-impulsive">
+                <span>Abri o celular sem pensar hoje: <strong id="bemestar-impulsive-count">0</strong></span>
+                <button class="subtle-button" id="bemestar-impulsive-add" type="button">Abri sem pensar (+1)</button>
+              </div>
+              <h4 class="bemestar-subheading">Menu de dopamina saudável</h4>
+              <p class="bemestar-card-note">Troque um impulso rápido por uma destas. Toque para marcar: “Troquei por…”.</p>
+              <div class="bemestar-healthy-menu" id="bemestar-healthy-menu">
+                <button class="subtle-button" type="button" data-healthy="Exercício leve">🏃 Exercício leve</button>
+                <button class="subtle-button" type="button" data-healthy="Sol por 10 minutos">☀️ Sol por 10 minutos</button>
+                <button class="subtle-button" type="button" data-healthy="Respiração">🫁 Respiração</button>
+                <button class="subtle-button" type="button" data-healthy="Ligar para alguém">📞 Ligar para alguém</button>
+                <button class="subtle-button" type="button" data-healthy="Terminar uma tarefa">✅ Terminar uma tarefa</button>
+                <button class="subtle-button" type="button" data-healthy="Caminhada ou banho">🚶 Caminhada ou banho</button>
+              </div>
+              <p class="bemestar-status" id="bemestar-healthy-status" aria-live="polite"></p>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="bemestar-routines-title">
+              <p class="eyebrow">TODO DIA</p><h3 id="bemestar-routines-title">Rotinas</h3>
+              <h4 class="bemestar-subheading">Manhã</h4>
+              <label class="bemestar-routine"><input type="checkbox" data-routine="morning-sunlight"> Sol por 10 min na primeira hora</label>
+              <label class="bemestar-routine"><input type="checkbox" data-routine="morning-water"> Beber água ao acordar</label>
+              <label class="bemestar-routine"><input type="checkbox" data-routine="morning-movement"> Movimento leve</label>
+              <h4 class="bemestar-subheading">Noite</h4>
+              <label class="bemestar-routine"><input type="checkbox" data-routine="night-screens"> Sem telas 1h antes de dormir</label>
+              <label class="bemestar-routine"><input type="checkbox" data-routine="night-hour"> Horário regular de sono</label>
+              <label class="bemestar-routine"><input type="checkbox" data-routine="night-breathing"> Respiração antes de dormir</label>
+              <p class="bemestar-status" id="bemestar-routine-status" aria-live="polite"></p>
+            </section>
+            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="bemestar-review-title">
+              <p class="eyebrow">FIM DA SEMANA</p><h3 id="bemestar-review-title">Revisão semanal</h3>
+              <form class="bemestar-form" id="bemestar-review-form">
+                <label class="bemestar-wide-field">2–3 vitórias da semana<textarea id="bemestar-review-wins" maxlength="400" rows="2" placeholder="O que deu certo, mesmo que pequeno?"></textarea></label>
+                <label class="bemestar-wide-field">O que eu aprendi<textarea id="bemestar-review-learned" maxlength="400" rows="2" placeholder="O que você percebeu sobre você?"></textarea></label>
+                <label>Um único próximo passo<input id="bemestar-review-next" maxlength="140" placeholder="Ex.: caminhar 10 min depois do almoço"></label>
+                <label>Energia da semana (1–5)<select id="bemestar-review-energy"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option></select></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Salvar revisão</button></div>
+              </form>
+              <h4 class="bemestar-subheading">Semana anterior</h4>
+              <div id="bemestar-previous-review" class="bemestar-previous-review" aria-live="polite"></div>
+            </section>
+          </div>
         </section>
         <section class="finance-system" id="financas" aria-labelledby="finance-system-title">
           <div class="section-heading finance-system-heading">
@@ -402,6 +547,97 @@
         </div>
         <button class="primary-button quiz-submit" id="study-flashcard-flip" type="button">Virar carta</button>
         <button class="text-button" id="study-flashcard-next" type="button">Próxima carta →</button>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="bemestar-breathing-modal" role="dialog" aria-modal="true" aria-labelledby="bemestar-breathing-title" aria-hidden="true">
+      <div class="quiz-card bemestar-modal-card">
+        <button class="modal-close" id="bemestar-close-breathing" type="button" aria-label="Fechar respiração">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">BEM-ESTAR</span><span>RESPIRAÇÃO</span></div>
+        <h2 id="bemestar-breathing-title">Respiração guiada</h2>
+        <p class="quiz-intro">Siga o círculo: ele cresce ao inspirar e diminui ao expirar.</p>
+        <div class="bemestar-breath-wrap"><div class="bemestar-breath-circle" id="bemestar-breath-circle" aria-hidden="true"></div></div>
+        <p class="bemestar-breath-phase" id="bemestar-breath-phase" aria-live="polite">Pronto quando você estiver.</p>
+        <p class="bemestar-breath-timer" id="bemestar-breath-timer"></p>
+        <label class="auth-label" for="bemestar-breath-pattern">Técnica</label>
+        <select class="study-subject-select" id="bemestar-breath-pattern"><option value="box">Caixa 4-4-4-4 (inspirar, segurar, expirar, segurar)</option><option value="sigh">Suspiro longo (inspirar 4s, expirar 8s)</option></select>
+        <label class="auth-label" for="bemestar-breath-duration">Duração</label>
+        <select class="study-subject-select" id="bemestar-breath-duration"><option value="2">2 minutos</option><option value="5">5 minutos</option></select>
+        <button class="primary-button quiz-submit" id="bemestar-breath-start" type="button">Começar</button>
+        <button class="text-button" id="bemestar-breath-stop" type="button">Parar</button>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="bemestar-grounding-modal" role="dialog" aria-modal="true" aria-labelledby="bemestar-grounding-title" aria-hidden="true">
+      <div class="quiz-card bemestar-modal-card">
+        <button class="modal-close" id="bemestar-close-grounding" type="button" aria-label="Fechar aterramento">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">BEM-ESTAR</span><span>ATERRAMENTO</span></div>
+        <h2 id="bemestar-grounding-title">Aterramento 5-4-3-2-1</h2>
+        <p class="quiz-intro">Volte para o presente, um sentido de cada vez. Sem pressa.</p>
+        <p class="bemestar-grounding-step" id="bemestar-grounding-step" aria-live="polite">5 coisas que você consegue ver agora.</p>
+        <button class="primary-button quiz-submit" id="bemestar-grounding-next" type="button">Próximo passo</button>
+        <button class="text-button" id="bemestar-grounding-restart" type="button">Recomeçar</button>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="bemestar-urge-modal" role="dialog" aria-modal="true" aria-labelledby="bemestar-urge-title" aria-hidden="true">
+      <div class="quiz-card bemestar-modal-card">
+        <button class="modal-close" id="bemestar-close-urge" type="button" aria-label="Fechar surfando a vontade">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">BEM-ESTAR</span><span>VONTADE</span></div>
+        <h2 id="bemestar-urge-title">Surfando a vontade</h2>
+        <p class="quiz-intro">A vontade vem como uma onda: sobe, atinge o pico e passa. Observe-a sem lutar contra ela — e sem se culpar, aconteça o que acontecer.</p>
+        <p class="bemestar-urge-timer" id="bemestar-urge-timer" aria-live="polite">Escolha a duração e comece.</p>
+        <label class="auth-label" for="bemestar-urge-duration">Duração</label>
+        <select class="study-subject-select" id="bemestar-urge-duration"><option value="5">5 minutos</option><option value="10">10 minutos</option></select>
+        <label class="auth-label" for="bemestar-urge-intensity">Intensidade da vontade agora (0–10)</label>
+        <input class="auth-input" id="bemestar-urge-intensity" type="number" min="0" max="10" step="1" value="5">
+        <button class="primary-button quiz-submit" id="bemestar-urge-start" type="button">Começar</button>
+        <button class="subtle-button" id="bemestar-urge-log" type="button">Registrar intensidade deste minuto</button>
+        <div class="bemestar-urge-log" id="bemestar-urge-log" aria-live="polite"></div>
+        <p class="bemestar-card-note">Como terminou?</p>
+        <div class="bemestar-urge-outcomes">
+          <button class="subtle-button" type="button" data-urge-outcome="passed">Passou</button>
+          <button class="subtle-button" type="button" data-urge-outcome="diminished">Diminuiu</button>
+          <button class="subtle-button" type="button" data-urge-outcome="acted">Agi</button>
+        </div>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="bemestar-halt-modal" role="dialog" aria-modal="true" aria-labelledby="bemestar-halt-title" aria-hidden="true">
+      <div class="quiz-card bemestar-modal-card">
+        <button class="modal-close" id="bemestar-close-halt" type="button" aria-label="Fechar HALT">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">BEM-ESTAR</span><span>HALT</span></div>
+        <h2 id="bemestar-halt-title">HALT — pare e confira</h2>
+        <p class="quiz-intro">Antes de agir no impulso, confira: você está com fome, com raiva, sozinho ou cansado?</p>
+        <div class="bemestar-halt-list">
+          <div class="bemestar-halt-row"><div><strong>Com fome?</strong><span>Coma algo simples e beba água.</span></div><button class="subtle-button" type="button" data-halt="fome">Fiz isso</button></div>
+          <div class="bemestar-halt-row"><div><strong>Com raiva?</strong><span>Respire 2 minutos antes de responder qualquer coisa.</span></div><button class="subtle-button" type="button" data-halt="raiva">Fiz isso</button></div>
+          <div class="bemestar-halt-row"><div><strong>Sozinho(a)?</strong><span>Mande uma mensagem para alguém de confiança.</span></div><button class="subtle-button" type="button" data-halt="solidão">Fiz isso</button></div>
+          <div class="bemestar-halt-row"><div><strong>Cansado(a)?</strong><span>Descanse 10 minutos sem telas.</span></div><button class="subtle-button" type="button" data-halt="cansaço">Fiz isso</button></div>
+        </div>
+        <p class="bemestar-status" id="bemestar-halt-status" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="bemestar-stop-modal" role="dialog" aria-modal="true" aria-labelledby="bemestar-stop-title" aria-hidden="true">
+      <div class="quiz-card bemestar-modal-card">
+        <button class="modal-close" id="bemestar-close-stop" type="button" aria-label="Fechar pausa">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">BEM-ESTAR</span><span>PAUSAR AGORA</span></div>
+        <h2 id="bemestar-stop-title">Pausar agora</h2>
+        <p class="quiz-intro"><strong>Pare.</strong> Respire. <strong>Observe</strong> o que está acontecendo — e só então prossiga.</p>
+        <label class="auth-label" for="bemestar-stop-feeling">Como você está, em 1 palavra?</label>
+        <input class="auth-input" id="bemestar-stop-feeling" maxlength="30" placeholder="Ex.: ansioso">
+        <label class="auth-label" for="bemestar-stop-next">Um próximo passo bem pequeno</label>
+        <input class="auth-input" id="bemestar-stop-next" maxlength="80" placeholder="Ex.: beber água e caminhar 5 minutos">
+        <button class="primary-button quiz-submit" id="bemestar-stop-save" type="button">Guardar este passo</button>
+        <p class="bemestar-status" id="bemestar-stop-saved" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="modal-backdrop hidden" id="bemestar-focus-modal" role="dialog" aria-modal="true" aria-labelledby="bemestar-focus-title" aria-hidden="true">
+      <div class="quiz-card bemestar-modal-card">
+        <button class="modal-close" id="bemestar-close-focus" type="button" aria-label="Fechar foco">×</button>
+        <div class="quiz-kicker"><span class="quiz-subject">BEM-ESTAR</span><span>DESCONECTAR</span></div>
+        <h2 id="bemestar-focus-title">Foco sem celular · 25 min</h2>
+        <p class="quiz-intro">25 minutos de estudo sem o celular. Depois, 5 minutos de pausa de verdade.</p>
+        <p class="bemestar-focus-timer" id="bemestar-focus-timer" aria-live="polite">25:00</p>
+        <button class="primary-button quiz-submit" id="bemestar-focus-start" type="button">Começar o foco</button>
+        <button class="text-button" id="bemestar-focus-stop" type="button">Encerrar e salvar o tempo feito</button>
+        <p class="bemestar-status" id="bemestar-focus-status" aria-live="polite"></p>
       </div>
     </div>
     <div class="modal-backdrop hidden" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" aria-hidden="true">

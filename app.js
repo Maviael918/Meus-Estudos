@@ -787,28 +787,36 @@ function renderPersonalFinance() {
 }
 
 let currentSection = "central";
-const sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro" };
+const sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Bem-estar" };
 
 // Roteador central de navegação (Fase 1): único ponto que troca de seção.
 // Limpa finance-view/car-view/finance-mode antes de ativar a seção pedida,
 // para que Carro -> Finanças não deixe as duas classes ativas ao mesmo tempo.
 function showSection(section) {
-  const normalized = ["central", "estudos", "financas", "carro"].includes(section) ? section : "central";
+  const normalized = ["central", "estudos", "financas", "carro", "bemestar"].includes(section) ? section : "central";
   const mainContent = document.querySelector(".main-content");
   const appShell = document.querySelector(".app-shell");
-  mainContent.classList.remove("finance-view", "car-view");
+  mainContent.classList.remove("finance-view", "car-view", "bemestar-view");
   appShell.classList.remove("finance-mode");
   if (normalized === "financas") {
     mainContent.classList.add("finance-view");
     appShell.classList.add("finance-mode");
   } else if (normalized === "carro") {
     mainContent.classList.add("car-view");
+  } else if (normalized === "bemestar") {
+    mainContent.classList.add("bemestar-view");
   }
   document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.hash === `#${normalized}`));
   const breadcrumbTitle = document.querySelector(".breadcrumb strong");
   if (breadcrumbTitle) breadcrumbTitle.textContent = sectionTitles[normalized];
   if (normalized === "financas") setActiveReminderSystem("finance");
   else if (normalized === "carro") setActiveReminderSystem("vehicle");
+  // Bem-estar NÃO conta como atividade de estudo: usa a chave própria
+  // "bemestar", que não tem regras de lembrete, então
+  // recordNotificationReminderActivity() retorna cedo e
+  // recordStudyReminderActivity() não é chamado — abrir Bem-estar não
+  // reinicia nem pausa o prazo dos lembretes de estudo.
+  else if (normalized === "bemestar") setActiveReminderSystem("bemestar");
   else setActiveReminderSystem("study");
   if (normalized === "financas") {
     renderFinanceSettings();
@@ -817,6 +825,8 @@ function showSection(section) {
   } else if (normalized === "carro") {
     showCarView("dashboard");
     renderCarSystem();
+  } else if (normalized === "bemestar") {
+    renderBemestar();
   } else {
     renderStudy();
   }
@@ -1449,6 +1459,151 @@ function studyLevel(points) {
   const xpInLevel = safePoints % STUDY_XP_PER_LEVEL;
   return { level, xpInLevel, xpToNextLevel: STUDY_XP_PER_LEVEL - xpInLevel, xpPerLevel: STUDY_XP_PER_LEVEL, totalPoints: safePoints };
 }
+// Fase 3 — Bem-estar: tudo local, só neste dispositivo.
+// Chave única de armazenamento: meus-estudos-bemestar-v1. Nenhum dado daqui
+// vai para o Supabase, para study_progress.achievements, para a exportação
+// de Finanças ou para o Realtime. Não há migração nem tabela nova.
+const bemestarStorageKey = "meus-estudos-bemestar-v1";
+const BEMESTAR_TRIGGER_TAGS = ["estresse", "tédio", "noite", "festa", "briga", "solidão", "cansaço", "celular"];
+let bemestarData = loadBemestarData();
+let bemestarBreathingTimer;
+let bemestarBreathingRemainingSeconds = 0;
+let bemestarBreathingPhaseIndex = 0;
+let bemestarBreathingPhaseSeconds = 0;
+let bemestarFocusTimer;
+let bemestarFocusRemainingSeconds = 1500;
+let bemestarFocusElapsedSeconds = 0;
+let bemestarUrgeTimer;
+let bemestarUrgeRemainingSeconds = 0;
+let bemestarUrgeMinute = 0;
+let bemestarUrgeIntensities = [];
+let bemestarGroundingStep = 0;
+let bemestarStudyElapsedSeconds = 0;
+let bemestarBreakDismissed = false;
+function initialBemestarData() {
+  return { version: 1, checkins: [], triggers: [], alcohol: [], intimacy: [], routines: {}, reviews: [], focusSessions: [], urges: [], healthyActivities: [], impulsiveOpens: [], alcoholGoal: 0 };
+}
+function normalizeBemestarData(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return initialBemestarData();
+  const isDate = (date) => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const clampInt = (number, min, max) => Number.isSafeInteger(number) ? Math.min(max, Math.max(min, number)) : null;
+  const cleanText = (text, max) => typeof text === "string" ? text.slice(0, max) : "";
+  const cleanId = (item) => typeof item.id === "string" ? item.id.slice(0, 80) : "";
+  const cleanList = (list, clean) => Array.isArray(list) ? list.filter((item) => item && typeof item === "object").map(clean).filter(Boolean) : [];
+  const cleanRoutines = () => {
+    const routines = value.routines && typeof value.routines === "object" && !Array.isArray(value.routines) ? value.routines : {};
+    return Object.fromEntries(Object.entries(routines).filter(([date, day]) => isDate(date) && day && typeof day === "object").map(([date, day]) => [date, Object.fromEntries(Object.entries(day).filter(([, done]) => typeof done === "boolean"))]));
+  };
+  return {
+    version: 1,
+    checkins: cleanList(value.checkins, (item) => {
+      if (!isDate(item.date)) return null;
+      return { date: item.date, mood: clampInt(item.mood, 1, 5) ?? 3, energy: clampInt(item.energy, 1, 5) ?? 3, stress: clampInt(item.stress, 1, 5) ?? 3, sleepHours: typeof item.sleepHours === "number" && item.sleepHours >= 0 && item.sleepHours <= 14 ? item.sleepHours : null, sleepQuality: clampInt(item.sleepQuality, 1, 5), note: cleanText(item.note, 280) };
+    }),
+    triggers: cleanList(value.triggers, (item) => {
+      if (!isDate(item.date)) return null;
+      return { id: cleanId(item), date: item.date, time: typeof item.time === "string" && /^\d{2}:\d{2}$/.test(item.time) ? item.time : "", what: cleanText(item.what, 140), where: cleanText(item.where, 80), feeling: cleanText(item.feeling, 60), tag: BEMESTAR_TRIGGER_TAGS.includes(item.tag) ? item.tag : "estresse", urge: clampInt(item.urge, 0, 10) ?? 0, wanted: cleanText(item.wanted, 80), instead: cleanText(item.instead, 80) };
+    }),
+    alcohol: cleanList(value.alcohol, (item) => {
+      if (!isDate(item.date) || !Number.isSafeInteger(item.doses) || item.doses < 1) return null;
+      return { id: cleanId(item), date: item.date, doses: Math.min(30, item.doses), type: ["cerveja", "vinho", "destilado"].includes(item.type) ? item.type : "cerveja", context: cleanText(item.context, 40) || "outro", sleepAfter: ["bem", "mal", "acordei"].includes(item.sleepAfter) ? item.sleepAfter : "" };
+    }),
+    intimacy: cleanList(value.intimacy, (item) => {
+      if (!isDate(item.date)) return null;
+      return { id: cleanId(item), date: item.date, context: ["sozinho", "acompanhado", "tédio", "estresse", "conexão"].includes(item.context) ? item.context : "sozinho", choice: item.choice === "impulso" ? "impulso" : "escolha", after: ["calmo", "culpado", "energizado", "vazio", "conectado"].includes(item.after) ? item.after : "calmo" };
+    }),
+    routines: cleanRoutines(),
+    reviews: cleanList(value.reviews, (item) => {
+      if (!isDate(item.date)) return null;
+      return { id: cleanId(item), date: item.date, wins: cleanText(item.wins, 400), learned: cleanText(item.learned, 400), next: cleanText(item.next, 140), energy: clampInt(item.energy, 1, 5) ?? 3 };
+    }),
+    focusSessions: cleanList(value.focusSessions, (item) => {
+      if (!isDate(item.date) || !Number.isSafeInteger(item.minutes) || item.minutes < 1) return null;
+      return { id: cleanId(item), date: item.date, minutes: Math.min(180, item.minutes), completed: item.completed === true };
+    }),
+    urges: cleanList(value.urges, (item) => {
+      if (!isDate(item.date)) return null;
+      return { id: cleanId(item), date: item.date, outcome: ["passed", "diminished", "acted"].includes(item.outcome) ? item.outcome : "diminished", intensities: Array.isArray(item.intensities) ? item.intensities.filter((intensity) => Number.isSafeInteger(intensity) && intensity >= 0 && intensity <= 10) : [] };
+    }),
+    healthyActivities: cleanList(value.healthyActivities, (item) => {
+      if (!isDate(item.date) || typeof item.activity !== "string" || !item.activity.trim()) return null;
+      return { id: cleanId(item), date: item.date, activity: item.activity.slice(0, 60), swapped: item.swapped === true };
+    }),
+    impulsiveOpens: cleanList(value.impulsiveOpens, (item) => {
+      if (!isDate(item.date)) return null;
+      return { id: cleanId(item), date: item.date, at: typeof item.at === "string" ? item.at.slice(0, 40) : "" };
+    }),
+    alcoholGoal: clampInt(value.alcoholGoal, 0, 30) ?? 0
+  };
+}
+// Agregador de padrões de gatilhos (função pura): conta por etiqueta e por
+// hora, e devolve a etiqueta mais frequente e a hora mais difícil.
+function aggregateBemestarTriggers(triggers) {
+  const list = Array.isArray(triggers) ? triggers : [];
+  const tagCounts = {};
+  const hourCounts = {};
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    if (typeof item.tag === "string" && item.tag) tagCounts[item.tag] = (tagCounts[item.tag] || 0) + 1;
+    const hour = typeof item.time === "string" ? Number(item.time.slice(0, 2)) : NaN;
+    if (Number.isInteger(hour) && hour >= 0 && hour < 24) hourCounts[hour] = (hourCounts[hour] || 0) + 1;
+  }
+  const topTag = Object.entries(tagCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  const hardestHour = Object.entries(hourCounts).sort((a, b) => b[1] - a[1])[0]?.[0];
+  return { total: list.filter((item) => item && typeof item === "object").length, tagCounts, topTag, hourCounts, hardestHour: hardestHour === undefined ? null : Number(hardestHour) };
+}
+// Equilíbrio cortisol × dopamina como GUIA de acompanhamento (função pura).
+// Não é medida médica, exame ou diagnóstico: um escore 0–100 calculado só
+// a partir do que foi registrado — sobe com hábitos saudáveis e cai com
+// estressores. `today` é "YYYY-MM-DD" (America/Sao_Paulo).
+function computeBemestarBalance(input, today) {
+  const data = input && typeof input === "object" ? input : {};
+  const checkins = Array.isArray(data.checkins) ? data.checkins : [];
+  const average = (values) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+  const round1 = (value) => value === null ? null : Math.round(value * 10) / 10;
+  const numbers = (items, key) => items.map((item) => item[key]).filter((value) => Number.isFinite(value));
+  const avgMood = round1(average(numbers(checkins, "mood")));
+  const avgEnergy = round1(average(numbers(checkins, "energy")));
+  const avgStress = round1(average(numbers(checkins, "stress")));
+  const avgSleepHours = round1(average(numbers(checkins, "sleepHours")));
+  const avgSleepQuality = round1(average(numbers(checkins, "sleepQuality")));
+  const day = typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : "";
+  const startKey = day ? new Date(new Date(`${day}T12:00:00Z`).getTime() - 6 * 86400000).toISOString().slice(0, 10) : "";
+  const inLast7Days = (date) => typeof date === "string" && Boolean(startKey) && date >= startKey && date <= day;
+  const recent = (list) => (Array.isArray(list) ? list : []).filter((item) => item && typeof item === "object" && inLast7Days(item.date));
+  const recentAlcohol = recent(data.alcohol);
+  const alcoholDoses7d = recentAlcohol.reduce((sum, item) => sum + (Number.isSafeInteger(item.doses) ? item.doses : 0), 0);
+  const alcoholFreeDays7d = day ? Math.max(0, 7 - new Set(recentAlcohol.map((item) => item.date)).size) : 0;
+  const focusMinutes7d = recent(data.focusSessions).reduce((sum, item) => sum + (Number.isSafeInteger(item.minutes) ? item.minutes : 0), 0);
+  const healthyCount7d = recent(data.healthyActivities).length;
+  const impulsiveOpens7d = recent(data.impulsiveOpens).length;
+  const strongUrges7d = recent(data.triggers).filter((item) => Number.isSafeInteger(item.urge) && item.urge >= 7).length;
+  let balanceScore = 50;
+  balanceScore += Math.min(20, healthyCount7d * 2);
+  balanceScore += Math.min(10, Math.floor(focusMinutes7d / 10));
+  if (avgSleepHours !== null && avgSleepHours >= 7) balanceScore += 5;
+  if (avgMood !== null && avgMood >= 4) balanceScore += 5;
+  balanceScore -= Math.min(21, alcoholDoses7d * 3);
+  balanceScore -= Math.min(20, strongUrges7d * 2);
+  balanceScore -= Math.min(10, impulsiveOpens7d);
+  balanceScore = Math.max(0, Math.min(100, balanceScore));
+  const balanceLabel = balanceScore >= 70 ? "Em equilíbrio" : balanceScore >= 45 ? "Oscilando — um passo de cada vez" : "Dia pesado — vá com calma";
+  return { avgMood, avgEnergy, avgStress, avgSleepHours, avgSleepQuality, checkinCount: checkins.length, alcoholDoses7d, alcoholFreeDays7d, focusMinutes7d, healthyCount7d, impulsiveOpens7d, strongUrges7d, balanceScore, balanceLabel };
+}
+function loadBemestarData() {
+  try {
+    const raw = localStorage.getItem(bemestarStorageKey);
+    if (!raw) return initialBemestarData();
+    return normalizeBemestarData(JSON.parse(raw));
+  } catch { return initialBemestarData(); }
+}
+function saveBemestarData() {
+  try { localStorage.setItem(bemestarStorageKey, JSON.stringify(bemestarData)); return true; }
+  catch (error) { console.error("Não foi possível salvar os dados de Bem-estar.", error); showToast("Não foi possível salvar os dados de Bem-estar neste dispositivo."); return false; }
+}
+function bemestarUid() {
+  return crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
 // Missões diárias: metas pequenas ligadas à atividade que já existe (responder,
 // acertar e tempo com o cronômetro). Não concedem pontos extras: os pontos
 // continuam vindo só das respostas (0/2/4) e do tempo de estudo (+15/30 min).
@@ -1841,6 +1996,8 @@ function tickGuestStudyTimer() {
 function startStudyTimer() {
   if (studyTimerActive) return;
   studyTimerActive = true;
+  bemestarStudyElapsedSeconds = 0;
+  bemestarBreakDismissed = false;
   studyTimerSessionId = crypto.randomUUID?.()
     || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   studyTimerStartedAt = performance.now();
@@ -1848,6 +2005,7 @@ function startStudyTimer() {
   studyTimerInterval = window.setInterval(() => {
     if (cloudUser) { renderStudyTimer(); addDailyMissionMinutes(1); }
     else tickGuestStudyTimer();
+    tickBemestarStudyBreak();
   }, 1000);
   if (cloudUser) {
     void saveCloudStudyTime(studyTimerSessionId, true);
@@ -1865,6 +2023,9 @@ function stopStudyTimer() {
   if (!cloudUser) tickGuestStudyTimer();
   studyTimerActive = false;
   studyTimerSessionId = null;
+  bemestarStudyElapsedSeconds = 0;
+  bemestarBreakDismissed = false;
+  byId("bemestar-study-break")?.classList.add("hidden");
   window.clearInterval(studyTimerInterval);
   window.clearInterval(studyTimerHeartbeat);
   renderStudyTimer();
@@ -1876,7 +2037,8 @@ function syncStudyTimerState() {
   const mainContent = document.querySelector(".main-content");
   const studyIsActive = document.visibilityState === "visible"
     && !mainContent.classList.contains("finance-view")
-    && !mainContent.classList.contains("car-view");
+    && !mainContent.classList.contains("car-view")
+    && !mainContent.classList.contains("bemestar-view");
   if (studyIsActive && (!cloudUser || studyCloudReady)) startStudyTimer();
   else stopStudyTimer();
 }
@@ -3784,6 +3946,496 @@ function setCarSyncStatus(message, failed = false) {
 function openCarSystem() {
   showSection("carro");
 }
+// Fase 3 — Bem-estar: renderização e interação (tudo local).
+function openBemestarSystem() {
+  showSection("bemestar");
+}
+function bemestarLast7Days(today) {
+  const days = [];
+  const base = new Date(`${today}T12:00:00Z`);
+  for (let offset = 6; offset >= 0; offset--) days.push(new Date(base.getTime() - offset * 86400000).toISOString().slice(0, 10));
+  return days;
+}
+function bemestarDayLabel(dateKey) {
+  const parts = dateKey.split("-");
+  return `${parts[2]}/${parts[1]}`;
+}
+function bemestarBarRow(label, valueText, fraction) {
+  const row = document.createElement("div");
+  row.className = "bemestar-chart-row";
+  const labelEl = document.createElement("span");
+  labelEl.className = "bemestar-chart-label";
+  labelEl.textContent = label;
+  const track = document.createElement("div");
+  track.className = "bemestar-chart-track";
+  const fill = document.createElement("span");
+  fill.style.width = `${Math.max(0, Math.min(100, Math.round(fraction * 100)))}%`;
+  track.append(fill);
+  const value = document.createElement("strong");
+  value.textContent = valueText;
+  row.append(labelEl, track, value);
+  return row;
+}
+function bemestarChartBlock(title, rows) {
+  const block = document.createElement("div");
+  block.className = "bemestar-chart-block";
+  const heading = document.createElement("h5");
+  heading.textContent = title;
+  block.append(heading);
+  if (!rows.length) {
+    const empty = document.createElement("p");
+    empty.className = "bemestar-empty";
+    empty.textContent = "Sem registros nesta semana.";
+    block.append(empty);
+    return block;
+  }
+  for (const row of rows) block.append(row);
+  return block;
+}
+function bemestarAverageMoodByDate(dates, checkins, alcohol, healthy, impulsive) {
+  const byDate = (list, key) => {
+    const map = new Map();
+    for (const item of list) {
+      if (!item || typeof item.date !== "string") continue;
+      if (!map.has(item.date)) map.set(item.date, []);
+      map.get(item.date).push(item);
+    }
+    return map;
+  };
+  const moodByDate = byDate(checkins, "date");
+  const alcoholDates = new Set(alcohol.map((item) => item.date));
+  const healthyDates = new Set(healthy.map((item) => item.date));
+  const impulsiveByDate = byDate(impulsive, "date");
+  const groupAverage = (datesInGroup) => {
+    const moods = datesInGroup.flatMap((date) => (moodByDate.get(date) || []).map((item) => item.mood)).filter((value) => Number.isFinite(value));
+    return moods.length ? moods.reduce((sum, value) => sum + value, 0) / moods.length : null;
+  };
+  const withAlcohol = groupAverage(dates.filter((date) => alcoholDates.has(date)));
+  const withoutAlcohol = groupAverage(dates.filter((date) => !alcoholDates.has(date)));
+  const withHealthy = groupAverage(dates.filter((date) => healthyDates.has(date)));
+  const withoutHealthy = groupAverage(dates.filter((date) => !healthyDates.has(date)));
+  const sleepGood = groupAverage(dates.filter((date) => (moodByDate.get(date) || []).some((item) => Number.isFinite(item.sleepHours) && item.sleepHours >= 7)));
+  const sleepShort = groupAverage(dates.filter((date) => (moodByDate.get(date) || []).some((item) => Number.isFinite(item.sleepHours) && item.sleepHours < 7)));
+  const manyOpens = groupAverage(dates.filter((date) => (impulsiveByDate.get(date) || []).length >= 3));
+  const fewOpens = groupAverage(dates.filter((date) => (impulsiveByDate.get(date) || []).length < 3));
+  return { withAlcohol, withoutAlcohol, withHealthy, withoutHealthy, sleepGood, sleepShort, manyOpens, fewOpens };
+}
+function renderBemestar() {
+  const today = studyDateValue();
+  const balance = computeBemestarBalance(bemestarData, today);
+  const todayCheckin = bemestarData.checkins.find((item) => item.date === today);
+  byId("central-bemestar-summary").textContent = todayCheckin ? "Check-in feito hoje" : "Um momento para você hoje";
+  byId("bemestar-balance-label").textContent = balance.checkinCount ? balance.balanceLabel : "Sem registros ainda";
+  byId("bemestar-balance-score").textContent = balance.checkinCount ? `${balance.balanceScore} / 100` : "";
+  byId("bemestar-balance-bar").style.width = balance.checkinCount ? `${balance.balanceScore}%` : "0%";
+  byId("bemestar-balance-detail").textContent = balance.checkinCount
+    ? `Humor médio ${balance.avgMood ?? "—"} · Energia ${balance.avgEnergy ?? "—"} · Sono ${balance.avgSleepHours ?? "—"} h · Álcool na semana: ${balance.alcoholDoses7d} doses · Dias sem álcool: ${balance.alcoholFreeDays7d}`
+    : "Faça o check-in do dia para ver seu equilíbrio aqui.";
+  if (!byId("bemestar-alcohol-date").value) byId("bemestar-alcohol-date").value = today;
+  if (!byId("bemestar-intimacy-date").value) byId("bemestar-intimacy-date").value = today;
+  if (!byId("bemestar-alcohol-goal").value && bemestarData.alcoholGoal) byId("bemestar-alcohol-goal").value = String(bemestarData.alcoholGoal);
+  const days = bemestarLast7Days(today);
+  const charts = byId("bemestar-charts");
+  charts.replaceChildren();
+  const checkinByDate = new Map(bemestarData.checkins.map((item) => [item.date, item]));
+  const alcoholByDate = new Map();
+  for (const item of bemestarData.alcohol) alcoholByDate.set(item.date, (alcoholByDate.get(item.date) || 0) + item.doses);
+  const focusByDate = new Map();
+  for (const item of bemestarData.focusSessions) focusByDate.set(item.date, (focusByDate.get(item.date) || 0) + item.minutes);
+  const moodRows = days.map((date) => {
+    const checkin = checkinByDate.get(date);
+    return bemestarBarRow(bemestarDayLabel(date), checkin ? `Humor ${checkin.mood} · Energia ${checkin.energy}` : "—", checkin ? checkin.mood / 5 : 0);
+  });
+  const sleepRows = days.map((date) => {
+    const checkin = checkinByDate.get(date);
+    return bemestarBarRow(bemestarDayLabel(date), checkin?.sleepHours != null ? `${checkin.sleepHours} h · qualidade ${checkin.sleepQuality ?? "—"}` : "—", checkin?.sleepHours != null ? checkin.sleepHours / 10 : 0);
+  });
+  const alcoholRows = days.map((date) => bemestarBarRow(bemestarDayLabel(date), `${alcoholByDate.get(date) || 0} doses`, (alcoholByDate.get(date) || 0) / 10));
+  const focusRows = days.map((date) => bemestarBarRow(bemestarDayLabel(date), `${focusByDate.get(date) || 0} min`, (focusByDate.get(date) || 0) / 60));
+  charts.append(
+    bemestarChartBlock("Humor e energia (1–5)", moodRows),
+    bemestarChartBlock("Sono (horas)", sleepRows),
+    bemestarChartBlock("Álcool (doses)", alcoholRows),
+    bemestarChartBlock("Foco sem celular (min)", focusRows)
+  );
+  const correlation = bemestarAverageMoodByDate(days, bemestarData.checkins, bemestarData.alcohol, bemestarData.healthyActivities, bemestarData.impulsiveOpens);
+  const correlationBox = byId("bemestar-correlation");
+  correlationBox.replaceChildren();
+  const correlationLines = [];
+  if (correlation.withAlcohol !== null && correlation.withoutAlcohol !== null) correlationLines.push(`Humor médio em dias com álcool: ${correlation.withAlcohol.toFixed(1)} · em dias sem álcool: ${correlation.withoutAlcohol.toFixed(1)}.`);
+  if (correlation.withHealthy !== null && correlation.withoutHealthy !== null) correlationLines.push(`Humor médio em dias com atividade saudável: ${correlation.withHealthy.toFixed(1)} · sem ela: ${correlation.withoutHealthy.toFixed(1)}.`);
+  if (correlation.sleepGood !== null && correlation.sleepShort !== null) correlationLines.push(`Humor médio dormindo 7 h ou mais: ${correlation.sleepGood.toFixed(1)} · dormindo menos de 7 h: ${correlation.sleepShort.toFixed(1)}.`);
+  if (correlation.manyOpens !== null && correlation.fewOpens !== null) correlationLines.push(`Humor médio em dias com 3 ou mais aberturas impulsivas do celular: ${correlation.manyOpens.toFixed(1)} · com menos: ${correlation.fewOpens.toFixed(1)}.`);
+  if (!correlationLines.length) {
+    const empty = document.createElement("p");
+    empty.className = "bemestar-empty";
+    empty.textContent = "Registre check-ins por alguns dias para ver o que anda junto com seu humor.";
+    correlationBox.append(empty);
+  } else {
+    for (const line of correlationLines) {
+      const item = document.createElement("p");
+      item.textContent = line;
+      correlationBox.append(item);
+    }
+  }
+  const patterns = aggregateBemestarTriggers(bemestarData.triggers);
+  const healthyCounts = {};
+  for (const item of bemestarData.healthyActivities) healthyCounts[item.activity] = (healthyCounts[item.activity] || 0) + 1;
+  const topHealthy = Object.entries(healthyCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  const insights = byId("bemestar-insights");
+  insights.replaceChildren();
+  const insightLines = [];
+  if (patterns.topTag) insightLines.push(`Gatilho mais frequente: ${patterns.topTag} (${patterns.tagCounts[patterns.topTag]} ${patterns.tagCounts[patterns.topTag] === 1 ? "vez" : "vezes"}).`);
+  if (patterns.hardestHour !== null) insightLines.push(`Hora mais difícil: ${String(patterns.hardestHour).padStart(2, "0")}h.`);
+  if (topHealthy) insightLines.push(`Hábito saudável mais constante: ${topHealthy}.`);
+  if (!insightLines.length) insightLines.push("Ainda não há padrões para mostrar — registre um gatilho ou uma atividade saudável.");
+  for (const line of insightLines) {
+    const item = document.createElement("p");
+    item.textContent = line;
+    insights.append(item);
+  }
+  const patternsBox = byId("bemestar-trigger-patterns");
+  patternsBox.replaceChildren();
+  const patternText = document.createElement("p");
+  patternText.textContent = patterns.total
+    ? `${patterns.total} ${patterns.total === 1 ? "gatilho registrado" : "gatilhos registrados"} · Mais frequente: ${patterns.topTag || "—"}${patterns.hardestHour !== null ? ` · Hora mais difícil: ${String(patterns.hardestHour).padStart(2, "0")}h` : ""}`
+    : "Nenhum gatilho registrado ainda.";
+  patternsBox.append(patternText);
+  const renderList = (elementId, items, format) => {
+    const list = byId(elementId);
+    list.replaceChildren();
+    const recent = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8);
+    if (!recent.length) {
+      const empty = document.createElement("p");
+      empty.className = "bemestar-empty";
+      empty.textContent = "Nada por aqui ainda.";
+      list.append(empty);
+      return;
+    }
+    for (const item of recent) {
+      const row = document.createElement("div");
+      row.className = "bemestar-list-row";
+      const main = document.createElement("strong");
+      main.textContent = format(item);
+      row.append(main);
+      list.append(row);
+    }
+  };
+  renderList("bemestar-trigger-list", bemestarData.triggers, (item) => `${item.date}${item.time ? ` ${item.time}` : ""} · ${item.what || item.tag} · ${item.tag} · vontade ${item.urge}/10${item.instead ? ` · no lugar: ${item.instead}` : ""}`);
+  renderList("bemestar-alcohol-list", bemestarData.alcohol, (item) => `${item.date} · ${item.doses} ${item.doses === 1 ? "dose" : "doses"} de ${item.type} · ${item.context}${item.sleepAfter ? ` · dormi: ${item.sleepAfter}` : ""}`);
+  renderList("bemestar-intimacy-list", bemestarData.intimacy, (item) => `${item.date} · ${item.context} · ${item.choice} · depois: ${item.after}`);
+  const alcoholSummary = byId("bemestar-alcohol-summary");
+  alcoholSummary.replaceChildren();
+  const alcoholSummaryText = document.createElement("p");
+  alcoholSummaryText.textContent = `Total na semana: ${balance.alcoholDoses7d} ${balance.alcoholDoses7d === 1 ? "dose" : "doses"} · Dias sem álcool: ${balance.alcoholFreeDays7d} de 7${bemestarData.alcoholGoal ? ` · Meta semanal: ${bemestarData.alcoholGoal} doses` : " · Sem meta semanal definida"}`;
+  alcoholSummary.append(alcoholSummaryText);
+  const todayImpulsive = bemestarData.impulsiveOpens.filter((item) => item.date === today).length;
+  byId("bemestar-impulsive-count").textContent = String(todayImpulsive);
+  const todayRoutines = bemestarData.routines[today] || {};
+  document.querySelectorAll("#bemestar [data-routine]").forEach((box) => { box.checked = todayRoutines[box.dataset.routine] === true; });
+  const previousReview = byId("bemestar-previous-review");
+  previousReview.replaceChildren();
+  const lastReview = [...bemestarData.reviews].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  if (!lastReview) {
+    const empty = document.createElement("p");
+    empty.className = "bemestar-empty";
+    empty.textContent = "Nenhuma revisão salva ainda.";
+    previousReview.append(empty);
+  } else {
+    const titleStrong = document.createElement("strong");
+    titleStrong.textContent = `Revisão de ${lastReview.date} · energia ${lastReview.energy}/5`;
+    previousReview.append(titleStrong);
+    for (const [label, value] of [["Vitórias", lastReview.wins], ["Aprendi", lastReview.learned], ["Próximo passo", lastReview.next]]) {
+      if (!value) continue;
+      const line = document.createElement("p");
+      const labelEl = document.createElement("strong");
+      labelEl.textContent = `${label}: `;
+      line.append(labelEl, document.createTextNode(value));
+      previousReview.append(line);
+    }
+  }
+}
+function saveBemestarCheckin(event) {
+  event.preventDefault();
+  const today = studyDateValue();
+  const entry = {
+    date: today,
+    mood: Number(byId("bemestar-mood").value),
+    energy: Number(byId("bemestar-energy").value),
+    stress: Number(byId("bemestar-stress").value),
+    sleepHours: byId("bemestar-sleep-hours").value === "" ? null : Number(byId("bemestar-sleep-hours").value),
+    sleepQuality: Number(byId("bemestar-sleep-quality").value),
+    note: byId("bemestar-checkin-note").value.trim()
+  };
+  const existing = bemestarData.checkins.findIndex((item) => item.date === today);
+  if (existing >= 0) bemestarData.checkins[existing] = entry;
+  else bemestarData.checkins.push(entry);
+  if (saveBemestarData()) {
+    byId("bemestar-checkin-status").textContent = "Check-in salvo. Obrigado por se cuidar hoje.";
+    showToast("Check-in salvo.");
+  }
+  renderBemestar();
+}
+function saveBemestarTrigger(event) {
+  event.preventDefault();
+  bemestarData.triggers.push({
+    id: bemestarUid(), date: studyDateValue(), time: byId("bemestar-trigger-time").value,
+    what: byId("bemestar-trigger-what").value.trim(), where: byId("bemestar-trigger-where").value.trim(),
+    feeling: byId("bemestar-trigger-feeling").value.trim(), tag: byId("bemestar-trigger-tag").value,
+    urge: Number(byId("bemestar-trigger-urge").value) || 0,
+    wanted: byId("bemestar-trigger-wanted").value.trim(), instead: byId("bemestar-trigger-instead").value.trim()
+  });
+  if (saveBemestarData()) showToast("Gatilho anotado. Perceber o padrão já é um passo.");
+  event.target.reset();
+  renderBemestar();
+}
+function saveBemestarAlcohol(event) {
+  event.preventDefault();
+  const goalValue = Number(byId("bemestar-alcohol-goal").value);
+  if (Number.isSafeInteger(goalValue) && goalValue >= 0) bemestarData.alcoholGoal = goalValue;
+  bemestarData.alcohol.push({
+    id: bemestarUid(), date: byId("bemestar-alcohol-date").value || studyDateValue(),
+    doses: Math.max(1, Number(byId("bemestar-alcohol-doses").value) || 1),
+    type: byId("bemestar-alcohol-type").value, context: byId("bemestar-alcohol-context").value,
+    sleepAfter: byId("bemestar-alcohol-sleep").value
+  });
+  if (saveBemestarData()) showToast("Registro salvo — só neste dispositivo.");
+  event.target.reset();
+  renderBemestar();
+}
+function saveBemestarIntimacy(event) {
+  event.preventDefault();
+  bemestarData.intimacy.push({
+    id: bemestarUid(), date: byId("bemestar-intimacy-date").value || studyDateValue(),
+    context: byId("bemestar-intimacy-context").value, choice: byId("bemestar-intimacy-choice").value,
+    after: byId("bemestar-intimacy-after").value
+  });
+  if (saveBemestarData()) showToast("Registro salvo — só neste dispositivo.");
+  event.target.reset();
+  renderBemestar();
+}
+function saveBemestarReview(event) {
+  event.preventDefault();
+  bemestarData.reviews.push({
+    id: bemestarUid(), date: studyDateValue(),
+    wins: byId("bemestar-review-wins").value.trim(), learned: byId("bemestar-review-learned").value.trim(),
+    next: byId("bemestar-review-next").value.trim(), energy: Number(byId("bemestar-review-energy").value)
+  });
+  if (saveBemestarData()) showToast("Revisão semanal salva.");
+  event.target.reset();
+  renderBemestar();
+}
+function saveBemestarRoutine(event) {
+  const box = event.target;
+  const today = studyDateValue();
+  if (!bemestarData.routines[today]) bemestarData.routines[today] = {};
+  bemestarData.routines[today][box.dataset.routine] = box.checked;
+  if (saveBemestarData()) byId("bemestar-routine-status").textContent = "Rotina de hoje salva.";
+}
+function bemestarRecordHealthy(activity) {
+  bemestarData.healthyActivities.push({ id: bemestarUid(), date: studyDateValue(), activity, swapped: true });
+  if (saveBemestarData()) {
+    byId("bemestar-healthy-status").textContent = `Troquei por: ${activity}. Boa escolha.`;
+    showToast(`Troquei por: ${activity}`);
+  }
+  renderBemestar();
+}
+function bemestarDeleteAll() {
+  if (!window.confirm("Apagar TODOS os dados de Bem-estar deste dispositivo? Check-ins, gatilhos, álcool, momentos íntimos, rotinas e revisões serão apagados. Não há como desfazer.")) return;
+  bemestarData = initialBemestarData();
+  if (saveBemestarData()) showToast("Todos os dados de Bem-estar foram apagados.");
+  renderBemestar();
+}
+function openBemestarModal(id) {
+  const modal = byId(id);
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+  modal.querySelector(".modal-close")?.focus();
+}
+function closeBemestarModal(id) {
+  const modal = byId(id);
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+}
+function clearBemestarTimers() {
+  window.clearInterval(bemestarBreathingTimer);
+  bemestarBreathingTimer = undefined;
+  window.clearInterval(bemestarFocusTimer);
+  bemestarFocusTimer = undefined;
+  window.clearInterval(bemestarUrgeTimer);
+  bemestarUrgeTimer = undefined;
+  const circle = byId("bemestar-breath-circle");
+  if (circle) circle.classList.remove("is-in", "is-out");
+}
+function closeBemestarModals() {
+  clearBemestarTimers();
+  for (const id of ["bemestar-breathing-modal", "bemestar-grounding-modal", "bemestar-urge-modal", "bemestar-halt-modal", "bemestar-stop-modal", "bemestar-focus-modal"]) closeBemestarModal(id);
+}
+const BEMESTAR_GROUNDING_STEPS = [
+  "5 coisas que você consegue ver agora.",
+  "4 coisas que você consegue tocar agora.",
+  "3 sons que você consegue ouvir agora.",
+  "2 cheiros que você consegue sentir agora.",
+  "1 sabor que você consegue sentir agora — ou um gole de água."
+];
+function openBemestarGrounding() {
+  bemestarGroundingStep = 0;
+  byId("bemestar-grounding-step").textContent = BEMESTAR_GROUNDING_STEPS[0];
+  byId("bemestar-grounding-next").textContent = "Próximo passo";
+  openBemestarModal("bemestar-grounding-modal");
+}
+function advanceBemestarGrounding() {
+  bemestarGroundingStep++;
+  if (bemestarGroundingStep >= BEMESTAR_GROUNDING_STEPS.length) {
+    byId("bemestar-grounding-step").textContent = "Você voltou ao presente. Respire uma vez, devagar, e continue no seu ritmo.";
+    byId("bemestar-grounding-next").textContent = "Concluir";
+    return;
+  }
+  byId("bemestar-grounding-step").textContent = BEMESTAR_GROUNDING_STEPS[bemestarGroundingStep];
+  if (bemestarGroundingStep === BEMESTAR_GROUNDING_STEPS.length - 1) byId("bemestar-grounding-next").textContent = "Concluir";
+}
+function bemestarBreathingPhases() {
+  return byId("bemestar-breath-pattern").value === "sigh"
+    ? [{ label: "Inspire pelo nariz…", seconds: 4, growing: true }, { label: "Expire devagar pela boca…", seconds: 8, growing: false }]
+    : [{ label: "Inspire…", seconds: 4, growing: true }, { label: "Segure…", seconds: 4, growing: true }, { label: "Expire…", seconds: 4, growing: false }, { label: "Segure…", seconds: 4, growing: false }];
+}
+function bemestarBreathingTick() {
+  if (bemestarBreathingRemainingSeconds <= 0) { stopBemestarBreathing(true); return; }
+  bemestarBreathingRemainingSeconds--;
+  bemestarBreathingPhaseSeconds--;
+  const phases = bemestarBreathingPhases();
+  const phase = phases[bemestarBreathingPhaseIndex % phases.length];
+  const circle = byId("bemestar-breath-circle");
+  circle.classList.toggle("is-in", phase.growing);
+  circle.classList.toggle("is-out", !phase.growing);
+  byId("bemestar-breath-phase").textContent = `${phase.label} (${Math.max(0, bemestarBreathingPhaseSeconds)}s)`;
+  const minutes = Math.floor(bemestarBreathingRemainingSeconds / 60);
+  const seconds = bemestarBreathingRemainingSeconds % 60;
+  byId("bemestar-breath-timer").textContent = `Restam ${minutes}:${String(seconds).padStart(2, "0")}`;
+  if (bemestarBreathingPhaseSeconds <= 0) {
+    bemestarBreathingPhaseIndex++;
+    bemestarBreathingPhaseSeconds = phases[bemestarBreathingPhaseIndex % phases.length].seconds;
+  }
+}
+function startBemestarBreathing() {
+  window.clearInterval(bemestarBreathingTimer);
+  bemestarBreathingRemainingSeconds = Number(byId("bemestar-breath-duration").value) * 60;
+  bemestarBreathingPhaseIndex = 0;
+  bemestarBreathingPhaseSeconds = bemestarBreathingPhases()[0].seconds;
+  byId("bemestar-breath-phase").textContent = bemestarBreathingPhases()[0].label;
+  bemestarBreathingTimer = window.setInterval(bemestarBreathingTick, 1000);
+}
+function stopBemestarBreathing(finished = false) {
+  window.clearInterval(bemestarBreathingTimer);
+  bemestarBreathingTimer = undefined;
+  const circle = byId("bemestar-breath-circle");
+  circle.classList.remove("is-in", "is-out");
+  if (finished) {
+    byId("bemestar-breath-phase").textContent = "Pronto. Respire no seu ritmo.";
+    byId("bemestar-breath-timer").textContent = "";
+    bemestarData.healthyActivities.push({ id: bemestarUid(), date: studyDateValue(), activity: "Respiração", swapped: false });
+    saveBemestarData();
+    renderBemestar();
+    showToast("Respiração concluída. Boa.");
+  } else {
+    byId("bemestar-breath-phase").textContent = "Pronto quando você estiver.";
+    byId("bemestar-breath-timer").textContent = "";
+  }
+}
+function openBemestarStop() {
+  byId("bemestar-stop-saved").textContent = "";
+  openBemestarModal("bemestar-stop-modal");
+}
+function saveBemestarStop() {
+  const feeling = byId("bemestar-stop-feeling").value.trim();
+  const next = byId("bemestar-stop-next").value.trim();
+  if (!feeling && !next) { byId("bemestar-stop-saved").textContent = "Escreva uma palavra para como você está ou um passo bem pequeno."; return; }
+  byId("bemestar-stop-saved").textContent = feeling && next ? `Você está ${feeling}. Próximo passo: ${next}.` : next ? `Próximo passo: ${next}.` : `Você está ${feeling}. Respire uma vez, devagar.`;
+  showToast("Pausa registrada. Vá com calma.");
+}
+function bemestarFormatFocusTimer(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+function startBemestarFocus() {
+  window.clearInterval(bemestarFocusTimer);
+  bemestarFocusRemainingSeconds = 25 * 60;
+  bemestarFocusElapsedSeconds = 0;
+  byId("bemestar-focus-timer").textContent = "25:00";
+  byId("bemestar-focus-status").textContent = "Foco ligado: deixe o celular longe. 25 minutos.";
+  bemestarFocusTimer = window.setInterval(() => {
+    bemestarFocusRemainingSeconds--;
+    bemestarFocusElapsedSeconds++;
+    byId("bemestar-focus-timer").textContent = bemestarFormatFocusTimer(Math.max(0, bemestarFocusRemainingSeconds));
+    if (bemestarFocusRemainingSeconds <= 0) finishBemestarFocus(true);
+  }, 1000);
+}
+function finishBemestarFocus(completed = false) {
+  window.clearInterval(bemestarFocusTimer);
+  bemestarFocusTimer = undefined;
+  const minutes = Math.max(0, Math.floor(bemestarFocusElapsedSeconds / 60));
+  if (minutes >= 1) {
+    bemestarData.focusSessions.push({ id: bemestarUid(), date: studyDateValue(), minutes, completed });
+    saveBemestarData();
+    renderBemestar();
+    showToast(completed ? "Foco de 25 minutos concluído!" : "Tempo de foco salvo.");
+  }
+  byId("bemestar-focus-status").textContent = completed
+    ? "Foco concluído! Faça uma pausa de 5 minutos sem celular."
+    : minutes >= 1 ? `Foco encerrado com ${minutes} min salvos. Descanse um pouco.` : "Foco encerrado.";
+  byId("bemestar-focus-timer").textContent = "25:00";
+}
+function startBemestarUrge() {
+  window.clearInterval(bemestarUrgeTimer);
+  bemestarUrgeRemainingSeconds = Number(byId("bemestar-urge-duration").value) * 60;
+  bemestarUrgeMinute = 0;
+  bemestarUrgeIntensities = [];
+  byId("bemestar-urge-log").replaceChildren();
+  byId("bemestar-urge-timer").textContent = `Restam ${byId("bemestar-urge-duration").value}:00 — observe a vontade como uma onda.`;
+  bemestarUrgeTimer = window.setInterval(() => {
+    bemestarUrgeRemainingSeconds--;
+    const elapsed = Number(byId("bemestar-urge-duration").value) * 60 - bemestarUrgeRemainingSeconds;
+    const minute = Math.floor(elapsed / 60);
+    if (minute > bemestarUrgeMinute) {
+      bemestarUrgeMinute = minute;
+      byId("bemestar-urge-timer").textContent = `Minuto ${minute} — como está a intensidade agora? Registre abaixo.`;
+    } else {
+      byId("bemestar-urge-timer").textContent = `Restam ${bemestarFormatFocusTimer(Math.max(0, bemestarUrgeRemainingSeconds))} — a onda vai passar.`;
+    }
+    if (bemestarUrgeRemainingSeconds <= 0) {
+      window.clearInterval(bemestarUrgeTimer);
+      bemestarUrgeTimer = undefined;
+      byId("bemestar-urge-timer").textContent = "Tempo concluído. Como terminou? Escolha abaixo — sem rótulo de fracasso.";
+    }
+  }, 1000);
+}
+function logBemestarUrgeIntensity() {
+  const intensity = Number(byId("bemestar-urge-intensity").value);
+  if (!Number.isSafeInteger(intensity) || intensity < 0 || intensity > 10) return;
+  bemestarUrgeIntensities.push(intensity);
+  const line = document.createElement("p");
+  line.textContent = `Minuto ${bemestarUrgeMinute || 1}: intensidade ${intensity}/10`;
+  byId("bemestar-urge-log").append(line);
+}
+function saveBemestarUrgeOutcome(event) {
+  const outcome = event.target.dataset.urgeOutcome;
+  if (!outcome) return;
+  bemestarData.urges.push({ id: bemestarUid(), date: studyDateValue(), outcome, intensities: [...bemestarUrgeIntensities] });
+  window.clearInterval(bemestarUrgeTimer);
+  bemestarUrgeTimer = undefined;
+  if (saveBemestarData()) showToast(outcome === "acted" ? "Anotado, sem julgamento. O próximo momento é outro." : "Anotado. A onda passou.");
+  closeBemestarModal("bemestar-urge-modal");
+  renderBemestar();
+}
+function tickBemestarStudyBreak() {
+  if (!studyTimerActive) return;
+  bemestarStudyElapsedSeconds++;
+  if (bemestarStudyElapsedSeconds === 1800 && currentSection === "estudos" && !bemestarBreakDismissed) {
+    byId("bemestar-study-break").classList.remove("hidden");
+    showToast("Você já estuda há 30 minutos — que tal uma pausa curta?");
+  }
+}
 
 async function ensureCarCloudVehicle() {
   if (!cloudUser) return null;
@@ -4077,8 +4729,65 @@ byId("study-question-modal").addEventListener("click", (event) => { if (event.ta
 byId("open-my-studies").addEventListener("click", () => showSection("estudos"));
 byId("open-finances").addEventListener("click", () => showSection("financas"));
 byId("open-car-system").addEventListener("click", () => showSection("carro"));
+byId("open-bemestar").addEventListener("click", () => showSection("bemestar"));
 byId("finance-back-to-central").addEventListener("click", () => showSection("central"));
 byId("car-back-to-central").addEventListener("click", () => showSection("central"));
+byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));
+byId("bemestar-checkin-form").addEventListener("submit", saveBemestarCheckin);
+byId("bemestar-trigger-form").addEventListener("submit", saveBemestarTrigger);
+byId("bemestar-alcohol-form").addEventListener("submit", saveBemestarAlcohol);
+byId("bemestar-intimacy-form").addEventListener("submit", saveBemestarIntimacy);
+byId("bemestar-review-form").addEventListener("submit", saveBemestarReview);
+byId("bemestar-delete-all").addEventListener("click", bemestarDeleteAll);
+byId("bemestar-impulsive-add").addEventListener("click", () => {
+  bemestarData.impulsiveOpens.push({ id: bemestarUid(), date: studyDateValue(), at: new Date().toISOString() });
+  saveBemestarData();
+  renderBemestar();
+});
+byId("bemestar-healthy-menu").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-healthy]");
+  if (button) bemestarRecordHealthy(button.dataset.healthy);
+});
+document.querySelectorAll("#bemestar [data-routine]").forEach((box) => box.addEventListener("change", saveBemestarRoutine));
+byId("bemestar-open-breathing").addEventListener("click", () => openBemestarModal("bemestar-breathing-modal"));
+byId("bemestar-close-breathing").addEventListener("click", () => { stopBemestarBreathing(); closeBemestarModal("bemestar-breathing-modal"); });
+byId("bemestar-breathing-modal").addEventListener("click", (event) => { if (event.target === byId("bemestar-breathing-modal")) { stopBemestarBreathing(); closeBemestarModal("bemestar-breathing-modal"); } });
+byId("bemestar-breath-start").addEventListener("click", startBemestarBreathing);
+byId("bemestar-breath-stop").addEventListener("click", () => stopBemestarBreathing());
+byId("bemestar-open-grounding").addEventListener("click", openBemestarGrounding);
+byId("bemestar-close-grounding").addEventListener("click", () => closeBemestarModal("bemestar-grounding-modal"));
+byId("bemestar-grounding-modal").addEventListener("click", (event) => { if (event.target === byId("bemestar-grounding-modal")) closeBemestarModal("bemestar-grounding-modal"); });
+byId("bemestar-grounding-next").addEventListener("click", () => {
+  if (bemestarGroundingStep >= BEMESTAR_GROUNDING_STEPS.length) { closeBemestarModal("bemestar-grounding-modal"); return; }
+  advanceBemestarGrounding();
+});
+byId("bemestar-grounding-restart").addEventListener("click", openBemestarGrounding);
+byId("bemestar-open-urge").addEventListener("click", () => openBemestarModal("bemestar-urge-modal"));
+byId("bemestar-close-urge").addEventListener("click", () => { window.clearInterval(bemestarUrgeTimer); bemestarUrgeTimer = undefined; closeBemestarModal("bemestar-urge-modal"); });
+byId("bemestar-urge-modal").addEventListener("click", (event) => {
+  if (event.target === byId("bemestar-urge-modal")) { window.clearInterval(bemestarUrgeTimer); bemestarUrgeTimer = undefined; closeBemestarModal("bemestar-urge-modal"); }
+  if (event.target.closest("[data-urge-outcome]")) saveBemestarUrgeOutcome(event);
+});
+byId("bemestar-urge-start").addEventListener("click", startBemestarUrge);
+byId("bemestar-urge-log").addEventListener("click", logBemestarUrgeIntensity);
+byId("bemestar-open-halt").addEventListener("click", () => openBemestarModal("bemestar-halt-modal"));
+byId("bemestar-close-halt").addEventListener("click", () => closeBemestarModal("bemestar-halt-modal"));
+byId("bemestar-halt-modal").addEventListener("click", (event) => {
+  if (event.target === byId("bemestar-halt-modal")) { closeBemestarModal("bemestar-halt-modal"); return; }
+  const button = event.target.closest("[data-halt]");
+  if (button) { byId("bemestar-halt-status").textContent = `Cuidado com ${button.dataset.halt}: feito. Respire antes do próximo passo.`; showToast("HALT: um passo de cada vez."); }
+});
+byId("bemestar-open-stop").addEventListener("click", openBemestarStop);
+byId("bemestar-close-stop").addEventListener("click", () => closeBemestarModal("bemestar-stop-modal"));
+byId("bemestar-stop-modal").addEventListener("click", (event) => { if (event.target === byId("bemestar-stop-modal")) closeBemestarModal("bemestar-stop-modal"); });
+byId("bemestar-stop-save").addEventListener("click", saveBemestarStop);
+byId("bemestar-open-focus").addEventListener("click", () => openBemestarModal("bemestar-focus-modal"));
+byId("bemestar-close-focus").addEventListener("click", () => { finishBemestarFocus(false); closeBemestarModal("bemestar-focus-modal"); });
+byId("bemestar-focus-modal").addEventListener("click", (event) => { if (event.target === byId("bemestar-focus-modal")) { finishBemestarFocus(false); closeBemestarModal("bemestar-focus-modal"); } });
+byId("bemestar-focus-start").addEventListener("click", startBemestarFocus);
+byId("bemestar-focus-stop").addEventListener("click", () => finishBemestarFocus(false));
+byId("bemestar-study-break-dismiss").addEventListener("click", () => { bemestarBreakDismissed = true; byId("bemestar-study-break").classList.add("hidden"); });
+byId("bemestar-study-break-pause").addEventListener("click", () => { bemestarBreakDismissed = true; byId("bemestar-study-break").classList.add("hidden"); showSection("bemestar"); openBemestarStop(); });
 document.querySelectorAll(".nav-link").forEach((link) => link.addEventListener("click", (event) => {
   event.preventDefault();
   showSection(link.hash.replace("#", "") || "central");
@@ -4092,7 +4801,7 @@ document.addEventListener("keydown", (event) => {
   if (!byId("study-help-modal").classList.contains("hidden")) closeStudyHelp();
   if (!byId("study-badge-modal").classList.contains("hidden")) closeStudyBadgeCelebration();
   closeStudyFlashcards();
-  closeStudyQuestion(); closeAuthModal();
+  closeStudyQuestion(); closeAuthModal(); closeBemestarModals();
 });
 byId("personal-finance-date").value = localDateInputValue();
 byId("personal-finance-due-date").value = "";
@@ -4101,7 +4810,7 @@ window.financeApp = { setUser: setPersonalFinanceUser };
 try { setFinanceDarkTheme(localStorage.getItem("meus-estudos-financas-tema-v1") === "dark"); } catch (error) { setFinanceDarkTheme(false); }
 savePersonalFinanceAccounts(); savePersonalFinanceCategories(); savePersonalFinanceTransactions();
 renderFinanceTransactionTypeFields(); renderFinanceSettings(); renderPersonalFinance();
-byId("car-record-date").value = localDateInputValue(); renderCarSystem();
+byId("car-record-date").value = localDateInputValue(); renderCarSystem(); renderBemestar();
 populateStudySubjects(); renderStudy(); setAccountButton();
 updateCentralFinanceSummary();
 startBrasiliaClock();
