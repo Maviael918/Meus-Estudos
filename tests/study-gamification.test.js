@@ -182,7 +182,7 @@ describe("badge celebration", () => {
     expect(app).toContain("function openStudyBadgeCelebration(badge)");
     expect(app).toContain("function closeStudyBadgeCelebration()");
     expect(app).toContain("openStudyBadgeCelebration(newlyUnlocked)");
-    expect(app).toContain("if (newlyUnlocked) { showToast(`Novo selo conquistado: ${newlyUnlocked.title}!`); openStudyBadgeCelebration(newlyUnlocked); }");
+    expect(app).toContain("if (newlyUnlocked) { showToast(`Novo selo conquistado: ${newlyUnlocked.title}!`, \"success\"); openStudyBadgeCelebration(newlyUnlocked); }");
     expect(app).toContain('byId("study-badge-modal").addEventListener("click"');
   });
 
