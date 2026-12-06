@@ -1632,15 +1632,27 @@ function getDailyMissions() {
     return { ...mission, progress, done: progress >= mission.target };
   });
 }
+function announceCompletedDailyMissions(previousDone) {
+  const missions = getDailyMissions();
+  missions.forEach((mission, index) => {
+    if (mission.done && !previousDone[index]) {
+      showToast(`Missão concluída: ${mission.title}!`, "success");
+      playFeedback("mission", [25, 40, 25]);
+    }
+  });
+}
 function recordDailyMissionAnswer(correct) {
   ensureDailyMissions();
+  const wasDone = getDailyMissions().map((mission) => mission.done);
   const today = studyProgress.achievements.missionsToday;
   today.answered++;
   if (correct) today.correct++;
+  announceCompletedDailyMissions(wasDone);
 }
 function addDailyMissionMinutes(seconds) {
   if (!Number.isFinite(seconds) || seconds <= 0) return;
   ensureDailyMissions();
+  const wasDone = getDailyMissions().map((mission) => mission.done);
   dailyMissionMinuteRemainderSeconds += seconds;
   let completed = false;
   while (dailyMissionMinuteRemainderSeconds >= 60) {
@@ -1648,7 +1660,7 @@ function addDailyMissionMinutes(seconds) {
     studyProgress.achievements.missionsToday.minutes++;
     completed = true;
   }
-  if (completed) renderDailyMissions();
+  if (completed) { announceCompletedDailyMissions(wasDone); renderDailyMissions(); }
 }
 function renderDailyMissions() {
   const list = byId("daily-missions-list");
@@ -1678,14 +1690,156 @@ function renderDailyMissions() {
   }
 }
 function formatBRL(cents) { return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100); }
-function showToast(message) {
-  const toast = byId("toast"); toast.textContent = message; toast.classList.add("show");
-  window.clearTimeout(toastTimer); toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2800);
+const FEEDBACK_TOAST_TYPES = {
+  success: { icon: "✓", label: "Sucesso" },
+  error: { icon: "✕", label: "Erro" },
+  warning: { icon: "⚠", label: "Atenção" },
+  info: { icon: "ℹ", label: "Aviso" }
+};
+function showToast(message, type = "info") {
+  const toast = byId("toast");
+  const kind = FEEDBACK_TOAST_TYPES[type] ? type : "info";
+  toast.dataset.type = kind;
+  toast.replaceChildren();
+  const icon = document.createElement("span");
+  icon.className = "toast-icon"; icon.setAttribute("aria-hidden", "true"); icon.textContent = FEEDBACK_TOAST_TYPES[kind].icon;
+  const text = document.createElement("span");
+  text.className = "toast-message"; text.textContent = message;
+  toast.append(icon, text);
+  toast.classList.add("show");
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove("show"), kind === "error" ? 4200 : 2800);
 }
 function showFinanceSavedAlert(message = "Salvo com sucesso!") {
   const alert = byId("finance-save-alert"); byId("finance-save-alert-message").textContent = message;
   window.clearTimeout(financeSaveAlertTimer); alert.classList.remove("hidden", "is-visible"); void alert.offsetWidth; alert.classList.add("is-visible");
   financeSaveAlertTimer = window.setTimeout(() => { alert.classList.remove("is-visible"); alert.classList.add("hidden"); }, 2000);
+}
+// Fase 4 — feedback global: sons gerados por Web Audio (osciladores, sem
+// arquivos e sem CDN), alertas com tipo/ícone/cor e vibração opcional.
+// Nada aqui muda pontos, selos, finanças ou dados: só a forma como o app
+// responde a cada ação, em qualquer dispositivo.
+const FEEDBACK_SOUND_STORAGE_KEY = "meus-estudos-sons-v1";
+const FEEDBACK_SOUND_VOLUME = 0.14;
+const FEEDBACK_SOUND_SEQUENCES = {
+  correct: [
+    { frequency: 523.25, delay: 0, duration: 0.12, type: "sine" },
+    { frequency: 783.99, delay: 0.09, duration: 0.2, type: "sine" }
+  ],
+  wrong: [
+    { frequency: 220, delay: 0, duration: 0.16, type: "triangle" },
+    { frequency: 174.61, delay: 0.12, duration: 0.22, type: "triangle" }
+  ],
+  badge: [
+    { frequency: 523.25, delay: 0, duration: 0.12, type: "sine" },
+    { frequency: 659.25, delay: 0.1, duration: 0.12, type: "sine" },
+    { frequency: 783.99, delay: 0.2, duration: 0.12, type: "sine" },
+    { frequency: 1046.5, delay: 0.3, duration: 0.3, type: "sine" }
+  ],
+  mission: [
+    { frequency: 659.25, delay: 0, duration: 0.1, type: "sine" },
+    { frequency: 783.99, delay: 0.08, duration: 0.1, type: "sine" },
+    { frequency: 987.77, delay: 0.16, duration: 0.18, type: "sine" }
+  ],
+  payment: [
+    { frequency: 987.77, delay: 0, duration: 0.08, type: "sine" },
+    { frequency: 1318.51, delay: 0.07, duration: 0.16, type: "sine" }
+  ],
+  income: [
+    { frequency: 783.99, delay: 0, duration: 0.1, type: "sine" },
+    { frequency: 1046.5, delay: 0.08, duration: 0.18, type: "sine" }
+  ],
+  expense: [
+    { frequency: 440, delay: 0, duration: 0.15, type: "sine" },
+    { frequency: 329.63, delay: 0.1, duration: 0.12, type: "sine" }
+  ],
+  reward: [
+    { frequency: 523.25, delay: 0, duration: 0.1, type: "sine" },
+    { frequency: 659.25, delay: 0.09, duration: 0.1, type: "sine" },
+    { frequency: 783.99, delay: 0.18, duration: 0.2, type: "sine" }
+  ],
+  checkin: [
+    { frequency: 659.25, delay: 0, duration: 0.14, type: "sine" },
+    { frequency: 880, delay: 0.12, duration: 0.22, type: "sine" }
+  ],
+  tap: [
+    { frequency: 660, delay: 0, duration: 0.06, type: "sine" }
+  ]
+};
+function feedbackSoundSequence(name) {
+  return (FEEDBACK_SOUND_SEQUENCES[name] || []).map((note) => ({ ...note }));
+}
+function feedbackSoundTotalDuration(name) {
+  return feedbackSoundSequence(name).reduce((longest, note) => Math.max(longest, note.delay + note.duration), 0);
+}
+let feedbackAudioContext = null;
+let feedbackSoundOn = true;
+function isFeedbackSoundEnabled() { return feedbackSoundOn; }
+function updateFeedbackSoundToggle() {
+  const button = byId("sound-toggle");
+  if (!button) return;
+  button.setAttribute("aria-pressed", String(feedbackSoundOn));
+  button.classList.toggle("is-muted", !feedbackSoundOn);
+  const icon = button.querySelector(".sound-toggle-icon");
+  if (icon) icon.textContent = feedbackSoundOn ? "🔊" : "🔇";
+  button.setAttribute("aria-label", feedbackSoundOn ? "Desativar sons de feedback" : "Ativar sons de feedback");
+}
+function applyFeedbackSoundPreference() {
+  try { feedbackSoundOn = localStorage.getItem(FEEDBACK_SOUND_STORAGE_KEY) !== "off"; }
+  catch (error) { feedbackSoundOn = true; }
+  updateFeedbackSoundToggle();
+}
+function setFeedbackSoundEnabled(enabled) {
+  feedbackSoundOn = enabled !== false;
+  try { localStorage.setItem(FEEDBACK_SOUND_STORAGE_KEY, feedbackSoundOn ? "on" : "off"); }
+  catch (error) { /* Preferência de som é opcional; o app segue sem ela. */ }
+  updateFeedbackSoundToggle();
+  return feedbackSoundOn;
+}
+function getFeedbackAudioContext() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return null;
+  if (!feedbackAudioContext) {
+    try { feedbackAudioContext = new AudioContextClass(); }
+    catch (error) { return null; }
+  }
+  if (feedbackAudioContext.state === "suspended") feedbackAudioContext.resume().catch(() => {});
+  return feedbackAudioContext;
+}
+function playFeedbackSound(name) {
+  if (!feedbackSoundOn) return false;
+  const sequence = feedbackSoundSequence(name);
+  if (!sequence.length) return false;
+  const context = getFeedbackAudioContext();
+  if (!context) return false;
+  try {
+    const master = context.createGain();
+    master.gain.value = FEEDBACK_SOUND_VOLUME;
+    master.connect(context.destination);
+    const startAt = context.currentTime + 0.01;
+    for (const note of sequence) {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = note.type || "sine";
+      oscillator.frequency.value = note.frequency;
+      const noteStart = startAt + note.delay;
+      gain.gain.setValueAtTime(0, noteStart);
+      gain.gain.linearRampToValueAtTime(1, noteStart + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, noteStart + note.duration);
+      oscillator.connect(gain); gain.connect(master);
+      oscillator.start(noteStart); oscillator.stop(noteStart + note.duration + 0.05);
+    }
+    return true;
+  } catch (error) { return false; }
+}
+function playFeedbackHaptic(pattern) {
+  try { if (navigator.vibrate) navigator.vibrate(pattern); }
+  catch (error) { /* Vibração não existe neste dispositivo; segue sem ela. */ }
+}
+function playFeedback(name, hapticPattern) {
+  const played = playFeedbackSound(name);
+  if (hapticPattern) playFeedbackHaptic(hapticPattern);
+  return played;
 }
 function saveStudyProgress() {
   try { localStorage.setItem(studyStorageKey, JSON.stringify(studyProgress)); }
@@ -1777,13 +1931,14 @@ function getStudyAchievements() {
   ];
   return records.map((record) => ({ ...record, unlocked: record.progress >= record.target }));
 }
-function renderAchievementGallery() {
+function renderAchievementGallery(highlightBadgeId) {
   const grid = byId("achievement-grid"); if (!grid) return;
   grid.replaceChildren();
   const badges = getStudyAchievements();
   for (const badge of badges) {
     const card = document.createElement("article"); card.className = `achievement-card${badge.unlocked ? " is-unlocked" : " is-locked"}`;
     if (badge.id === "gold-1000-points") card.classList.add("is-gold");
+    if (badge.id === highlightBadgeId) card.classList.add("is-newly-unlocked");
     const seal = document.createElement("span"); seal.className = "achievement-seal-icon"; seal.append(createStudyIcon(badge.icon));
     if (!badge.unlocked) {
       const lock = document.createElement("span"); lock.className = "achievement-lock-indicator"; lock.append(createStudyIcon("lock-keyhole")); seal.append(lock);
@@ -1844,8 +1999,8 @@ function recordStudyResponse(question, correct) {
   progress.lastResponseAt = now.toISOString();
   recordDailyMissionAnswer(correct);
   const newlyUnlocked = getStudyAchievements().find((badge) => badge.unlocked && !before.has(badge.id));
-  renderAchievementGallery(); saveStudyProgress();
-  if (newlyUnlocked) { showToast(`Novo selo conquistado: ${newlyUnlocked.title}!`); openStudyBadgeCelebration(newlyUnlocked); }
+  renderAchievementGallery(newlyUnlocked ? newlyUnlocked.id : undefined); saveStudyProgress();
+  if (newlyUnlocked) { showToast(`Novo selo conquistado: ${newlyUnlocked.title}!`, "success"); openStudyBadgeCelebration(newlyUnlocked); }
   return pointsAwarded;
 }
 function updateStudyPointState(state, render = true) {
@@ -1907,7 +2062,8 @@ function saveCloudStudyTime(sessionId, active) {
     updateStudyPointState(state, false);
     if (state.awarded_points > 0) {
       renderAchievementGallery();
-      showToast(`+${formatNumber(state.awarded_points)} pontos por tempo de estudo!`);
+      showToast(`+${formatNumber(state.awarded_points)} pontos por tempo de estudo!`, "success");
+      playFeedbackSound("reward");
     }
   }).catch((error) => {
     console.error("Não foi possível sincronizar o tempo de estudo.", error);
@@ -1986,7 +2142,8 @@ function tickGuestStudyTimer() {
     studyPointBalance = Math.min(Number.MAX_SAFE_INTEGER, studyPointBalance + awardedPoints);
     studyProgress.achievements.points = studyPointBalance;
     renderAchievementGallery();
-    showToast(`+${formatNumber(awardedPoints)} pontos por tempo de estudo!`);
+    showToast(`+${formatNumber(awardedPoints)} pontos por tempo de estudo!`, "success");
+    playFeedbackSound("reward");
     if (!wasGoldUnlocked && studyPointBalance >= 1000) {
       showToast("Novo selo conquistado: Selo de ouro!");
       openStudyBadgeCelebration({ id: "gold-1000-points", icon: "award", title: "Selo de ouro", description: "Acumule 1.000 pontos respondendo corretamente." });
@@ -2577,10 +2734,12 @@ function submitStudyAnswer() {
   }
   const feedback = byId("study-question-feedback");
   if (correct) {
+    playFeedback("correct", [20]);
     feedback.textContent = `Correto! +${pointsAwarded} pontos. ${question.explanation}`; feedback.className = "quiz-feedback correct";
     byId("study-question-options").querySelectorAll(".quiz-option").forEach((option, index) => { option.disabled = true; option.classList.toggle("correct", index === question.correctIndex); });
     byId("study-question-submit").disabled = true; byId("study-next-question").classList.remove("hidden");
   } else {
+    playFeedback("wrong", [30, 50, 30]);
     feedback.textContent = "Essa alternativa não está correta. Reveja o enunciado e tente outra vez."; feedback.className = "quiz-feedback";
     byId("study-answer-key").classList.remove("hidden"); selectedAnswer = null; byId("study-question-submit").disabled = true;
   }
@@ -2599,6 +2758,7 @@ function closeStudyHelp() { const modal = byId("study-help-modal"); modal.classL
 // respostas — o progresso já foi salvo e o toast continua sendo exibido.
 function openStudyBadgeCelebration(badge) {
   if (!badge) return;
+  playFeedback("badge", [60, 60, 120]);
   const modal = byId("study-badge-modal");
   if (!modal) return;
   byId("study-badge-title").textContent = badge.title;
@@ -3036,6 +3196,8 @@ byId("finance-route-view").addEventListener("submit", async (event) => {
     savePersonalFinanceTransactions(); savePersonalFinanceExtras();
     renderPersonalFinance(); renderFinanceRoutePage(activeFinanceView);
     showFinanceSavedAlert();
+    if (form.dataset.financeDebtPayment) playFeedbackSound("payment");
+    else playFeedbackSound("tap");
   } catch (error) {
     showToast(financeCloudErrorMessage(error));
   } finally {
@@ -3464,6 +3626,7 @@ byId("personal-finance-form").addEventListener("submit", async (event) => {
     return;
   }
   showFinanceSavedAlert(receiptFailed ? "Lançamento salvo sem o comprovante." : type === "income" ? "Receita salva com sucesso!" : "Despesa salva com sucesso!");
+  playFeedbackSound(type === "income" ? "income" : status === "paid" ? "payment" : "expense");
   if (byId("personal-finance-recurrence").value !== "once") {
     try { await ensureFinanceRecurringOccurrences(); }
     catch (error) { console.error("Não foi possível criar a próxima ocorrência recorrente.", error); showFinanceSavedAlert("Lançamento salvo; confira a conexão da recorrência."); }
@@ -4172,7 +4335,8 @@ function saveBemestarCheckin(event) {
   else bemestarData.checkins.push(entry);
   if (saveBemestarData()) {
     byId("bemestar-checkin-status").textContent = "Check-in salvo. Obrigado por se cuidar hoje.";
-    showToast("Check-in salvo.");
+    showToast("Check-in salvo.", "success");
+    playFeedbackSound("checkin");
   }
   renderBemestar();
 }
@@ -4338,7 +4502,8 @@ function stopBemestarBreathing(finished = false) {
     bemestarData.healthyActivities.push({ id: bemestarUid(), date: studyDateValue(), activity: "Respiração", swapped: false });
     saveBemestarData();
     renderBemestar();
-    showToast("Respiração concluída. Boa.");
+    showToast("Respiração concluída. Boa.", "success");
+    playFeedbackSound("checkin");
   } else {
     byId("bemestar-breath-phase").textContent = "Pronto quando você estiver.";
     byId("bemestar-breath-timer").textContent = "";
@@ -4659,17 +4824,19 @@ byId("car-record-form").addEventListener("submit", async (event) => {
     renderCarSystem();
     byId("car-record-category").value = record.expenseCategory;
     setCarSyncStatus("Registro salvo, mas o lançamento em Finanças não foi sincronizado.", true);
-    showToast("Registro salvo, mas o lançamento em Finanças não foi sincronizado. Confira a conexão e tente novamente.");
+    showToast("Registro salvo, mas o lançamento em Finanças não foi sincronizado. Confira a conexão e tente novamente.", "warning");
     return;
   }
   resetCarRecordForm();
   renderCarSystem();
   if (syncFailed) {
     setCarSyncStatus("Registro salvo, mas uma alteração não foi sincronizada.", true);
-    showToast("Registro salvo, mas uma alteração não foi sincronizada. Confira a conexão e tente novamente.");
+    showToast("Registro salvo, mas uma alteração não foi sincronizada. Confira a conexão e tente novamente.", "warning");
+    playFeedbackSound("tap");
   } else {
     if (cloudUser) setCarSyncStatus("Dados do veículo sincronizados com sua conta.");
-    showToast(isEditing ? "Registro atualizado." : record.sentToFinance ? "Registro salvo e enviado para Finanças." : cloudUser ? "Registro do veículo salvo e sincronizado." : "Registro do veículo salvo neste dispositivo.");
+    showToast(isEditing ? "Registro atualizado." : record.sentToFinance ? "Registro salvo e enviado para Finanças." : cloudUser ? "Registro do veículo salvo e sincronizado." : "Registro do veículo salvo neste dispositivo.", "success");
+    playFeedbackSound("tap");
   }
 });
 byId("car-record-cancel-edit").addEventListener("click", resetCarRecordForm);
@@ -4813,6 +4980,15 @@ renderFinanceTransactionTypeFields(); renderFinanceSettings(); renderPersonalFin
 byId("car-record-date").value = localDateInputValue(); renderCarSystem(); renderBemestar();
 populateStudySubjects(); renderStudy(); setAccountButton();
 updateCentralFinanceSummary();
+applyFeedbackSoundPreference();
+byId("sound-toggle").addEventListener("click", () => {
+  const enabled = setFeedbackSoundEnabled(!feedbackSoundOn);
+  showToast(enabled ? "Sons de feedback ativados." : "Sons de feedback desativados.", "info");
+  if (enabled) playFeedbackSound("tap");
+});
+// iOS/Safari só permite áudio depois de um gesto do usuário: cria (ou retoma)
+// o AudioContext na primeira interação, para o primeiro som não se perder.
+["pointerdown", "keydown"].forEach((eventName) => window.addEventListener(eventName, () => { if (feedbackSoundOn) getFeedbackAudioContext(); }, { once: true }));
 startBrasiliaClock();
 setupAppInstallation();
 registerAppServiceWorker();
