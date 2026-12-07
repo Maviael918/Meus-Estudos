@@ -1665,6 +1665,55 @@ function motivationNextIndex(index) {
   if (!Number.isSafeInteger(index)) return 0;
   return (((index + 1) % BEMESTAR_MOTIVATION_LINES.length) + BEMESTAR_MOTIVATION_LINES.length) % BEMESTAR_MOTIVATION_LINES.length;
 }
+// Fase 7 — bom dia no Telegram: dicas curtas que giram por dia. São textos
+// genéricos escritos para o app, não conselhos médicos nem financeiros
+// personalizados. A rotação é determinística pela data: o índice avança 1
+// por dia, então o dia seguinte nunca repete a mesma dica.
+const MORNING_STUDY_TIPS = [
+  "Responda 5 questões antes do almoço — pouco e todo dia vale mais que muito de uma vez.",
+  "Revise 1 questão que você errou ontem antes de começar as novas.",
+  "Estude 25 minutos com o cronômetro e descanse 5. Repita só se der vontade.",
+  "Hoje, foque na matéria que você mais erra — ela é a que mais rende ponto.",
+  "Leia o enunciado duas vezes antes de olhar as alternativas.",
+  "Use os flashcards para revisar: errar no treino é aprender de graça.",
+  "Termine o dia com 3 questões de Português ou Matemática — valem 4 pontos cada."
+];
+const MORNING_FINANCE_TIPS = [
+  "Anote hoje cada gasto no Finanças — o que não é anotado, some sem avisar.",
+  "Antes de gastar, pergunte: isso é necessidade ou vontade do momento?",
+  "Confira as contas a pagar de hoje e quite a mais urgente primeiro.",
+  "Guarde um valor pequeno hoje, mesmo que seja pouco — o hábito vale mais que o valor.",
+  "Compare o gasto do mês com o do mês passado antes de qualquer compra.",
+  "Cancele um gasto que você não usa mais — dinheiro parado é dinheiro perdido.",
+  "Separe o dinheiro do carro: combustível e manutenção não podem pegar você de surpresa."
+];
+// Mensagem de bom dia para o Telegram (função pura). Reusa as tarefas do
+// dia e a frase de motivação da Fase 6 e as dicas que giram acima. `data` é
+// opcional e só aceita totais de Finanças ({ finance: { incomeCents,
+// expenseCents, balanceCents } }) — nunca valores de humor, álcool,
+// intimidade ou qualquer registro de Bem-estar: nada disso sai do aparelho.
+function morningTelegramMessage(date, data) {
+  const dayNumber = bemestarDayNumber(date);
+  const safeDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
+  const dayLabel = safeDate ? safeDate.slice(8, 10) + "/" + safeDate.slice(5, 7) : "hoje";
+  const weekdayNames = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+  const weekday = dayNumber === null ? "" : weekdayNames[new Date(`${safeDate}T12:00:00Z`).getUTCDay()];
+  const tasks = dailyTasksFor(safeDate);
+  const motivation = motivationForDay(safeDate).text;
+  const pick = (list) => dayNumber === null ? list[0] : list[((dayNumber % list.length) + list.length) % list.length];
+  const studyTip = pick(MORNING_STUDY_TIPS);
+  const financeTip = pick(MORNING_FINANCE_TIPS);
+  const finance = data && typeof data === "object" && data.finance && typeof data.finance === "object" ? data.finance : null;
+  const hasFinance = finance !== null && (Number.isSafeInteger(finance.incomeCents) || Number.isSafeInteger(finance.expenseCents));
+  const brl = (cents) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format((Number.isSafeInteger(cents) ? cents : 0) / 100);
+  const lines = ["🌅 Bom dia" + (weekday ? `, ${weekday} ${dayLabel}` : "") + "! Aqui vai o seu dia em um olhar:", "💚 " + motivation, "✅ Tarefas de hoje:"];
+  for (const task of tasks) lines.push(`• ${task.icon} ${task.title}`);
+  lines.push("📚 Estudos: " + studyTip);
+  if (hasFinance) lines.push("💰 Finanças: " + financeTip + ` Mês: saldo ${brl(finance.balanceCents)} · despesas ${brl(finance.expenseCents)}.`);
+  else lines.push("💰 Finanças: " + financeTip);
+  lines.push("🌿 Abra o Meus Estudos e marque as tarefas: https://maviael918.github.io/Meus-Estudos/");
+  return lines.join("\n");
+}
 // Resumo filtrado: só o essencial de um olhar — humor de hoje, dias seguidos
 // sem álcool, se o check-in de hoje foi feito e as tarefas do dia. Gráficos
 // detalhados continuam existindo, mas atrás do botão "ver mais".
