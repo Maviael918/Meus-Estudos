@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="study-rewards.css">
     <link rel="stylesheet" href="game-journey.css">
     <link rel="stylesheet" href="saude-leve.css">
+    <link rel="stylesheet" href="tribunal.css">
   </head>
   <body>
     <div class="app-shell study-shell">
@@ -32,6 +33,7 @@
           <a class="nav-link" href="#financas"><span>💰</span> Finanças pessoais</a>
           <a class="nav-link" href="#carro"><span>🚗</span> Meu Carro</a>
           <a class="nav-link" href="#bemestar"><span>🌿</span> Bem-estar</a>
+          <a class="nav-link" href="#tribunal"><span>⚖️</span> Tribunal</a>
         </nav>
         <div class="sidebar-bottom"><p>Aprender um pouco todos os dias faz diferença.</p></div>
       </aside>
@@ -92,6 +94,11 @@
             <button class="system-launcher bemestar-launcher" id="open-bemestar" type="button">
               <span class="system-launcher-icon" aria-hidden="true">🌿</span>
               <span class="system-launcher-copy"><span class="system-launcher-label">Bem-estar</span><small id="central-bemestar-summary">Um momento para você hoje</small></span>
+              <span class="system-launcher-arrow" aria-hidden="true">→</span>
+            </button>
+            <button class="system-launcher tribunal-launcher" id="open-tribunal" type="button">
+              <span class="system-launcher-icon" aria-hidden="true">⚖️</span>
+              <span class="system-launcher-copy"><span class="system-launcher-label">Tribunal</span><small id="central-tribunal-summary">O juiz está de plantão</small></span>
               <span class="system-launcher-arrow" aria-hidden="true">→</span>
             </button>
           </div>
@@ -453,6 +460,61 @@
               </form>
               <h4 class="bemestar-subheading">Semana anterior</h4>
               <div id="bemestar-previous-review" class="bemestar-previous-review" aria-live="polite"></div>
+            </section>
+          </div>
+        </section>
+        <section class="tribunal-system" id="tribunal" aria-labelledby="tribunal-title">
+          <div class="section-heading tribunal-system-heading">
+            <div><p class="eyebrow">SUAS REGRAS, SEM NEGOCIAÇÃO NA HORA</p><h2 id="tribunal-title">Tribunal <span aria-hidden="true">⚖️</span></h2></div>
+            <button class="subtle-button tribunal-back-button" id="tribunal-back-to-central" type="button">← <span>Central de Sistemas</span></button>
+          </div>
+          <p class="tribunal-judge">👨‍⚖️ <strong>Juiz do Controle</strong> — “Eu não decido com emoção. Aplico as leis que você mesmo escreveu, quando você está calmo, para proteger você quando a vontade apertar.”</p>
+          <p class="bemestar-privacy-note">Tudo aqui fica somente neste dispositivo e não é enviado para a nuvem. O tribunal é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS/serviço de saúde da sua cidade. Se você bebe muito todos os dias, converse com um profissional de saúde antes de cortar de uma vez.</p>
+          <div class="bemestar-grid">
+            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-laws-title">
+              <p class="eyebrow">CONSTITUIÇÃO PESSOAL</p><h3 id="tribunal-laws-title">As leis em vigor</h3>
+              <ul class="tribunal-laws" id="tribunal-laws-list"></ul>
+              <h4 class="bemestar-subheading">Mudar uma lei</h4>
+              <p class="bemestar-card-note">Mudar uma lei na hora da vontade seria trapacear você mesmo. O pedido fica registrado e só vale depois de 24h de reflexão.</p>
+              <form class="bemestar-form" id="tribunal-law-change-form">
+                <label>Lei<select id="tribunal-law-change-id"><option value="lei-alcool-zero-1ano">Lei do álcool zero</option></select></label>
+                <label>Nova data de fim<input id="tribunal-law-change-end" type="date"></label>
+                <label class="bemestar-wide-field">Novo texto da lei (opcional)<textarea id="tribunal-law-change-text" maxlength="280" rows="2" placeholder="Ex.: Nenhuma bebida alcoólica, nem para degustar."></textarea></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Pedir mudança da lei</button><button class="subtle-button" id="tribunal-apply-pending" type="button">Aplicar mudanças que completaram 24h</button></div>
+              </form>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="tribunal-case-title">
+              <p class="eyebrow">LEVAR AO TRIBUNAL</p><h3 id="tribunal-case-title">Um caso para o juiz</h3>
+              <p class="bemestar-card-note">Em dúvida? Leve ao tribunal antes de decidir. O veredito não move dinheiro nem cria gasto — só decide.</p>
+              <form class="bemestar-form" id="tribunal-case-form">
+                <label>Tipo do caso<select id="tribunal-case-type"><option value="carro">Compra do carro</option><option value="alcool">Álcool</option><option value="financas">Finanças</option><option value="saude">Saúde</option><option value="outro">Outro</option></select></label>
+                <label>Valor em R$ (quando tiver)<input id="tribunal-case-amount" type="number" min="0" step="0.01" placeholder="0,00"></label>
+                <label class="bemestar-wide-field">Descreva o caso<textarea id="tribunal-case-description" maxlength="280" rows="2" placeholder="Ex.: Trocar os pneus por R$ 480,00 — está na dúvida?" required></textarea></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Pedir o veredito</button></div>
+              </form>
+              <div class="tribunal-verdict hidden" id="tribunal-verdict" aria-live="polite"><strong id="tribunal-verdict-title"></strong><p id="tribunal-verdict-reason"></p></div>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="tribunal-breach-title">
+              <p class="eyebrow">DESCUMPRI A LEI</p><h3 id="tribunal-breach-title">Registrar e voltar</h3>
+              <p class="bemestar-card-note">Sem bronca e sem perder ponto: o juiz determina uma medida construtiva para te ajudar a voltar — 3 dias de tarefas de saúde, uma reunião do AA ou ligar para alguém de confiança.</p>
+              <form class="bemestar-form" id="tribunal-breach-form">
+                <label>Qual lei<select id="tribunal-breach-law"><option value="lei-alcool-zero-1ano">Lei do álcool zero</option></select></label>
+                <label class="bemestar-wide-field">O que aconteceu (opcional, poucas palavras)<textarea id="tribunal-breach-what" maxlength="280" rows="2" placeholder="Ex.: Bebi numa festa."></textarea></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Registrar descumprimento</button></div>
+              </form>
+              <h4 class="bemestar-subheading">Medidas em aberto</h4>
+              <ul class="tribunal-history" id="tribunal-breaches-list"></ul>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="tribunal-history-title">
+              <p class="eyebrow">JURISPRUDÊNCIA</p><h3 id="tribunal-history-title">Casos já julgados</h3>
+              <ul class="tribunal-history" id="tribunal-history-list"></ul>
+              <h4 class="bemestar-subheading">Recurso — um por caso</h4>
+              <form class="bemestar-form" id="tribunal-appeal-form">
+                <input id="tribunal-appeal-case-id" type="hidden">
+                <label class="bemestar-wide-field">Seu argumento<textarea id="tribunal-appeal-argument" maxlength="280" rows="2" placeholder="Por que o veredito deveria mudar?"></textarea></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Enviar recurso</button></div>
+              </form>
+              <p class="bemestar-status" id="tribunal-appeal-status" aria-live="polite"></p>
             </section>
           </div>
         </section>

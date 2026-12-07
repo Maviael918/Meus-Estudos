@@ -788,16 +788,16 @@ function renderPersonalFinance() {
 }
 
 let currentSection = "central";
-const sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Bem-estar" };
+const sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Bem-estar", tribunal: "Tribunal" };
 
 // Roteador central de navegação (Fase 1): único ponto que troca de seção.
 // Limpa finance-view/car-view/finance-mode antes de ativar a seção pedida,
 // para que Carro -> Finanças não deixe as duas classes ativas ao mesmo tempo.
 function showSection(section) {
-  const normalized = ["central", "estudos", "financas", "carro", "bemestar"].includes(section) ? section : "central";
+  const normalized = ["central", "estudos", "financas", "carro", "bemestar", "tribunal"].includes(section) ? section : "central";
   const mainContent = document.querySelector(".main-content");
   const appShell = document.querySelector(".app-shell");
-  mainContent.classList.remove("finance-view", "car-view", "bemestar-view");
+  mainContent.classList.remove("finance-view", "car-view", "bemestar-view", "tribunal-view");
   appShell.classList.remove("finance-mode");
   if (normalized === "financas") {
     mainContent.classList.add("finance-view");
@@ -806,6 +806,8 @@ function showSection(section) {
     mainContent.classList.add("car-view");
   } else if (normalized === "bemestar") {
     mainContent.classList.add("bemestar-view");
+  } else if (normalized === "tribunal") {
+    mainContent.classList.add("tribunal-view");
   }
   document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.hash === `#${normalized}`));
   const breadcrumbTitle = document.querySelector(".breadcrumb strong");
@@ -818,6 +820,7 @@ function showSection(section) {
   // recordStudyReminderActivity() não é chamado — abrir Bem-estar não
   // reinicia nem pausa o prazo dos lembretes de estudo.
   else if (normalized === "bemestar") setActiveReminderSystem("bemestar");
+  else if (normalized === "tribunal") setActiveReminderSystem("tribunal");
   else setActiveReminderSystem("study");
   if (normalized === "financas") {
     renderFinanceSettings();
@@ -828,6 +831,8 @@ function showSection(section) {
     renderCarSystem();
   } else if (normalized === "bemestar") {
     renderBemestar();
+  } else if (normalized === "tribunal") {
+    renderTribunal();
   } else {
     renderStudy();
   }
@@ -1712,6 +1717,8 @@ function morningTelegramMessage(date, data) {
   lines.push("📚 Estudos: " + studyTip);
   if (hasFinance) lines.push("💰 Finanças: " + financeTip + ` Mês: saldo ${brl(finance.balanceCents)} · despesas ${brl(finance.expenseCents)}.`);
   else lines.push("💰 Finanças: " + financeTip);
+  const tribunalReminder = tribunalAlcoholLawReminder(safeDate);
+  if (tribunalReminder) lines.push(tribunalReminder);
   lines.push("🌿 Abra o Meus Estudos e marque as tarefas: https://maviael918.github.io/Meus-Estudos/");
   return lines.join("\n");
 }
@@ -1760,6 +1767,163 @@ function recordAppActivity(now) {
     console.error("Não foi possível registrar a atividade no Supabase.", error);
   });
   return true;
+}
+// Fase 9 — Tribunal: o juiz fictício que aplica as suas próprias leis.
+// Tudo local, só neste dispositivo, na chave meus-estudos-tribunal-v1:
+// nenhuma lei, caso, descumprimento ou recurso vai para o Supabase, não
+// há migração e nenhum veredito move dinheiro nem cria registro de Finanças.
+// O juiz não negocia na hora da vontade: ele só aplica o que já está escrito.
+const TRIBUNAL_STORAGE_KEY = "meus-estudos-tribunal-v1";
+const TRIBUNAL_ALCOHOL_LAW_ID = "lei-alcool-zero-1ano";
+const TRIBUNAL_LAW_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const TRIBUNAL_CORRECTIVE_MEASURES = [
+  { id: "tarefas-3-dias", title: "3 dias seguidos de tarefas de saúde", detail: "Marque as 3 tarefas do dia em Bem-estar por 3 dias seguidos." },
+  { id: "reuniao-aa", title: "Ir a uma reunião do AA", detail: "Participe de uma reunião de Alcoólicos Anônimos e anote o que ouviu." },
+  { id: "ligar-confianca", title: "Ligar para alguém de confiança", detail: "Conte o que aconteceu para alguém de confiança e peça apoio." }
+];
+function tribunalDefaultLaws() {
+  return [{
+    id: TRIBUNAL_ALCOHOL_LAW_ID,
+    title: "Lei do álcool zero",
+    text: "Nenhuma bebida alcoólica de nenhum tipo, nem para degustar, por 1 ano.",
+    reason: "Alto índice de descontrole com álcool.",
+    startDate: "2026-12-07",
+    endDate: "2027-12-07",
+    status: "ativa",
+    pendingChange: null
+  }];
+}
+function tribunalFormatDate(date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return "";
+  return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+}
+function tribunalLawStatus(law, today) {
+  if (!law || typeof law !== "object" || typeof today !== "string") return "expirada";
+  if (today < law.startDate) return "futura";
+  if (today > law.endDate) return "expirada";
+  return "ativa";
+}
+function tribunalAlcoholLawReminder(date) {
+  const law = tribunalDefaultLaws()[0];
+  if (tribunalLawStatus(law, date) !== "ativa") return "";
+  return `⚖️ O tribunal lembra: lei do álcool zero valendo até ${tribunalFormatDate(law.endDate)}.`;
+}
+function tribunalJudgeCase(input, context) {
+  const safe = input && typeof input === "object" ? input : {};
+  const ctx = context && typeof context === "object" ? context : {};
+  const today = typeof ctx.today === "string" ? ctx.today : "";
+  const type = typeof safe.type === "string" ? safe.type : "outro";
+  const amountCents = Number.isSafeInteger(safe.amountCents) && safe.amountCents >= 0 ? safe.amountCents : null;
+  const laws = Array.isArray(ctx.laws) ? ctx.laws : tribunalDefaultLaws();
+  const brl = (cents) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
+  if (type === "alcool") {
+    const law = laws.find((item) => item.id === TRIBUNAL_ALCOHOL_LAW_ID);
+    if (law && tribunalLawStatus(law, today) === "ativa") {
+      return { verdict: "negado", lawId: law.id, reason: `Negado pela ${law.title}: ${law.text} A lei vale até ${tribunalFormatDate(law.endDate)} — nem para degustar.` };
+    }
+    return { verdict: "condicoes", lawId: null, reason: "A lei do álcool zero já venceu. Antes de decidir, reflita: o que mudou desde que ela foi criada? Se a vontade for forte, fale com alguém de confiança primeiro." };
+  }
+  if (type === "carro") {
+    const budget = Number.isSafeInteger(ctx.carMonthlyBudgetCents) && ctx.carMonthlyBudgetCents > 0 ? ctx.carMonthlyBudgetCents : null;
+    const spent = Number.isSafeInteger(ctx.carMonthSpentCents) && ctx.carMonthSpentCents >= 0 ? ctx.carMonthSpentCents : null;
+    if (budget === null || spent === null || amountCents === null) {
+      return { verdict: "condicoes", lawId: null, reason: "Permitido com condições — confirme o valor em Finanças e a cota do mês antes de fechar a compra." };
+    }
+    if (spent + amountCents > budget) {
+      return { verdict: "negado", lawId: null, reason: `Negado: a compra de ${brl(amountCents)} deixaria o gasto do carro em ${brl(spent + amountCents)}, acima da cota mensal de ${brl(budget)}. Restam ${brl(Math.max(0, budget - spent))} neste mês.` };
+    }
+    return { verdict: "permitido", lawId: null, reason: `Permitido: a compra de ${brl(amountCents)} cabe na cota do carro — restariam ${brl(budget - spent - amountCents)} neste mês. Anote o gasto em Finanças depois de comprar.` };
+  }
+  const questions = {
+    financas: "Antes de decidir: esse gasto é necessidade ou vontade do momento? Ele cabe no saldo do mês?",
+    saude: "Antes de decidir: isso te aproxima ou te afasta do controle que você quer? O que você faria no lugar disso?",
+    outro: "Antes de decidir: o que você ganha com isso hoje e o que isso pode custar amanhã?"
+  };
+  return { verdict: "condicoes", lawId: null, reason: `Permitido com condições — ${questions[type] || questions.outro} Se a resposta for clara, siga; se ficar em dúvida, espere um dia.` };
+}
+function tribunalBreachMeasure(lawId, date) {
+  const dayNumber = bemestarDayNumber(date);
+  const index = dayNumber === null ? 0 : ((dayNumber % TRIBUNAL_CORRECTIVE_MEASURES.length) + TRIBUNAL_CORRECTIVE_MEASURES.length) % TRIBUNAL_CORRECTIVE_MEASURES.length;
+  const measure = TRIBUNAL_CORRECTIVE_MEASURES[index];
+  const base = new Date(`${date}T12:00:00Z`);
+  const due = Number.isNaN(base.getTime()) ? "" : new Date(base.getTime() + 3 * 86400000).toISOString().slice(0, 10);
+  return { lawId, measureId: measure.id, title: measure.title, detail: measure.detail, dueDate: due };
+}
+function tribunalAppeal(caseRecord, argument) {
+  if (!caseRecord || typeof caseRecord !== "object") return { ok: false, error: "caso-invalido" };
+  if (caseRecord.appeal) return { ok: false, error: "recurso-ja-usado" };
+  if (typeof argument !== "string" || !argument.trim()) return { ok: false, error: "argumento-vazio" };
+  if (caseRecord.verdict === "negado") {
+    return { ok: true, case: { ...caseRecord, verdict: "condicoes", appeal: { argument: argument.trim().slice(0, 280), outcome: "condicoes", reason: "Recurso aceito em parte: o juiz mantém a preocupação da sentença, mas autoriza com condições — cumpra a condição escrita no veredito e reavalie amanhã." } } };
+  }
+  return { ok: true, case: { ...caseRecord, appeal: { argument: argument.trim().slice(0, 280), outcome: "mantido", reason: "Recurso analisado e veredito mantido: o juiz não encontrou motivo novo para mudar a decisão." } } };
+}
+function tribunalRequestLawChange(law, patch, now) {
+  if (!law || typeof law !== "object") return null;
+  const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const cleanPatch = {};
+  if (typeof patch.text === "string" && patch.text.trim()) cleanPatch.text = patch.text.trim().slice(0, 280);
+  if (typeof patch.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(patch.endDate)) cleanPatch.endDate = patch.endDate;
+  if (!Object.keys(cleanPatch).length) return null;
+  return { ...law, pendingChange: { patch: cleanPatch, requestedAt } };
+}
+function tribunalApplyPendingLawChanges(laws, now) {
+  if (!Array.isArray(laws)) return [];
+  const current = now instanceof Date ? now.getTime() : Date.parse(now);
+  if (!Number.isFinite(current)) return laws;
+  return laws.map((law) => {
+    if (!law.pendingChange) return law;
+    const requestedAt = Date.parse(law.pendingChange.requestedAt);
+    if (!Number.isFinite(requestedAt) || current - requestedAt < TRIBUNAL_LAW_CHANGE_COOLDOWN_MS) return law;
+    const updated = { ...law, ...law.pendingChange.patch, pendingChange: null };
+    return updated;
+  });
+}
+function tribunalCaseDateLabel(caseRecord) {
+  if (!caseRecord || typeof caseRecord.createdAt !== "string") return "";
+  return tribunalFormatDate(caseRecord.createdAt.slice(0, 10));
+}
+function initialTribunalData() {
+  return { version: 1, laws: tribunalDefaultLaws(), cases: [], breaches: [] };
+}
+function normalizeTribunalData(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
+  const isDate = (date) => typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const cleanText = (text, max) => typeof text === "string" ? text.trim().slice(0, max) : "";
+  const cleanId = (item) => typeof item.id === "string" ? item.id.slice(0, 80) : "";
+  const cleanLaws = Array.isArray(value.laws) ? value.laws.filter((item) => item && typeof item === "object" && cleanId(item) && isDate(item.startDate) && isDate(item.endDate)).map((item) => ({
+    id: cleanId(item), title: cleanText(item.title, 80) || "Lei", text: cleanText(item.text, 280), reason: cleanText(item.reason, 140),
+    startDate: item.startDate, endDate: item.endDate, status: item.status === "expirada" ? "expirada" : "ativa",
+    pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt } : null
+  })) : [];
+  const cleanCases = Array.isArray(value.cases) ? value.cases.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
+    id: cleanId(item), type: ["carro", "alcool", "financas", "saude", "outro"].includes(item.type) ? item.type : "outro",
+    description: cleanText(item.description, 280), amountCents: Number.isSafeInteger(item.amountCents) && item.amountCents >= 0 ? item.amountCents : null,
+    createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "", verdict: ["permitido", "negado", "condicoes"].includes(item.verdict) ? item.verdict : "condicoes",
+    reason: cleanText(item.reason, 400), lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : null,
+    appeal: item.appeal && typeof item.appeal === "object" ? { argument: cleanText(item.appeal.argument, 280), outcome: ["mantido", "condicoes"].includes(item.appeal.outcome) ? item.appeal.outcome : "mantido", reason: cleanText(item.appeal.reason, 280) } : null
+  })) : [];
+  const cleanBreaches = Array.isArray(value.breaches) ? value.breaches.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
+    id: cleanId(item), lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "", date: isDate(item.date) ? item.date : "",
+    what: cleanText(item.what, 280), measureId: typeof item.measureId === "string" ? item.measureId.slice(0, 80) : "",
+    measureTitle: cleanText(item.measureTitle, 120), dueDate: isDate(item.dueDate) ? item.dueDate : "", done: item.done === true
+  })) : [];
+  return { version: 1, laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches };
+}
+function loadTribunalData() {
+  try {
+    const raw = localStorage.getItem(TRIBUNAL_STORAGE_KEY);
+    if (!raw) return initialTribunalData();
+    return normalizeTribunalData(JSON.parse(raw));
+  } catch { return initialTribunalData(); }
+}
+function saveTribunalData() {
+  try { localStorage.setItem(TRIBUNAL_STORAGE_KEY, JSON.stringify(tribunalData)); return true; }
+  catch (error) { console.error("Não foi possível salvar os dados do Tribunal.", error); showToast("Não foi possível salvar os dados do Tribunal neste dispositivo."); return false; }
+}
+let tribunalData = loadTribunalData();
+function tribunalUid() {
+  return crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 // Resumo filtrado: só o essencial de um olhar — humor de hoje, dias seguidos
 // sem álcool, se o check-in de hoje foi feito e as tarefas do dia. Gráficos
@@ -4450,6 +4614,189 @@ function openCarSystem() {
 function openBemestarSystem() {
   showSection("bemestar");
 }
+// Fase 9 — Tribunal: renderização e interação (tudo local, na chave
+// meus-estudos-tribunal-v1). O juiz é fictício e só aplica as leis que já
+// estão escritas; nenhum veredito move dinheiro, cria gasto ou tira ponto.
+function openTribunalSystem() {
+  showSection("tribunal");
+}
+function tribunalVerdictLabel(verdict) {
+  return verdict === "permitido" ? "✅ Permitido" : verdict === "negado" ? "⛔ Negado" : "⚠️ Permitido com condições";
+}
+function tribunalTypeLabel(type) {
+  return { carro: "Compra do carro", alcool: "Álcool", financas: "Finanças", saude: "Saúde", outro: "Outro" }[type] || "Outro";
+}
+function tribunalCarContext(today) {
+  const month = today.slice(0, 7);
+  const spent = carData.records.filter((record) => record.date?.slice(0, 7) === month && record.status === "paid").reduce((total, record) => total + Number(record.amountCents || 0), 0);
+  return { today, laws: tribunalData.laws, carMonthSpentCents: spent, carMonthlyBudgetCents: carData.monthlyBudgetCents || 0 };
+}
+function renderTribunal() {
+  const today = studyDateValue();
+  byId("central-tribunal-summary").textContent = "O juiz está de plantão";
+  const lawsList = byId("tribunal-laws-list");
+  lawsList.replaceChildren();
+  for (const law of tribunalData.laws) {
+    const status = tribunalLawStatus(law, today);
+    const item = document.createElement("li");
+    item.className = "tribunal-law";
+    const title = document.createElement("strong");
+    title.textContent = `⚖️ ${law.title}`;
+    const text = document.createElement("p");
+    text.textContent = law.text;
+    const meta = document.createElement("small");
+    meta.textContent = `${law.reason} · ${tribunalFormatDate(law.startDate)} a ${tribunalFormatDate(law.endDate)} · ${status === "ativa" ? "Em vigor" : status === "expirada" ? "Vencida" : "Ainda não começou"}`;
+    item.append(title, text, meta);
+    if (law.pendingChange) {
+      const pending = document.createElement("p");
+      pending.className = "tribunal-pending";
+      pending.textContent = `Mudança pedida em ${law.pendingChange.requestedAt.slice(0, 10)} — só vale depois de 24h de reflexão.`;
+      item.append(pending);
+    }
+    lawsList.append(item);
+  }
+  const historyList = byId("tribunal-history-list");
+  historyList.replaceChildren();
+  if (!tribunalData.cases.length) {
+    const empty = document.createElement("p");
+    empty.className = "tribunal-empty";
+    empty.textContent = "Nenhum caso julgado ainda. O primeiro veredito aparece aqui.";
+    historyList.append(empty);
+  }
+  for (const caseRecord of [...tribunalData.cases].reverse()) {
+    const item = document.createElement("li");
+    item.className = "tribunal-case";
+    const head = document.createElement("strong");
+    head.textContent = `${tribunalTypeLabel(caseRecord.type)} · ${tribunalCaseDateLabel(caseRecord)} — ${tribunalVerdictLabel(caseRecord.verdict)}`;
+    const desc = document.createElement("p");
+    desc.textContent = caseRecord.description;
+    const reason = document.createElement("p");
+    reason.className = "tribunal-reason";
+    reason.textContent = caseRecord.reason;
+    item.append(head, desc, reason);
+    if (caseRecord.appeal) {
+      const appeal = document.createElement("p");
+      appeal.className = "tribunal-reason";
+      appeal.textContent = `Recurso: ${caseRecord.appeal.outcome === "condicoes" ? "aceito em parte — virou permitido com condições" : "mantido"}. ${caseRecord.appeal.reason}`;
+      item.append(appeal);
+    } else {
+      const appealButton = document.createElement("button");
+      appealButton.className = "subtle-button";
+      appealButton.type = "button";
+      appealButton.textContent = "Recorrer desta decisão";
+      appealButton.addEventListener("click", () => {
+        byId("tribunal-appeal-case-id").value = caseRecord.id;
+        byId("tribunal-appeal").scrollIntoView({ behavior: "smooth", block: "start" });
+        byId("tribunal-appeal-argument").focus();
+      });
+      item.append(appealButton);
+    }
+    historyList.append(item);
+  }
+  const breachesList = byId("tribunal-breaches-list");
+  breachesList.replaceChildren();
+  if (!tribunalData.breaches.length) {
+    const empty = document.createElement("p");
+    empty.className = "tribunal-empty";
+    empty.textContent = "Nenhum descumprimento registrado. Que bom — continue assim.";
+    breachesList.append(empty);
+  }
+  for (const breach of [...tribunalData.breaches].reverse()) {
+    const item = document.createElement("li");
+    item.className = "tribunal-case";
+    const head = document.createElement("strong");
+    head.textContent = `${breach.measureTitle} · até ${tribunalFormatDate(breach.dueDate)}${breach.done ? " · cumprida" : ""}`;
+    const desc = document.createElement("p");
+    desc.textContent = breach.what ? `O que aconteceu: ${breach.what}` : "Descumprimento registrado sem detalhes.";
+    item.append(head, desc);
+    if (!breach.done) {
+      const doneButton = document.createElement("button");
+      doneButton.className = "subtle-button";
+      doneButton.type = "button";
+      doneButton.textContent = "Marcar medida como cumprida";
+      doneButton.addEventListener("click", () => {
+        breach.done = true;
+        saveTribunalData();
+        renderTribunal();
+        showToast("Medida cumprida. Um passo de cada vez.", "success");
+      });
+      item.append(doneButton);
+    }
+    breachesList.append(item);
+  }
+}
+function submitTribunalCase(event) {
+  event.preventDefault();
+  const today = studyDateValue();
+  const type = byId("tribunal-case-type").value;
+  const description = byId("tribunal-case-description").value.trim();
+  const amountRaw = byId("tribunal-case-amount").value.replace(",", ".");
+  const amountCents = amountRaw ? Math.round(Number(amountRaw) * 100) : null;
+  if (!description) { showToast("Descreva o caso para o juiz decidir."); return; }
+  const result = tribunalJudgeCase({ type, description, amountCents }, tribunalCarContext(today));
+  const caseRecord = { id: tribunalUid(), type, description, amountCents: Number.isSafeInteger(amountCents) ? amountCents : null, createdAt: new Date().toISOString(), verdict: result.verdict, reason: result.reason, lawId: result.lawId, appeal: null };
+  tribunalData.cases.push(caseRecord);
+  saveTribunalData();
+  const verdictBox = byId("tribunal-verdict");
+  verdictBox.classList.remove("hidden");
+  byId("tribunal-verdict-title").textContent = tribunalVerdictLabel(result.verdict);
+  byId("tribunal-verdict-reason").textContent = result.reason;
+  byId("tribunal-case-form").reset();
+  renderTribunal();
+  playFeedback(result.verdict === "negado" ? "wrong" : "correct");
+}
+function submitTribunalBreach(event) {
+  event.preventDefault();
+  const today = studyDateValue();
+  const lawId = byId("tribunal-breach-law").value;
+  const what = byId("tribunal-breach-what").value.trim();
+  const measure = tribunalBreachMeasure(lawId, today);
+  tribunalData.breaches.push({ id: tribunalUid(), lawId, date: today, what, measureId: measure.measureId, measureTitle: measure.title, dueDate: measure.dueDate, done: false });
+  saveTribunalData();
+  byId("tribunal-breach-form").reset();
+  renderTribunal();
+  showToast(`O juiz determinou uma medida: ${measure.title}, até ${tribunalFormatDate(measure.dueDate)}. Sem bronca — é para te ajudar a voltar.`, "success");
+}
+function submitTribunalAppeal(event) {
+  event.preventDefault();
+  const caseId = byId("tribunal-appeal-case-id").value;
+  const argument = byId("tribunal-appeal-argument").value.trim();
+  const caseRecord = tribunalData.cases.find((item) => item.id === caseId);
+  if (!caseRecord) { showToast("Escolha um caso no histórico para recorrer."); return; }
+  const result = tribunalAppeal(caseRecord, argument);
+  if (!result.ok) {
+    showToast(result.error === "recurso-ja-usado" ? "Este caso já teve seu único recurso." : "Escreva seu argumento para o recurso.");
+    return;
+  }
+  const index = tribunalData.cases.findIndex((item) => item.id === caseId);
+  tribunalData.cases[index] = result.case;
+  saveTribunalData();
+  byId("tribunal-appeal-form").reset();
+  renderTribunal();
+  showToast(result.case.appeal.outcome === "condicoes" ? "Recurso aceito em parte: virou permitido com condições." : "Recurso analisado e veredito mantido.", "success");
+}
+function submitTribunalLawChange(event) {
+  event.preventDefault();
+  const lawId = byId("tribunal-law-change-id").value;
+  const law = tribunalData.laws.find((item) => item.id === lawId);
+  if (!law) return;
+  const updated = tribunalRequestLawChange(law, { text: byId("tribunal-law-change-text").value, endDate: byId("tribunal-law-change-end").value }, new Date());
+  if (!updated) { showToast("Escreva o novo texto ou a nova data de fim da lei."); return; }
+  const index = tribunalData.laws.findIndex((item) => item.id === lawId);
+  tribunalData.laws[index] = updated;
+  saveTribunalData();
+  byId("tribunal-law-change-form").reset();
+  renderTribunal();
+  showToast("Pedido registrado. A mudança só vale depois de 24h de reflexão — volte amanhã para confirmar.");
+}
+function applyTribunalPendingChanges() {
+  const before = JSON.stringify(tribunalData.laws);
+  tribunalData.laws = tribunalApplyPendingLawChanges(tribunalData.laws, new Date());
+  if (JSON.stringify(tribunalData.laws) === before) { showToast("Nenhuma mudança completou 24h ainda."); return; }
+  saveTribunalData();
+  renderTribunal();
+  showToast("Mudança de lei aplicada após as 24h de reflexão.", "success");
+}
 function bemestarLast7Days(today) {
   const days = [];
   const base = new Date(`${today}T12:00:00Z`);
@@ -5330,6 +5677,7 @@ byId("open-my-studies").addEventListener("click", () => showSection("estudos"));
 byId("open-finances").addEventListener("click", () => showSection("financas"));
 byId("open-car-system").addEventListener("click", () => showSection("carro"));
 byId("open-bemestar").addEventListener("click", () => showSection("bemestar"));
+byId("open-tribunal").addEventListener("click", () => showSection("tribunal"));
 // Fase 5 — mapa do jogo e check-in rápido (um toque, sem obrigação).
 byId("game-play-now").addEventListener("click", () => { showSection("estudos"); startAdminPractice(); });
 byId("game-quick-checkin-open").addEventListener("click", openQuickCheckin);
@@ -5352,6 +5700,12 @@ document.querySelectorAll("#quick-checkin-alcohol .quick-checkin-option").forEac
 byId("finance-back-to-central").addEventListener("click", () => showSection("central"));
 byId("car-back-to-central").addEventListener("click", () => showSection("central"));
 byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));
+byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));
+byId("tribunal-case-form").addEventListener("submit", submitTribunalCase);
+byId("tribunal-breach-form").addEventListener("submit", submitTribunalBreach);
+byId("tribunal-appeal-form").addEventListener("submit", submitTribunalAppeal);
+byId("tribunal-law-change-form").addEventListener("submit", submitTribunalLawChange);
+byId("tribunal-apply-pending").addEventListener("click", applyTribunalPendingChanges);
 byId("bemestar-checkin-form").addEventListener("submit", saveBemestarCheckin);
 byId("bemestar-trigger-form").addEventListener("submit", saveBemestarTrigger);
 byId("bemestar-alcohol-form").addEventListener("submit", saveBemestarAlcohol);

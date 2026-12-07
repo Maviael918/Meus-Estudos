@@ -29,6 +29,11 @@ const financeTipsList = new Function(financeTipsSource + "; return MORNING_FINAN
 // crases e ${} que quebrariam a interpolação.
 const morningTelegramMessage = new Function(
   pool + ";" + lines + ";" + studyTipsSource + ";" + financeTipsSource + ";" +
+  "const TRIBUNAL_ALCOHOL_LAW_ID = \"lei-alcool-zero-1ano\";" +
+  extractFunction(app, "tribunalDefaultLaws") + ";" +
+  extractFunction(app, "tribunalFormatDate") + ";" +
+  extractFunction(app, "tribunalLawStatus") + ";" +
+  extractFunction(app, "tribunalAlcoholLawReminder") + ";" +
   extractFunction(app, "bemestarDayNumber") + ";" +
   extractFunction(app, "dailyTasksFor") + ";" +
   extractFunction(app, "motivationForDay") + ";" +
@@ -101,6 +106,13 @@ describe("morningTelegramMessage (Fase 7)", () => {
     });
     expect(message).toContain("R$ 2.340,00");
     expect(message).toContain("R$ 160,00");
+  });
+
+  it("lembra da lei do álcool zero enquanto ela está em vigor, e some depois que vence", () => {
+    expect(morningTelegramMessage("2026-12-07")).toContain("⚖️ O tribunal lembra: lei do álcool zero valendo até 07/12/2027.");
+    expect(morningTelegramMessage("2027-12-07")).toContain("⚖️ O tribunal lembra: lei do álcool zero valendo até 07/12/2027.");
+    expect(morningTelegramMessage("2027-12-08")).not.toContain("tribunal lembra");
+    expect(morningTelegramMessage("2027-12-08").length).toBeLessThan(800);
   });
 
   it("não quebra com data inválida e sem dados", () => {
