@@ -2115,7 +2115,7 @@ function saveQuickCheckin() {
   else bemestarData.quickCheckins.push(entry);
   if (saveBemestarData()) {
     showToast("Check-in rápido feito. Sem pressa — amanhã tem de novo, se você quiser.", "success");
-    playFeedbackSound("checkin");
+    playFeedbackSound("calmchime");
   }
   closeQuickCheckin();
   renderBemestar();
@@ -2150,6 +2150,7 @@ function renderGameJourney() {
   setText("game-phase-label", label);
   setText("game-phase-count", count);
   setText("game-phase-next", nextText);
+  setText("morning-preview-text", morningTelegramMessage(studyDateValue(), {}));
   setText("study-phase-label", label);
   setText("study-phase-count", count);
   setText("study-phase-next", nextText);
@@ -2264,8 +2265,58 @@ const FEEDBACK_SOUND_SEQUENCES = {
   ],
   tap: [
     { frequency: 660, delay: 0, duration: 0.06, type: "sine" }
+  ],
+  // Fase 10 — sons por situação: cada momento do app tem o seu som, todos
+  // gerados por Web Audio, sem arquivos. A sirene alterna dois tons; a
+  // caixa registradora é um tilintar de moeda seguido de um baque grave;
+  // a virada de página é ruído filtrado, não nota. Todos abaixo de 1,5s.
+  siren: [
+    { frequency: 660, delay: 0, duration: 0.14, type: "square" },
+    { frequency: 880, delay: 0.14, duration: 0.14, type: "square" },
+    { frequency: 660, delay: 0.28, duration: 0.14, type: "square" },
+    { frequency: 880, delay: 0.42, duration: 0.14, type: "square" },
+    { frequency: 660, delay: 0.56, duration: 0.14, type: "square" },
+    { frequency: 880, delay: 0.7, duration: 0.2, type: "square" }
+  ],
+  cashregister: [
+    { frequency: 1567.98, delay: 0, duration: 0.1, type: "sine" },
+    { frequency: 1760, delay: 0.09, duration: 0.14, type: "sine" },
+    { frequency: 160, delay: 0.24, duration: 0.16, type: "triangle" },
+    { frequency: 1046.5, delay: 0.32, duration: 0.2, type: "sine" }
+  ],
+  pageflip: [
+    { kind: "noise", delay: 0, duration: 0.16, filterFrequency: 1800, gain: 0.6 },
+    { kind: "noise", delay: 0.14, duration: 0.22, filterFrequency: 3200, gain: 0.8 }
+  ],
+  calmchime: [
+    { frequency: 523.25, delay: 0, duration: 0.35, type: "sine" },
+    { frequency: 659.25, delay: 0.25, duration: 0.35, type: "sine" },
+    { frequency: 783.99, delay: 0.5, duration: 0.4, type: "sine" }
+  ],
+  morning: [
+    { frequency: 392, delay: 0, duration: 0.22, type: "sine" },
+    { frequency: 523.25, delay: 0.16, duration: 0.22, type: "sine" },
+    { frequency: 659.25, delay: 0.32, duration: 0.22, type: "sine" },
+    { frequency: 783.99, delay: 0.48, duration: 0.3, type: "sine" }
   ]
 };
+// Fase 10 — cada situação do app mapeia para o seu som. O Telegram não
+// permite som por mensagem, então isto vale só dentro do app.
+const SITUATION_SOUNDS = {
+  tribunal: "siren",
+  financas: "cashregister",
+  estudos: "pageflip",
+  bemestar: "calmchime",
+  bomdia: "morning"
+};
+function situationSound(situation) {
+  return SITUATION_SOUNDS[situation] || "";
+}
+function playSituationSound(situation) {
+  const name = situationSound(situation);
+  if (!name) return false;
+  return playFeedbackSound(name);
+}
 function feedbackSoundSequence(name) {
   return (FEEDBACK_SOUND_SEQUENCES[name] || []).map((note) => ({ ...note }));
 }
@@ -2273,6 +2324,16 @@ function feedbackSoundTotalDuration(name) {
   return feedbackSoundSequence(name).reduce((longest, note) => Math.max(longest, note.delay + note.duration), 0);
 }
 let feedbackAudioContext = null;
+let feedbackNoiseBuffer = null;
+function getFeedbackNoiseBuffer(context, duration) {
+  const length = Math.max(1, Math.floor(context.sampleRate * duration));
+  if (!feedbackNoiseBuffer || feedbackNoiseBuffer.length < length) {
+    feedbackNoiseBuffer = context.createBuffer(1, length, context.sampleRate);
+    const data = feedbackNoiseBuffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  return feedbackNoiseBuffer;
+}
 let feedbackSoundOn = true;
 function isFeedbackSoundEnabled() { return feedbackSoundOn; }
 function updateFeedbackSoundToggle() {
@@ -2318,11 +2379,27 @@ function playFeedbackSound(name) {
     master.connect(context.destination);
     const startAt = context.currentTime + 0.01;
     for (const note of sequence) {
+      const noteStart = startAt + note.delay;
+      if (note.kind === "noise") {
+        const source = context.createBufferSource();
+        source.buffer = getFeedbackNoiseBuffer(context, note.duration);
+        const filter = context.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = note.filterFrequency || 2000;
+        filter.Q.value = 1;
+        const gain = context.createGain();
+        const level = typeof note.gain === "number" ? note.gain : 0.7;
+        gain.gain.setValueAtTime(0, noteStart);
+        gain.gain.linearRampToValueAtTime(level, noteStart + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, noteStart + note.duration);
+        source.connect(filter); filter.connect(gain); gain.connect(master);
+        source.start(noteStart); source.stop(noteStart + note.duration + 0.05);
+        continue;
+      }
       const oscillator = context.createOscillator();
       const gain = context.createGain();
       oscillator.type = note.type || "sine";
       oscillator.frequency.value = note.frequency;
-      const noteStart = startAt + note.delay;
       gain.gain.setValueAtTime(0, noteStart);
       gain.gain.linearRampToValueAtTime(1, noteStart + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, noteStart + note.duration);
@@ -3217,7 +3294,7 @@ function startAdminPractice() {
       option.addEventListener("click", () => { selectedAnswer = index; options.querySelectorAll(".quiz-option").forEach((item, position) => item.classList.toggle("selected", position === index)); byId("study-question-submit").disabled = false; });
       options.append(option);
     });
-    byId("study-question-modal").classList.remove("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "false"); saveStudyProgress();
+    byId("study-question-modal").classList.remove("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "false"); playFeedbackSound("pageflip"); saveStudyProgress();
   } catch (error) { console.error("Não foi possível carregar uma questão.", error); showToast(error.message || "Não foi possível carregar uma questão."); }
 }
 function closeStudyQuestion() { byId("study-question-modal").classList.add("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "true"); activeStudyQuestion = null; activeStudyModal = null; if (studyChallenge) { window.clearInterval(studyChallengeTimer); studyChallengeTimer = undefined; studyChallenge = null; } }
@@ -3697,7 +3774,7 @@ byId("finance-route-view").addEventListener("submit", async (event) => {
     savePersonalFinanceTransactions(); savePersonalFinanceExtras();
     renderPersonalFinance(); renderFinanceRoutePage(activeFinanceView);
     showFinanceSavedAlert();
-    if (form.dataset.financeDebtPayment) playFeedbackSound("payment");
+    if (form.dataset.financeDebtPayment) playFeedbackSound("cashregister");
     else playFeedbackSound("tap");
   } catch (error) {
     showToast(financeCloudErrorMessage(error));
@@ -4127,7 +4204,7 @@ byId("personal-finance-form").addEventListener("submit", async (event) => {
     return;
   }
   showFinanceSavedAlert(receiptFailed ? "Lançamento salvo sem o comprovante." : type === "income" ? "Receita salva com sucesso!" : "Despesa salva com sucesso!");
-  playFeedbackSound(type === "income" ? "income" : status === "paid" ? "payment" : "expense");
+  playFeedbackSound(type === "income" || status === "paid" ? "cashregister" : "expense");
   if (byId("personal-finance-recurrence").value !== "once") {
     try { await ensureFinanceRecurringOccurrences(); }
     catch (error) { console.error("Não foi possível criar a próxima ocorrência recorrente.", error); showFinanceSavedAlert("Lançamento salvo; confira a conexão da recorrência."); }
@@ -4743,7 +4820,7 @@ function submitTribunalCase(event) {
   byId("tribunal-verdict-reason").textContent = result.reason;
   byId("tribunal-case-form").reset();
   renderTribunal();
-  playFeedback(result.verdict === "negado" ? "wrong" : "correct");
+  playFeedback("siren", [40, 60, 40]);
 }
 function submitTribunalBreach(event) {
   event.preventDefault();
@@ -5116,7 +5193,7 @@ function saveBemestarCheckin(event) {
   if (saveBemestarData()) {
     byId("bemestar-checkin-status").textContent = "Check-in salvo. Obrigado por se cuidar hoje.";
     showToast("Check-in salvo.", "success");
-    playFeedbackSound("checkin");
+    playFeedbackSound("calmchime");
   }
   renderBemestar();
 }
@@ -5283,7 +5360,7 @@ function stopBemestarBreathing(finished = false) {
     saveBemestarData();
     renderBemestar();
     showToast("Respiração concluída. Boa.", "success");
-    playFeedbackSound("checkin");
+    playFeedbackSound("calmchime");
   } else {
     byId("bemestar-breath-phase").textContent = "Pronto quando você estiver.";
     byId("bemestar-breath-timer").textContent = "";
@@ -5680,6 +5757,7 @@ byId("open-bemestar").addEventListener("click", () => showSection("bemestar"));
 byId("open-tribunal").addEventListener("click", () => showSection("tribunal"));
 // Fase 5 — mapa do jogo e check-in rápido (um toque, sem obrigação).
 byId("game-play-now").addEventListener("click", () => { showSection("estudos"); startAdminPractice(); });
+byId("morning-preview-play").addEventListener("click", () => { playFeedbackSound("morning"); });
 byId("game-quick-checkin-open").addEventListener("click", openQuickCheckin);
 byId("quick-checkin-close").addEventListener("click", closeQuickCheckin);
 byId("quick-checkin-skip").addEventListener("click", closeQuickCheckin);

@@ -32,8 +32,13 @@ describe("feedback sounds are generated in code, with no audio files", () => {
     )();
     for (const name of Object.keys(sequences)) {
       for (const note of sequences[name]) {
-        expect(note.frequency).toBeGreaterThanOrEqual(100);
-        expect(note.frequency).toBeLessThanOrEqual(2000);
+        if (note.kind === "noise") {
+          expect(note.filterFrequency).toBeGreaterThanOrEqual(500);
+          expect(note.filterFrequency).toBeLessThanOrEqual(6000);
+        } else {
+          expect(note.frequency).toBeGreaterThanOrEqual(100);
+          expect(note.frequency).toBeLessThanOrEqual(2000);
+        }
         expect(note.duration).toBeGreaterThan(0);
         expect(note.duration).toBeLessThanOrEqual(0.5);
       }
@@ -146,13 +151,13 @@ describe("feedback wiring into the existing flows", () => {
   });
 
   it("plays payment/expense sounds when a finance transaction or debt payment is saved", () => {
-    expect(app).toContain('playFeedbackSound(type === "income" ? "income" : status === "paid" ? "payment" : "expense");');
-    expect(app).toContain('if (form.dataset.financeDebtPayment) playFeedbackSound("payment");');
+    expect(app).toContain('playFeedbackSound(type === "income" || status === "paid" ? "cashregister" : "expense");');
+    expect(app).toContain('if (form.dataset.financeDebtPayment) playFeedbackSound("cashregister");');
   });
 
   it("plays a soft sound when a car record, check-in or timer reward is saved", () => {
     expect(app).toContain('showToast("Check-in salvo.", "success");');
-    expect(app).toContain('playFeedbackSound("checkin");');
+    expect(app).toContain('playFeedbackSound("calmchime");');
     expect(app).toContain('playFeedbackSound("reward");');
     expect(app).toContain('isEditing ? "Registro atualizado."');
   });
