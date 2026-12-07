@@ -157,9 +157,9 @@ describe("computeBemestarBalance", () => {
 
 describe("bem-estar router and UI", () => {
   it("adds bemestar to the router with its own view class", () => {
-    expect(app).toContain('bemestar: "Bem-estar"');
-    expect(app).toContain('["central", "estudos", "financas", "carro", "bemestar"]');
-    expect(app).toContain('mainContent.classList.remove("finance-view", "car-view", "bemestar-view");');
+    expect(app).toContain('bemestar: "Bem-estar", tribunal: "Tribunal"');
+    expect(app).toContain('["central", "estudos", "financas", "carro", "bemestar", "tribunal"]');
+    expect(app).toContain('mainContent.classList.remove("finance-view", "car-view", "bemestar-view", "tribunal-view");');
     expect(app).toContain('mainContent.classList.add("bemestar-view");');
     expect(app).toContain('function openBemestarSystem() {\n  showSection("bemestar");\n}');
     expect(app).toContain('setActiveReminderSystem("bemestar")');

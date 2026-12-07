@@ -7,7 +7,7 @@ const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 describe("navigation router", () => {
   it("has one central router that clears both view classes before activating a section", () => {
     expect(app).toContain("function showSection(section)");
-    expect(app).toContain('mainContent.classList.remove("finance-view", "car-view", "bemestar-view");');
+    expect(app).toContain('mainContent.classList.remove("finance-view", "car-view", "bemestar-view", "tribunal-view");');
     expect(app).toContain('appShell.classList.remove("finance-mode");');
     expect(app).toContain('mainContent.classList.add("finance-view");');
     expect(app).toContain('mainContent.classList.add("car-view");');
@@ -17,7 +17,7 @@ describe("navigation router", () => {
   it("sets the active nav link, breadcrumb and scroll position per section", () => {
     expect(app).toContain('link.classList.toggle("active", link.hash === `#${normalized}`)');
     expect(app).toContain("breadcrumbTitle.textContent = sectionTitles[normalized];");
-    expect(app).toContain('sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Bem-estar" }');
+    expect(app).toContain('sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Bem-estar", tribunal: "Tribunal" }');
     expect(app).toContain('window.scrollTo({ top: 0, behavior: "smooth" });');
     expect(app).toContain('byId("estudos").scrollIntoView({ behavior: "smooth", block: "start" });');
     expect(app).toContain('setActiveReminderSystem("finance")');
@@ -29,6 +29,7 @@ describe("navigation router", () => {
     expect(app).toContain('function openFinanceSystem() {\n  showSection("financas");\n}');
     expect(app).toContain('function openCarSystem() {\n  showSection("carro");\n}');
     expect(app).toContain('function openBemestarSystem() {\n  showSection("bemestar");\n}');
+    expect(app).toContain('function openTribunalSystem() {\n  showSection("tribunal");\n}');
     expect(app.match(/function openFinanceSystem\(\)/g)).toHaveLength(1);
     expect(app).not.toContain('item.hash === "#central"');
     expect(app).not.toContain("Sistemas pessoais");
@@ -39,6 +40,8 @@ describe("navigation router", () => {
     expect(app).toContain('byId("open-finances").addEventListener("click", () => showSection("financas"));');
     expect(app).toContain('byId("open-car-system").addEventListener("click", () => showSection("carro"));');
     expect(app).toContain('byId("open-bemestar").addEventListener("click", () => showSection("bemestar"));');
+    expect(app).toContain('byId("open-tribunal").addEventListener("click", () => showSection("tribunal"));');
+    expect(app).toContain('byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));');
     expect(app).toContain('byId("finance-back-to-central").addEventListener("click", () => showSection("central"));');
     expect(app).toContain('byId("car-back-to-central").addEventListener("click", () => showSection("central"));');
     expect(app).toContain('byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));');
@@ -61,5 +64,6 @@ describe("navigation router", () => {
     expect(page).toContain('id="financas"');
     expect(page).toContain('id="carro"');
     expect(page).toContain('id="bemestar"');
+    expect(page).toContain('id="tribunal"');
   });
 });
