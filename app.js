@@ -1481,7 +1481,7 @@ let bemestarGroundingStep = 0;
 let bemestarStudyElapsedSeconds = 0;
 let bemestarBreakDismissed = false;
 function initialBemestarData() {
-  return { version: 1, checkins: [], triggers: [], alcohol: [], intimacy: [], routines: {}, reviews: [], focusSessions: [], urges: [], healthyActivities: [], impulsiveOpens: [], alcoholGoal: 0 };
+  return { version: 1, checkins: [], triggers: [], alcohol: [], intimacy: [], routines: {}, reviews: [], focusSessions: [], urges: [], healthyActivities: [], impulsiveOpens: [], alcoholGoal: 0, quickCheckins: [] };
 }
 function normalizeBemestarData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialBemestarData();
@@ -1532,6 +1532,17 @@ function normalizeBemestarData(value) {
     impulsiveOpens: cleanList(value.impulsiveOpens, (item) => {
       if (!isDate(item.date)) return null;
       return { id: cleanId(item), date: item.date, at: typeof item.at === "string" ? item.at.slice(0, 40) : "" };
+    }),
+    // Fase 5 — check-in rápido: só humor, gatilho e álcool do dia, sem doses
+    // nem texto. Não alimenta os gráficos do check-in completo nem o
+    // equilíbrio cortisol × dopamina; fica só como registro rápido do dia.
+    quickCheckins: cleanList(value.quickCheckins, (item) => {
+      if (!isDate(item.date)) return null;
+      const mood = clampInt(item.mood, 1, 5);
+      const trigger = BEMESTAR_TRIGGER_TAGS.includes(item.trigger) ? item.trigger : null;
+      const alcohol = item.alcohol === "sim" || item.alcohol === "não" ? item.alcohol : null;
+      if (mood === null && trigger === null && alcohol === null) return null;
+      return { date: item.date, mood, trigger, alcohol };
     }),
     alcoholGoal: clampInt(value.alcoholGoal, 0, 30) ?? 0
   };
@@ -1662,6 +1673,132 @@ function addDailyMissionMinutes(seconds) {
   }
   if (completed) { announceCompletedDailyMissions(wasDone); renderDailyMissions(); }
 }
+// Fase 5 — o sistema vira um jogo.
+// O mapa de fases avança só com respostas de questões (totalAnswered), que
+// já existe: não há estado novo de progresso, não há migração e a fórmula
+// de pontos continua exatamente a mesma (+4 Português/Matemática, +2 outras,
+// 0 se errar). Pular um dia não tira ponto, não zera sequência e não gera
+// alerta: descansar conta como parte do jogo, não como falha.
+// O check-in rápido é local, como todo Bem-estar: usa a mesma chave
+// meus-estudos-bemestar-v1, não chama o Supabase e não mexe em pontos.
+const GAME_PHASES = [
+  { id: "aquecimento", title: "Aquecimento", icon: "🌱", goal: "Responda 10 questões", start: 0 },
+  { id: "ritmo", title: "Ritmo", icon: "🎯", goal: "Responda 25 questões", start: 10 },
+  { id: "foco", title: "Foco", icon: "🔥", goal: "Responda 50 questões", start: 25 },
+  { id: "constancia", title: "Constância", icon: "💎", goal: "Responda 100 questões", start: 50 },
+  { id: "lenda", title: "Lenda", icon: "👑", goal: "150 questões — você chegou lá", start: 100 }
+];
+// Função pura: a partir do total de respostas, diz em que fase o usuário
+// está, quanto falta para a próxima e o progresso dentro da fase (0 a 1).
+function gamePhaseFor(totalAnswered) {
+  const answered = Number.isSafeInteger(totalAnswered) && totalAnswered > 0 ? totalAnswered : 0;
+  let index = 0;
+  for (let i = 0; i < GAME_PHASES.length; i++) if (answered >= GAME_PHASES[i].start) index = i;
+  const phase = GAME_PHASES[index];
+  const nextPhase = GAME_PHASES[index + 1] || null;
+  const span = nextPhase ? nextPhase.start - phase.start : 50;
+  const answeredInPhase = answered - phase.start;
+  const progress = Math.min(1, answeredInPhase / span);
+  return {
+    index, phase, answered, answeredInPhase,
+    neededInPhase: span,
+    progress,
+    nextPhase,
+    totalToNext: nextPhase ? nextPhase.start - answered : 0,
+    isMax: nextPhase === null && progress >= 1
+  };
+}
+// Função pura: valida um check-in rápido. Tudo é opcional — humor 1–5,
+// gatilho entre as etiquetas conhecidas, álcool "sim"/"não". Qualquer valor
+// fora disso invalida o registro inteiro (devolve null) em vez de adivinhar.
+function validateQuickCheckin(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const mood = input.mood === null || input.mood === undefined ? null : input.mood;
+  if (mood !== null && (!Number.isSafeInteger(mood) || mood < 1 || mood > 5)) return null;
+  const trigger = input.trigger === null || input.trigger === undefined ? null : input.trigger;
+  if (trigger !== null && !BEMESTAR_TRIGGER_TAGS.includes(trigger)) return null;
+  const alcohol = input.alcohol === null || input.alcohol === undefined ? null : input.alcohol;
+  if (alcohol !== null && alcohol !== "sim" && alcohol !== "não") return null;
+  return { mood, trigger, alcohol };
+}
+// Função pura: transforma um check-in rápido validado no registro a guardar.
+// Data inválida ou tudo vazio (pular) não gera registro: devolve null.
+function quickCheckinEntry(normalized, date) {
+  if (!normalized || typeof normalized !== "object") return null;
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  if (normalized.mood === null && normalized.trigger === null && normalized.alcohol === null) return null;
+  return { date, mood: normalized.mood, trigger: normalized.trigger, alcohol: normalized.alcohol };
+}
+let quickCheckinSelection = { mood: null, trigger: null, alcohol: null };
+function openQuickCheckin() {
+  quickCheckinSelection = { mood: null, trigger: null, alcohol: null };
+  document.querySelectorAll("#quick-checkin-modal .quick-checkin-option").forEach((button) => button.classList.remove("selected"));
+  byId("quick-checkin-status").textContent = "";
+  const modal = byId("quick-checkin-modal");
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+}
+function closeQuickCheckin() {
+  const modal = byId("quick-checkin-modal");
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+}
+function saveQuickCheckin() {
+  const normalized = validateQuickCheckin(quickCheckinSelection);
+  const entry = normalized ? quickCheckinEntry(normalized, studyDateValue()) : null;
+  if (!entry) { closeQuickCheckin(); return false; }
+  const existing = bemestarData.quickCheckins.findIndex((item) => item.date === entry.date);
+  if (existing >= 0) bemestarData.quickCheckins[existing] = entry;
+  else bemestarData.quickCheckins.push(entry);
+  if (saveBemestarData()) {
+    showToast("Check-in rápido feito. Sem pressa — amanhã tem de novo, se você quiser.", "success");
+    playFeedbackSound("checkin");
+  }
+  closeQuickCheckin();
+  renderBemestar();
+  renderGameJourney();
+  return true;
+}
+function renderGameJourney() {
+  const state = gamePhaseFor(studyProgress.achievements.totalAnswered);
+  const label = `Fase ${state.index + 1} · ${state.phase.title}`;
+  const count = `${formatNumber(state.answeredInPhase)} / ${formatNumber(state.neededInPhase)} respostas`;
+  const nextText = state.nextPhase
+    ? `Próxima fase: ${state.nextPhase.title} — responda mais ${formatNumber(state.totalToNext)} ${state.totalToNext === 1 ? "questão" : "questões"}.`
+    : state.isMax ? "Você chegou à última fase. Jogue para manter o ritmo — sem pressa." : `Fase ${state.phase.title} — continue no seu ritmo.`;
+  const steps = byId("game-phase-steps");
+  if (steps) {
+    steps.replaceChildren();
+    GAME_PHASES.forEach((phase, index) => {
+      const node = document.createElement("li");
+      node.className = `game-phase-node${index < state.index ? " is-done" : index === state.index ? " is-current" : ""}`;
+      if (index === state.index) node.setAttribute("aria-current", "step");
+      const icon = document.createElement("span");
+      icon.className = "game-phase-node-icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = index < state.index ? "✓" : phase.icon;
+      const name = document.createElement("span");
+      name.textContent = `${index + 1}. ${phase.title}`;
+      node.append(icon, name);
+      steps.append(node);
+    });
+  }
+  const setText = (id, text) => { const el = byId(id); if (el) el.textContent = text; };
+  setText("game-phase-label", label);
+  setText("game-phase-count", count);
+  setText("game-phase-next", nextText);
+  setText("study-phase-label", label);
+  setText("study-phase-count", count);
+  setText("study-phase-next", nextText);
+  const progress = byId("game-phase-progress");
+  if (progress) progress.style.width = `${Math.round(state.progress * 100)}%`;
+  const studyProgressEl = byId("study-phase-progress");
+  if (studyProgressEl) studyProgressEl.style.width = `${Math.round(state.progress * 100)}%`;
+  const today = studyDateValue();
+  const quickDone = bemestarData.quickCheckins.some((item) => item.date === today);
+  setText("game-quick-status", quickDone ? "Check-in rápido feito hoje ✓ — sem obrigação, só quando quiser." : "Um toque, sem obrigação.");
+}
+// Fim da Fase 5.
 function renderDailyMissions() {
   const list = byId("daily-missions-list");
   if (!list) return;
@@ -1999,7 +2136,7 @@ function recordStudyResponse(question, correct) {
   progress.lastResponseAt = now.toISOString();
   recordDailyMissionAnswer(correct);
   const newlyUnlocked = getStudyAchievements().find((badge) => badge.unlocked && !before.has(badge.id));
-  renderAchievementGallery(newlyUnlocked ? newlyUnlocked.id : undefined); saveStudyProgress();
+  renderAchievementGallery(newlyUnlocked ? newlyUnlocked.id : undefined); saveStudyProgress(); renderGameJourney();
   if (newlyUnlocked) { showToast(`Novo selo conquistado: ${newlyUnlocked.title}!`, "success"); openStudyBadgeCelebration(newlyUnlocked); }
   return pointsAwarded;
 }
@@ -2674,6 +2811,7 @@ function updateSelectedQuestionCount() {
 }
 function renderStudy() {
   renderAchievementGallery();
+  renderGameJourney();
   renderStudyReminderSettings();
   renderNotificationReminderOverview();
   byId("study-access-note").textContent = cloudUser ? "Seu progresso está sincronizado com sua conta." : "Seu progresso fica salvo neste dispositivo. Entre para sincronizá-lo entre dispositivos.";
@@ -4897,6 +5035,25 @@ byId("open-my-studies").addEventListener("click", () => showSection("estudos"));
 byId("open-finances").addEventListener("click", () => showSection("financas"));
 byId("open-car-system").addEventListener("click", () => showSection("carro"));
 byId("open-bemestar").addEventListener("click", () => showSection("bemestar"));
+// Fase 5 — mapa do jogo e check-in rápido (um toque, sem obrigação).
+byId("game-play-now").addEventListener("click", () => { showSection("estudos"); startAdminPractice(); });
+byId("game-quick-checkin-open").addEventListener("click", openQuickCheckin);
+byId("quick-checkin-close").addEventListener("click", closeQuickCheckin);
+byId("quick-checkin-skip").addEventListener("click", closeQuickCheckin);
+byId("quick-checkin-save").addEventListener("click", saveQuickCheckin);
+byId("quick-checkin-modal").addEventListener("click", (event) => { if (event.target === byId("quick-checkin-modal")) closeQuickCheckin(); });
+document.querySelectorAll("#quick-checkin-moods .quick-checkin-option").forEach((button) => button.addEventListener("click", () => {
+  quickCheckinSelection.mood = Number(button.dataset.mood);
+  document.querySelectorAll("#quick-checkin-moods .quick-checkin-option").forEach((item) => item.classList.toggle("selected", item === button));
+}));
+document.querySelectorAll("#quick-checkin-triggers .quick-checkin-option").forEach((button) => button.addEventListener("click", () => {
+  quickCheckinSelection.trigger = quickCheckinSelection.trigger === button.dataset.trigger ? null : button.dataset.trigger;
+  document.querySelectorAll("#quick-checkin-triggers .quick-checkin-option").forEach((item) => item.classList.toggle("selected", item.dataset.trigger === quickCheckinSelection.trigger));
+}));
+document.querySelectorAll("#quick-checkin-alcohol .quick-checkin-option").forEach((button) => button.addEventListener("click", () => {
+  quickCheckinSelection.alcohol = button.dataset.alcohol;
+  document.querySelectorAll("#quick-checkin-alcohol .quick-checkin-option").forEach((item) => item.classList.toggle("selected", item === button));
+}));
 byId("finance-back-to-central").addEventListener("click", () => showSection("central"));
 byId("car-back-to-central").addEventListener("click", () => showSection("central"));
 byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));
