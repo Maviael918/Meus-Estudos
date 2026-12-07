@@ -371,6 +371,13 @@
       if (error) throw error;
       return data;
     },
+    async recordAppActivity() {
+      const supabase = await getClient();
+      if (!supabase) throw new Error("Supabase não está configurado.");
+      const { data, error } = await supabase.rpc("record_app_activity");
+      if (error) throw error;
+      return data;
+    },
     async updateStudyReminderSettings(intervalHours, message) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");
