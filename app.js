@@ -41,6 +41,7 @@ let studyTimerInterval;
 let studyTimerHeartbeat;
 let studyReminderActivitySyncing = false;
 let systemReminderActivityHeartbeat;
+let appActivityRemoteSyncAt = 0;
 let selectedAnswer = null;
 let activeStudyQuestion = null;
 let activeStudyModal = null;
@@ -1713,6 +1714,52 @@ function morningTelegramMessage(date, data) {
   else lines.push("💰 Finanças: " + financeTip);
   lines.push("🌿 Abra o Meus Estudos e marque as tarefas: https://maviael918.github.io/Meus-Estudos/");
   return lines.join("\n");
+}
+// Toque de inatividade no Telegram (Fase 8, função pura). Decide se vale
+// mandar o toque e monta o texto. Regras: mais de 2 horas sem abrir o
+// sistema, só entre 7h e 21h (America/Sao_Paulo) e no máximo um toque até
+// o usuário abrir o sistema de novo (lastNudgeAt depois da última abertura
+// bloqueia). O texto é curto e leve, sem cobrança: nada de ponto perdido
+// e nenhuma palavra de culpa. Nunca recebe dados de Bem-estar.
+const ACTIVITY_HEARTBEAT_STORAGE_KEY = "meus-estudos-atividade-v1";
+const ACTIVITY_HEARTBEAT_REMOTE_KEY = "meus-estudos-atividade-remoto-v1";
+const ACTIVITY_HEARTBEAT_REMOTE_MIN_MS = 15 * 60 * 1000;
+const ACTIVITY_NUDGE_AFTER_MS = 2 * 60 * 60 * 1000;
+function recifeHour(date) {
+  const parts = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }).formatToParts(date);
+  const hour = parts.find((part) => part.type === "hour");
+  return hour ? Number(hour.value) : NaN;
+}
+function shouldNudge(lastOpenedAt, now, lastNudgeAt) {
+  const opened = Date.parse(lastOpenedAt);
+  const current = now instanceof Date ? now.getTime() : Date.parse(now);
+  if (!Number.isFinite(opened) || !Number.isFinite(current)) return false;
+  if (current - opened <= ACTIVITY_NUDGE_AFTER_MS) return false;
+  const hour = recifeHour(new Date(current));
+  if (!Number.isFinite(hour) || hour < 7 || hour >= 21) return false;
+  const nudged = Date.parse(lastNudgeAt);
+  if (Number.isFinite(nudged) && nudged >= opened) return false;
+  return true;
+}
+function nudgeTelegramMessage() {
+  return "Oi! Faz mais de 2 horas que você não abre o Meus Estudos. Que tal uma passadinha rápida? Suas tarefas de hoje estão te esperando. 🌿 https://maviael918.github.io/Meus-Estudos/";
+}
+// Registra a abertura do app: sempre no aparelho (localStorage) e, quando
+// o usuário está logado, no Supabase (só o carimbo de hora, via RPC) no
+// máximo a cada 15 minutos. Sem login ou sem rede, o registro local segue
+// funcionando e o app não quebra: erros de rede são só registrados.
+function recordAppActivity(now) {
+  const at = now instanceof Date ? now : new Date();
+  try { localStorage.setItem(ACTIVITY_HEARTBEAT_STORAGE_KEY, at.toISOString()); } catch (error) { return false; }
+  if (!cloudUser || typeof window.supabaseApp?.recordAppActivity !== "function") return true;
+  const lastRemote = Date.parse(localStorage.getItem(ACTIVITY_HEARTBEAT_REMOTE_KEY) || "") || appActivityRemoteSyncAt;
+  if (at.getTime() - lastRemote < ACTIVITY_HEARTBEAT_REMOTE_MIN_MS) return true;
+  appActivityRemoteSyncAt = at.getTime();
+  try { localStorage.setItem(ACTIVITY_HEARTBEAT_REMOTE_KEY, at.toISOString()); } catch (error) { /* Segue sem o registro remoto. */ }
+  window.supabaseApp.recordAppActivity().catch((error) => {
+    console.error("Não foi possível registrar a atividade no Supabase.", error);
+  });
+  return true;
 }
 // Resumo filtrado: só o essencial de um olhar — humor de hoje, dias seguidos
 // sem álcool, se o check-in de hoje foi feito e as tarefas do dia. Gráficos
@@ -5410,9 +5457,15 @@ window.addEventListener("online", () => {
 });
 document.addEventListener("visibilitychange", () => {
   syncStudyTimerState();
-  if (document.visibilityState === "visible") recordActiveSystemReminderActivity();
+  if (document.visibilityState === "visible") { recordActiveSystemReminderActivity(); recordAppActivity(); }
 });
 window.addEventListener("focus", recordActiveSystemReminderActivity);
+window.addEventListener("focus", recordAppActivity);
+// Fase 8: registra a abertura e, com o app aberto, renova o registro no
+// máximo a cada 15 minutos (o envio ao Supabase já é limitado dentro de
+// recordAppActivity). Sem login, só o registro local é atualizado.
+recordAppActivity();
+window.setInterval(() => { if (document.visibilityState === "visible") recordAppActivity(); }, ACTIVITY_HEARTBEAT_REMOTE_MIN_MS);
 window.addEventListener("pagehide", stopStudyTimer);
 initializeSupabase().then(() => {
   syncStudyTimerState();
