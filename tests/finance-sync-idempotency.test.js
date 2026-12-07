@@ -109,6 +109,14 @@ describe("central finance sync idempotency", () => {
     expect(migration).toContain("grant execute on function public.sync_finance_entry_from_source");
   });
 
+  it("loads source columns from the cloud so linked rows carry their origin", () => {
+    const select = client.match(/from\("finance_transactions"\)\.select\("([^"]+)"\)/)?.[1];
+    expect(select).toBeTruthy();
+    expect(select).toContain("source_system");
+    expect(select).toContain("source_record_id");
+    expect(select).toContain("idempotency_key");
+  });
+
   it("documents the migration as not yet applied to live Supabase", () => {
     expect(docs).toContain("20261206010000_finance_entry_source_idempotency.sql");
     expect(docs).toContain("Ainda NÃO aplicada na nuvem");

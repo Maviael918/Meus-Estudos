@@ -15,6 +15,7 @@
     <link rel="icon" type="image/png" sizes="192x192" href="icons/study-icon-192.png">
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="study-rewards.css">
+    <link rel="stylesheet" href="game-journey.css">
   </head>
   <body>
     <div class="app-shell study-shell">
@@ -57,6 +58,20 @@
           <div class="section-heading systems-center-heading">
             <div><p class="eyebrow">APRENDIZAGEM E ORGANIZAÇÃO</p><h2 id="central-title">Central de Sistemas</h2></div>
           </div>
+          <section class="panel game-journey" id="game-journey" aria-labelledby="game-journey-title">
+            <p class="eyebrow">SUA JORNADA · JOGUE NO SEU RITMO</p>
+            <h3 id="game-journey-title">Mapa do jogo</h3>
+            <p class="game-journey-note">Responder é jogar: cada questão certa avança uma fase. Pular um dia não tira ponto nenhum — descansar também conta.</p>
+            <ol class="game-phase-path" id="game-phase-steps" aria-label="Fases da jornada"></ol>
+            <div class="game-phase-info"><strong id="game-phase-label">Fase 1 · Aquecimento</strong><span id="game-phase-count">0 / 10 respostas</span></div>
+            <div class="progress-track game-phase-track"><span id="game-phase-progress"></span></div>
+            <p class="game-phase-next" id="game-phase-next">Próxima fase: Ritmo — responda 10 questões.</p>
+            <div class="game-journey-actions">
+              <button class="primary-button game-touch-button" id="game-play-now" type="button">▶ Jogar agora</button>
+              <button class="subtle-button game-touch-button" id="game-quick-checkin-open" type="button">🌿 Check-in rápido</button>
+            </div>
+            <p class="game-quick-status" id="game-quick-status" aria-live="polite">Um toque, sem obrigação.</p>
+          </section>
           <div class="systems-grid">
             <button class="system-launcher" id="open-my-studies" type="button">
               <span class="system-launcher-icon" aria-hidden="true">📚</span>
@@ -115,6 +130,47 @@
             <p class="study-reminder-settings-status" id="notification-rule-status" aria-live="polite"></p>
           </form>
         </dialog>
+        <div class="modal-backdrop hidden" id="quick-checkin-modal" role="dialog" aria-modal="true" aria-labelledby="quick-checkin-title">
+          <section class="quiz-card quick-checkin-card">
+            <button class="modal-close" id="quick-checkin-close" type="button" aria-label="Fechar check-in rápido">×</button>
+            <p class="quiz-kicker"><span>CHECK-IN RÁPIDO</span><span>SEGUNDOS</span></p>
+            <h2 id="quick-checkin-title">Como você está agora?</h2>
+            <p class="quiz-intro">Um toque só, se quiser. Só neste dispositivo — e pular não tira ponto nenhum.</p>
+            <div class="quick-checkin-group" aria-label="Humor">
+              <p class="quick-checkin-label">Humor</p>
+              <div class="quick-checkin-options" id="quick-checkin-moods">
+                <button class="quiz-option quick-checkin-option" type="button" data-mood="1">😞 Muito mal</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-mood="2">😐 Mal</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-mood="3">🙂 Mais ou menos</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-mood="4">😄 Bem</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-mood="5">🤩 Muito bem</button>
+              </div>
+            </div>
+            <div class="quick-checkin-group" aria-label="O que pesou hoje">
+              <p class="quick-checkin-label">O que pesou hoje? (opcional)</p>
+              <div class="quick-checkin-options quick-checkin-chips" id="quick-checkin-triggers">
+                <button class="quiz-option quick-checkin-option" type="button" data-trigger="estresse">Estresse</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-trigger="tédio">Tédio</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-trigger="noite">Noite</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-trigger="festa">Festa</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-trigger="briga">Briga</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-trigger="solidão">Solidão</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-trigger="cansaço">Cansaço</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-trigger="celular">Celular</button>
+              </div>
+            </div>
+            <div class="quick-checkin-group" aria-label="Álcool hoje">
+              <p class="quick-checkin-label">Bebeu hoje?</p>
+              <div class="quick-checkin-options quick-checkin-chips" id="quick-checkin-alcohol">
+                <button class="quiz-option quick-checkin-option" type="button" data-alcohol="sim">Sim, bebi</button>
+                <button class="quiz-option quick-checkin-option" type="button" data-alcohol="não">Não bebi</button>
+              </div>
+            </div>
+            <button class="primary-button quiz-submit" id="quick-checkin-save" type="button">Salvar em 1 toque ✓</button>
+            <button class="text-button" id="quick-checkin-skip" type="button">Agora não — sem problema</button>
+            <p class="quick-checkin-status" id="quick-checkin-status" aria-live="polite"></p>
+          </section>
+        </div>
         <section class="study-hub" id="estudos" aria-labelledby="my-studies-title">
           <div class="section-heading study-hub-heading">
             <div><p class="eyebrow">SISTEMA DE ESTUDOS</p><h2 id="my-studies-title">Meus Estudos <span aria-hidden="true">📚</span></h2></div>
@@ -123,6 +179,11 @@
           <section class="study-timer-card panel" aria-label="Cronômetro de estudo">
             <div class="study-timer-main"><span class="study-timer-icon" aria-hidden="true">⏱️</span><div><span class="study-timer-label">TEMPO DE ESTUDO</span><strong id="study-timer">00:00:00</strong><small id="study-timer-status">Cronômetro pausado</small></div></div>
             <div class="study-timer-reward"><strong>+15 pontos</strong><span>a cada 30 minutos estudados</span><small>Próxima pontuação em <b id="study-time-until-reward">00:30:00</b></small></div>
+          </section>
+          <section class="panel game-study-phase" aria-label="Sua fase no jogo">
+            <div class="game-phase-info"><strong id="study-phase-label">Fase 1 · Aquecimento</strong><span id="study-phase-count">0 / 10 respostas</span></div>
+            <div class="progress-track game-phase-track"><span id="study-phase-progress"></span></div>
+            <p class="game-phase-next" id="study-phase-next">Responda questões para avançar de fase — sem pressa.</p>
           </section>
           <div class="bemestar-break-banner panel hidden" id="bemestar-study-break" role="status">
             <p><strong>Você já estuda há 30 minutos.</strong> Que tal uma pausa curta? Respire um pouco, sem celular.</p>
