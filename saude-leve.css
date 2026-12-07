@@ -1,0 +1,130 @@
+/* Fase 6 — saúde leve: ícones dinâmicos, tarefas grandes para o celular e
+   resumo filtrado. Só transform/opacidade nas animações, sem mexer no layout.
+   Respeita prefers-reduced-motion. */
+@keyframes saude-leve-float {
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes saude-leve-pulse {
+  50% { transform: scale(1.08); }
+}
+
+.saude-leve-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.saude-leve-summary-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #e8eee8;
+  border-radius: 10px;
+  background: #fbfdfb;
+}
+
+.saude-leve-summary-item strong {
+  color: #405347;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.saude-leve-icon {
+  flex: none;
+  font-size: 28px;
+  line-height: 1;
+  animation: saude-leve-float 3.2s ease-in-out infinite;
+}
+
+.saude-leve-summary-item:nth-child(2) .saude-leve-icon {
+  animation-delay: 0.4s;
+}
+
+.saude-leve-summary-item:nth-child(3) .saude-leve-icon {
+  animation-delay: 0.8s;
+}
+
+.saude-leve-tasks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.saude-leve-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #e9ede7;
+  border-radius: 10px;
+  background: #fff;
+  color: #405347;
+  text-align: left;
+}
+
+.saude-leve-task.is-done {
+  border-color: #b9d1bb;
+  background: #f2f8f1;
+}
+
+.saude-leve-task-check {
+  flex: none;
+  font-size: 18px;
+  color: #397d53;
+}
+
+.saude-leve-task-icon {
+  flex: none;
+  font-size: 22px;
+  line-height: 1;
+  animation: saude-leve-pulse 3.2s ease-in-out infinite;
+}
+
+.saude-leve-task-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.saude-leve-task-copy strong {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.saude-leve-task-copy small {
+  color: #75867a;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.saude-leve-task.is-done .saude-leve-task-copy strong {
+  text-decoration: line-through;
+}
+
+.saude-leve-motivation {
+  margin: 0 0 12px;
+  color: #314438;
+  font: 800 16px/1.5 Nunito, sans-serif;
+}
+
+@media (min-width: 640px) {
+  .saude-leve-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saude-leve-icon,
+  .saude-leve-task-icon {
+    animation: none;
+  }
+}

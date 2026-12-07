@@ -16,6 +16,8 @@ function extractFunction(source, name) {
 
 const triggerTags = app.match(/const BEMESTAR_TRIGGER_TAGS = \[[^\]]*\];/)?.[0];
 expect(triggerTags).toBeTruthy();
+const dailyTaskPool = app.match(/const BEMESTAR_DAILY_TASK_POOL = \[[\s\S]*?\n\];/)?.[0];
+expect(dailyTaskPool).toBeTruthy();
 const phasesSource = app.match(/const GAME_PHASES = \[[\s\S]*?\n\];/)?.[0];
 expect(phasesSource).toBeTruthy();
 const gamePhaseFor = new Function(
@@ -131,7 +133,7 @@ describe("instant Bem-estar quick check-in", () => {
   it("normalizes quick check-ins and drops empty or invalid ones", () => {
     const initial = extractFunction(app, "initialBemestarData");
     const normalize = extractFunction(app, "normalizeBemestarData");
-    const normalizeBemestarData = new Function(`${triggerTags}; ${initial}; ${normalize}; return normalizeBemestarData;`)();
+    const normalizeBemestarData = new Function(`${triggerTags}; ${dailyTaskPool}; ${initial}; ${normalize}; return normalizeBemestarData;`)();
     const kept = normalizeBemestarData({
       quickCheckins: [
         { date: "2026-12-07", mood: 4, trigger: "estresse", alcohol: "não" },

@@ -45,8 +45,10 @@ describe("normalizeBemestarData", () => {
   const initial = extractFunction(app, "initialBemestarData");
   const tags = app.match(/const BEMESTAR_TRIGGER_TAGS = \[[^\]]*\];/)?.[0];
   expect(tags).toBeTruthy();
+  const pool = app.match(/const BEMESTAR_DAILY_TASK_POOL = \[[\s\S]*?\n\];/)?.[0];
+  expect(pool).toBeTruthy();
   const normalize = extractFunction(app, "normalizeBemestarData");
-  const normalizeBemestarData = new Function(`${tags}; ${initial}; ${normalize}; return normalizeBemestarData;`)();
+  const normalizeBemestarData = new Function(`${tags}; ${pool}; ${initial}; ${normalize}; return normalizeBemestarData;`)();
   const initialBemestarData = new Function(`${initial}; return initialBemestarData;`)();
 
   it("returns the initial shape for legacy and malformed input", () => {
