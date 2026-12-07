@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="study-rewards.css">
     <link rel="stylesheet" href="game-journey.css">
+    <link rel="stylesheet" href="saude-leve.css">
   </head>
   <body>
     <div class="app-shell study-shell">
@@ -302,6 +303,27 @@
           </div>
           <p class="bemestar-privacy-note">Tudo aqui fica somente neste dispositivo e não é enviado para a nuvem. Isto é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS/serviço de saúde da sua cidade. Se você bebe muito todos os dias, converse com um profissional de saúde antes de cortar de uma vez.</p>
           <div class="bemestar-grid">
+            <section class="panel bemestar-card bemestar-wide-card saude-leve-summary" id="bemestar-today-summary" aria-labelledby="bemestar-today-title">
+              <p class="eyebrow">HOJE, DE UM OLHAR</p><h3 id="bemestar-today-title">Como você está hoje</h3>
+              <div class="saude-leve-summary-grid">
+                <div class="saude-leve-summary-item"><span class="saude-leve-icon" id="bemestar-summary-mood-icon" aria-hidden="true">🌿</span><strong id="bemestar-summary-mood">Sem check-in hoje</strong></div>
+                <div class="saude-leve-summary-item"><span class="saude-leve-icon" aria-hidden="true">🚫🍺</span><strong id="bemestar-summary-alcohol-free">Sem registro de álcool ainda</strong></div>
+                <div class="saude-leve-summary-item"><span class="saude-leve-icon" aria-hidden="true">✅</span><strong id="bemestar-summary-checkin">Check-in de hoje ainda não feito — só se quiser.</strong></div>
+              </div>
+              <p class="bemestar-card-note"><span id="bemestar-summary-tasks">0 de 3 tarefas de hoje</span> · <span id="bemestar-summary-balance">Sem registros ainda</span></p>
+            </section>
+            <section class="panel bemestar-card" id="bemestar-daily-tasks" aria-labelledby="bemestar-daily-tasks-title">
+              <p class="eyebrow">TAREFAS DO DIA · SÓ 3</p><h3 id="bemestar-daily-tasks-title">Hoje, devagar</h3>
+              <p class="bemestar-card-note">Toque para marcar. Pular não tira nada, não perde ponto e não tem bronca — fica para amanhã, se você quiser.</p>
+              <ul class="saude-leve-tasks" id="bemestar-daily-tasks-list"></ul>
+              <p class="bemestar-status" id="bemestar-daily-tasks-status" aria-live="polite"></p>
+            </section>
+            <section class="panel bemestar-card" id="bemestar-motivation" aria-labelledby="bemestar-motivation-title">
+              <p class="eyebrow">PARA A HORA DO GATILHO</p><h3 id="bemestar-motivation-title">Uma frase para agora</h3>
+              <p class="saude-leve-motivation" id="bemestar-motivation-text" aria-live="polite">Beber não traz felicidade. Pare sempre — um dia de cada vez.</p>
+              <div class="bemestar-form-actions"><button class="subtle-button" id="bemestar-motivation-next" type="button">Outra frase</button></div>
+              <p class="bemestar-card-note">Livro de AA e reflexões diárias no site oficial de Alcoólicos Anônimos: <a href="https://www.aa.org.br/" target="_blank" rel="noopener">aa.org.br</a> · <a href="https://www.aa.org/" target="_blank" rel="noopener">aa.org</a></p>
+            </section>
             <section class="panel bemestar-card" aria-labelledby="bemestar-checkin-title">
               <p class="eyebrow">HOJE</p><h3 id="bemestar-checkin-title">Check-in do dia</h3>
               <p class="bemestar-card-note">Sem julgamento e sem perda de pontos: descansar ou ter um dia difícil também conta.</p>
@@ -326,11 +348,15 @@
             </section>
             <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="bemestar-charts-title">
               <p class="eyebrow">ÚLTIMOS 7 DIAS</p><h3 id="bemestar-charts-title">Gráficos</h3>
+              <p class="bemestar-card-note">Pouca informação, só o que ajuda: o resumo já está no topo da tela. Os detalhes ficam aqui, se você quiser ver.</p>
+              <div class="bemestar-form-actions"><button class="subtle-button" id="bemestar-charts-toggle" type="button" aria-expanded="false" aria-controls="bemestar-charts-details">Ver mais — gráficos dos últimos 7 dias</button></div>
+              <div id="bemestar-charts-details" class="hidden">
               <div class="bemestar-charts" id="bemestar-charts" aria-live="polite"></div>
               <h4 class="bemestar-subheading">Correlações simples</h4>
               <div id="bemestar-correlation" class="bemestar-correlation" aria-live="polite"></div>
               <h4 class="bemestar-subheading">O que percebi</h4>
               <div id="bemestar-insights" class="bemestar-insights" aria-live="polite"></div>
+              </div>
             </section>
             <section class="panel bemestar-card" aria-labelledby="bemestar-trigger-title">
               <p class="eyebrow">DIÁRIO</p><h3 id="bemestar-trigger-title">Gatilhos</h3>

@@ -1465,6 +1465,35 @@ function studyLevel(points) {
 // de Finanças ou para o Realtime. Não há migração nem tabela nova.
 const bemestarStorageKey = "meus-estudos-bemestar-v1";
 const BEMESTAR_TRIGGER_TAGS = ["estresse", "tédio", "noite", "festa", "briga", "solidão", "cansaço", "celular"];
+// Fase 6 — saúde leve: tarefas diárias pequenas (3 por dia, sempre as
+// mesmas naquele dia e girando nos outros) e frases curtas de motivação.
+// As frases são originais, escritas para o app — nada de copiar trechos
+// longos de literatura de AA; o livro e as reflexões ficam no link oficial.
+const BEMESTAR_DAILY_TASK_POOL = [
+  { id: "aa-reading", icon: "📖", title: "Ler uma página do livro de AA", detail: "Uma página só, no seu ritmo." },
+  { id: "breathe-1min", icon: "🫁", title: "Respirar por 1 minuto", detail: "Inspire 4 s, expire 8 s. Uma vez só já vale." },
+  { id: "note-trigger", icon: "✏️", title: "Anotar 1 gatilho", detail: "O que deu vontade, onde e como você se sentiu." },
+  { id: "drink-water", icon: "💧", title: "Beber um copo de água", detail: "Antes de qualquer decisão, um copo de água." },
+  { id: "walk-10min", icon: "🚶", title: "Caminhar 10 minutos", detail: "Devagar, sem meta de distância." },
+  { id: "sun-10min", icon: "☀️", title: "Sol por 10 minutos", detail: "Na primeira hora do dia, se der." },
+  { id: "phone-free-10min", icon: "📵", title: "10 minutos sem celular", detail: "Deixe longe e respire." },
+  { id: "write-one-line", icon: "📝", title: "Escrever uma linha sobre hoje", detail: "Uma frase no check-in já basta." },
+  { id: "talk-someone", icon: "💬", title: "Falar com alguém de confiança", detail: "Uma mensagem curta já conta." }
+];
+const BEMESTAR_MOTIVATION_LINES = [
+  "Beber não traz felicidade. Pare sempre — um dia de cada vez.",
+  "A vontade passa como uma onda. Respire e espere ela passar.",
+  "Você não precisa resolver a semana. Só este momento.",
+  "Um dia sem beber já é uma vitória. Conte ele.",
+  "Quando a vontade apertar, mude de lugar, beba água e respire.",
+  "Você já passou por vontades antes. Essa também passa.",
+  "Cuidar da mente é um passo pequeno por vez, sem pressa.",
+  "Beber não resolve o estresse. Respirar ajuda a atravessar.",
+  "Hoje você escolhe por você. Amanhã, de novo, se quiser.",
+  "Fome, raiva, solidão e cansaço pedem cuidado — não bebida.",
+  "Um passo pequeno hoje vale mais que um plano perfeito amanhã.",
+  "Você não está sozinho nisso. Pedir ajuda também é força."
+];
 let bemestarData = loadBemestarData();
 let bemestarBreathingTimer;
 let bemestarBreathingRemainingSeconds = 0;
@@ -1481,7 +1510,7 @@ let bemestarGroundingStep = 0;
 let bemestarStudyElapsedSeconds = 0;
 let bemestarBreakDismissed = false;
 function initialBemestarData() {
-  return { version: 1, checkins: [], triggers: [], alcohol: [], intimacy: [], routines: {}, reviews: [], focusSessions: [], urges: [], healthyActivities: [], impulsiveOpens: [], alcoholGoal: 0, quickCheckins: [] };
+  return { version: 1, checkins: [], triggers: [], alcohol: [], intimacy: [], routines: {}, reviews: [], focusSessions: [], urges: [], healthyActivities: [], impulsiveOpens: [], alcoholGoal: 0, quickCheckins: [], dailyTasks: {} };
 }
 function normalizeBemestarData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialBemestarData();
@@ -1544,6 +1573,15 @@ function normalizeBemestarData(value) {
       if (mood === null && trigger === null && alcohol === null) return null;
       return { date: item.date, mood, trigger, alcohol };
     }),
+    // Fase 6 — tarefas diárias: mapa data → ids de tarefas concluídas.
+    // Só entram ids conhecidos do pool; datas inválidas e lixo são descartados.
+    dailyTasks: (() => {
+      const raw = value.dailyTasks && typeof value.dailyTasks === "object" && !Array.isArray(value.dailyTasks) ? value.dailyTasks : {};
+      const known = new Set(BEMESTAR_DAILY_TASK_POOL.map((task) => task.id));
+      return Object.fromEntries(Object.entries(raw)
+        .filter(([date, done]) => isDate(date) && Array.isArray(done))
+        .map(([date, done]) => [date, [...new Set(done.filter((id) => typeof id === "string" && known.has(id)))]]));
+    })(),
     alcoholGoal: clampInt(value.alcoholGoal, 0, 30) ?? 0
   };
 }
@@ -1601,6 +1639,71 @@ function computeBemestarBalance(input, today) {
   const balanceLabel = balanceScore >= 70 ? "Em equilíbrio" : balanceScore >= 45 ? "Oscilando — um passo de cada vez" : "Dia pesado — vá com calma";
   return { avgMood, avgEnergy, avgStress, avgSleepHours, avgSleepQuality, checkinCount: checkins.length, alcoholDoses7d, alcoholFreeDays7d, focusMinutes7d, healthyCount7d, impulsiveOpens7d, strongUrges7d, balanceScore, balanceLabel };
 }
+// Fase 6 — saúde leve: lógica pura das tarefas diárias, do resumo filtrado
+// e das frases de motivação. Nada aqui toca em pontos, rede ou Supabase.
+function bemestarDayNumber(date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  return Math.floor(new Date(`${date}T12:00:00Z`).getTime() / 86400000);
+}
+// As 3 tarefas do dia: determinísticas pela data — as mesmas o dia todo,
+// girando no pool a cada dia, sem repetir dentro do dia.
+function dailyTasksFor(date) {
+  const dayNumber = bemestarDayNumber(date);
+  if (dayNumber === null) return [];
+  const start = ((dayNumber % BEMESTAR_DAILY_TASK_POOL.length) + BEMESTAR_DAILY_TASK_POOL.length) % BEMESTAR_DAILY_TASK_POOL.length;
+  return [0, 1, 2].map((offset) => BEMESTAR_DAILY_TASK_POOL[(start + offset) % BEMESTAR_DAILY_TASK_POOL.length]);
+}
+// A frase do dia: determinística pela data. nextMotivationIndex avança uma
+// posição e nunca devolve a mesma frase em seguida.
+function motivationForDay(date) {
+  const dayNumber = bemestarDayNumber(date);
+  if (dayNumber === null) return { index: 0, text: BEMESTAR_MOTIVATION_LINES[0] };
+  const index = ((dayNumber % BEMESTAR_MOTIVATION_LINES.length) + BEMESTAR_MOTIVATION_LINES.length) % BEMESTAR_MOTIVATION_LINES.length;
+  return { index, text: BEMESTAR_MOTIVATION_LINES[index] };
+}
+function motivationNextIndex(index) {
+  if (!Number.isSafeInteger(index)) return 0;
+  return (((index + 1) % BEMESTAR_MOTIVATION_LINES.length) + BEMESTAR_MOTIVATION_LINES.length) % BEMESTAR_MOTIVATION_LINES.length;
+}
+// Resumo filtrado: só o essencial de um olhar — humor de hoje, dias seguidos
+// sem álcool, se o check-in de hoje foi feito e as tarefas do dia. Gráficos
+// detalhados continuam existindo, mas atrás do botão "ver mais".
+// daysWithoutAlcohol é null quando não há nenhum registro de álcool (não
+// inventa uma contagem); 0 quando houve álcool hoje.
+function bemestarFilteredSummary(data, today) {
+  const safe = data && typeof data === "object" ? data : {};
+  const checkins = Array.isArray(safe.checkins) ? safe.checkins : [];
+  const quickCheckins = Array.isArray(safe.quickCheckins) ? safe.quickCheckins : [];
+  const alcohol = Array.isArray(safe.alcohol) ? safe.alcohol : [];
+  const todayCheckin = checkins.find((item) => item && item.date === today);
+  const todayQuick = quickCheckins.find((item) => item && item.date === today);
+  const mood = Number.isFinite(todayCheckin?.mood) ? todayCheckin.mood : Number.isFinite(todayQuick?.mood) ? todayQuick.mood : null;
+  const moodLabels = { 1: "Muito mal", 2: "Mal", 3: "Mais ou menos", 4: "Bem", 5: "Muito bem" };
+  let daysWithoutAlcohol = null;
+  if (alcohol.length) {
+    const alcoholDates = new Set(alcohol.filter((item) => item && typeof item.date === "string").map((item) => item.date));
+    daysWithoutAlcohol = 0;
+    const base = new Date(`${today}T12:00:00Z`);
+    for (let offset = 0; offset < 365; offset++) {
+      const day = new Date(base.getTime() - offset * 86400000).toISOString().slice(0, 10);
+      if (alcoholDates.has(day)) break;
+      daysWithoutAlcohol = offset + 1;
+    }
+    // Se hoje teve álcool, o laço para no offset 0 e o total fica 0.
+    if (alcoholDates.has(today)) daysWithoutAlcohol = 0;
+  }
+  const tasks = dailyTasksFor(today);
+  const doneToday = safe.dailyTasks && typeof safe.dailyTasks === "object" && Array.isArray(safe.dailyTasks[today]) ? safe.dailyTasks[today] : [];
+  const tasksDone = tasks.filter((task) => doneToday.includes(task.id)).length;
+  return {
+    mood, moodLabel: mood === null ? null : moodLabels[mood],
+    daysWithoutAlcohol,
+    checkinDone: Boolean(todayCheckin || todayQuick),
+    tasksDone, tasksTotal: tasks.length
+  };
+}
+let bemestarChartsOpen = false;
+let bemestarMotivationOffset = 0;
 function loadBemestarData() {
   try {
     const raw = localStorage.getItem(bemestarStorageKey);
@@ -4321,6 +4424,90 @@ function bemestarAverageMoodByDate(dates, checkins, alcohol, healthy, impulsive)
   const fewOpens = groupAverage(dates.filter((date) => (impulsiveByDate.get(date) || []).length < 3));
   return { withAlcohol, withoutAlcohol, withHealthy, withoutHealthy, sleepGood, sleepShort, manyOpens, fewOpens };
 }
+// Fase 6 — resumo filtrado, tarefas diárias e frase de motivação.
+function renderBemestarTodaySummary(balance, today) {
+  const summary = bemestarFilteredSummary(bemestarData, today);
+  const moodIcons = { 1: "😞", 2: "🙁", 3: "😐", 4: "🙂", 5: "😄" };
+  const setText = (id, text) => { const el = byId(id); if (el) el.textContent = text; };
+  setText("bemestar-summary-mood-icon", summary.mood === null ? "🌿" : moodIcons[summary.mood]);
+  setText("bemestar-summary-mood", summary.mood === null ? "Sem check-in hoje" : `Humor ${summary.mood}/5 · ${summary.moodLabel}`);
+  setText("bemestar-summary-alcohol-free", summary.daysWithoutAlcohol === null
+    ? "Sem registro de álcool ainda"
+    : summary.daysWithoutAlcohol === 0 ? "Hoje teve álcool — sem culpa, amanhã é outro dia."
+    : `${summary.daysWithoutAlcohol} ${summary.daysWithoutAlcohol === 1 ? "dia" : "dias"} sem álcool`);
+  setText("bemestar-summary-checkin", summary.checkinDone ? "Check-in feito hoje ✓" : "Check-in de hoje ainda não feito — só se quiser.");
+  setText("bemestar-summary-tasks", `${summary.tasksDone} de ${summary.tasksTotal} tarefas de hoje`);
+  setText("bemestar-summary-balance", balance.checkinCount ? `${balance.balanceLabel} · ${balance.balanceScore}/100` : "Sem registros ainda");
+}
+function renderBemestarDailyTasks(today) {
+  const list = byId("bemestar-daily-tasks-list");
+  if (!list) return;
+  const tasks = dailyTasksFor(today);
+  const done = Array.isArray(bemestarData.dailyTasks[today]) ? bemestarData.dailyTasks[today] : [];
+  list.replaceChildren();
+  for (const task of tasks) {
+    const isDone = done.includes(task.id);
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `saude-leve-task${isDone ? " is-done" : ""}`;
+    button.dataset.taskId = task.id;
+    button.setAttribute("aria-pressed", String(isDone));
+    const check = document.createElement("span");
+    check.className = "saude-leve-task-check";
+    check.setAttribute("aria-hidden", "true");
+    check.textContent = isDone ? "✓" : "○";
+    const icon = document.createElement("span");
+    icon.className = "saude-leve-task-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = task.icon;
+    const copy = document.createElement("span");
+    copy.className = "saude-leve-task-copy";
+    const title = document.createElement("strong");
+    title.textContent = task.title;
+    const detail = document.createElement("small");
+    detail.textContent = task.detail;
+    copy.append(title, detail);
+    button.append(check, icon, copy);
+    item.append(button);
+    list.append(item);
+  }
+}
+function toggleBemestarDailyTask(taskId) {
+  if (typeof taskId !== "string" || !BEMESTAR_DAILY_TASK_POOL.some((task) => task.id === taskId)) return;
+  const today = studyDateValue();
+  const done = Array.isArray(bemestarData.dailyTasks[today]) ? [...bemestarData.dailyTasks[today]] : [];
+  const index = done.indexOf(taskId);
+  if (index >= 0) done.splice(index, 1);
+  else done.push(taskId);
+  bemestarData.dailyTasks[today] = done;
+  if (saveBemestarData()) {
+    byId("bemestar-daily-tasks-status").textContent = index >= 0
+      ? "Tudo bem, desmarcada — sem problema nenhum."
+      : "Feita. Sem pressa, o resto fica para quando quiser.";
+  }
+  renderBemestar();
+}
+function renderBemestarMotivation(today) {
+  const base = motivationForDay(today);
+  const index = (base.index + bemestarMotivationOffset) % BEMESTAR_MOTIVATION_LINES.length;
+  const text = byId("bemestar-motivation-text");
+  if (text) text.textContent = BEMESTAR_MOTIVATION_LINES[index];
+}
+function nextBemestarMotivation() {
+  bemestarMotivationOffset = motivationNextIndex(bemestarMotivationOffset);
+  renderBemestarMotivation(studyDateValue());
+}
+function toggleBemestarCharts() {
+  bemestarChartsOpen = !bemestarChartsOpen;
+  const details = byId("bemestar-charts-details");
+  if (details) details.classList.toggle("hidden", !bemestarChartsOpen);
+  const toggle = byId("bemestar-charts-toggle");
+  if (toggle) {
+    toggle.textContent = bemestarChartsOpen ? "Ver menos — esconder gráficos" : "Ver mais — gráficos dos últimos 7 dias";
+    toggle.setAttribute("aria-expanded", String(bemestarChartsOpen));
+  }
+}
 function renderBemestar() {
   const today = studyDateValue();
   const balance = computeBemestarBalance(bemestarData, today);
@@ -4332,6 +4519,18 @@ function renderBemestar() {
   byId("bemestar-balance-detail").textContent = balance.checkinCount
     ? `Humor médio ${balance.avgMood ?? "—"} · Energia ${balance.avgEnergy ?? "—"} · Sono ${balance.avgSleepHours ?? "—"} h · Álcool na semana: ${balance.alcoholDoses7d} doses · Dias sem álcool: ${balance.alcoholFreeDays7d}`
     : "Faça o check-in do dia para ver seu equilíbrio aqui.";
+  // Fase 6 — o resumo filtrado, as tarefas do dia e a frase ficam no topo;
+  // os gráficos detalhados continuam abaixo, atrás do botão "ver mais".
+  renderBemestarTodaySummary(balance, today);
+  renderBemestarDailyTasks(today);
+  renderBemestarMotivation(today);
+  const chartsDetails = byId("bemestar-charts-details");
+  if (chartsDetails) chartsDetails.classList.toggle("hidden", !bemestarChartsOpen);
+  const chartsToggle = byId("bemestar-charts-toggle");
+  if (chartsToggle) {
+    chartsToggle.textContent = bemestarChartsOpen ? "Ver menos — esconder gráficos" : "Ver mais — gráficos dos últimos 7 dias";
+    chartsToggle.setAttribute("aria-expanded", String(bemestarChartsOpen));
+  }
   if (!byId("bemestar-alcohol-date").value) byId("bemestar-alcohol-date").value = today;
   if (!byId("bemestar-intimacy-date").value) byId("bemestar-intimacy-date").value = today;
   if (!byId("bemestar-alcohol-goal").value && bemestarData.alcoholGoal) byId("bemestar-alcohol-goal").value = String(bemestarData.alcoholGoal);
@@ -5063,6 +5262,12 @@ byId("bemestar-alcohol-form").addEventListener("submit", saveBemestarAlcohol);
 byId("bemestar-intimacy-form").addEventListener("submit", saveBemestarIntimacy);
 byId("bemestar-review-form").addEventListener("submit", saveBemestarReview);
 byId("bemestar-delete-all").addEventListener("click", bemestarDeleteAll);
+byId("bemestar-charts-toggle").addEventListener("click", toggleBemestarCharts);
+byId("bemestar-motivation-next").addEventListener("click", nextBemestarMotivation);
+byId("bemestar-daily-tasks-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-task-id]");
+  if (button) toggleBemestarDailyTask(button.dataset.taskId);
+});
 byId("bemestar-impulsive-add").addEventListener("click", () => {
   bemestarData.impulsiveOpens.push({ id: bemestarUid(), date: studyDateValue(), at: new Date().toISOString() });
   saveBemestarData();
