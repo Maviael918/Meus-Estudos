@@ -527,12 +527,27 @@
               <p class="eyebrow">JURISPRUDÊNCIA</p><h3 id="tribunal-history-title">Casos já julgados</h3>
               <ul class="tribunal-history" id="tribunal-history-list"></ul>
               <h4 class="bemestar-subheading">Recurso — um por caso</h4>
+              <p class="bemestar-card-note">O recurso não muda o veredito na hora: o caso vai para audiência em até 3 dias úteis, e a decisão final vira precedente.</p>
               <form class="bemestar-form" id="tribunal-appeal-form">
                 <input id="tribunal-appeal-case-id" type="hidden">
                 <label class="bemestar-wide-field">Seu argumento<textarea id="tribunal-appeal-argument" maxlength="280" rows="2" placeholder="Por que o veredito deveria mudar?"></textarea></label>
                 <div class="bemestar-form-actions"><button class="primary-button" type="submit">Enviar recurso</button></div>
               </form>
               <p class="bemestar-status" id="tribunal-appeal-status" aria-live="polite"></p>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="tribunal-hearings-title">
+              <p class="eyebrow">PAUTA DE AUDIÊNCIAS</p><h3 id="tribunal-hearings-title">Audiências marcadas</h3>
+              <p class="bemestar-card-note">Recorreu? A audiência é marcada em até 3 dias úteis. O veredito fica suspenso até a decisão final — que vira precedente e ensina o tribunal.</p>
+              <ul class="tribunal-history" id="tribunal-hearings-list"></ul>
+              <h4 class="bemestar-subheading">Realizar audiência</h4>
+              <form class="bemestar-form" id="tribunal-hearing-form">
+                <input id="tribunal-hearing-id" type="hidden">
+                <label>Decisão da audiência<select id="tribunal-hearing-decision"><option value="mantido">Manter o veredito</option><option value="condicoes">Mudar para permitido com condições</option><option value="permitido">Mudar para permitido</option></select></label>
+                <label class="bemestar-wide-field">Motivo da decisão<textarea id="tribunal-hearing-reason" maxlength="400" rows="2" placeholder="Por que a decisão final é essa?" required></textarea></label>
+                <label class="bemestar-wide-field">Segunda opinião externa (opcional)<textarea id="tribunal-hearing-external" maxlength="400" rows="2" placeholder="Se houve segunda opinião externa, resuma aqui o que foi dito."></textarea></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Registrar decisão da audiência</button></div>
+              </form>
+              <p class="bemestar-status" id="tribunal-hearing-status" aria-live="polite"></p>
             </section>
           </div>
         </section>

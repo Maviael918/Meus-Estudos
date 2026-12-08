@@ -1719,6 +1719,8 @@ function morningTelegramMessage(date, data) {
   else lines.push("💰 Finanças: " + financeTip);
   const tribunalReminder = tribunalAlcoholLawReminder(safeDate);
   if (tribunalReminder) lines.push(tribunalReminder);
+  const hearingLine = tribunalHearingTodayLine(safeDate, data && typeof data === "object" && Array.isArray(data.hearings) ? data.hearings : []);
+  if (hearingLine) lines.push(hearingLine);
   lines.push("🌿 Abra o Meus Estudos e marque as tarefas: https://maviael918.github.io/Meus-Estudos/");
   return lines.join("\n");
 }
@@ -1944,7 +1946,10 @@ function tribunalAskJudge(question, context) {
     if (score >= 2 && (!bestPrecedent || score > bestPrecedent.score)) bestPrecedent = { caseRecord, score };
   }
   if (!best && !bestPrecedent) return empty;
-  if (bestPrecedent && (!best || bestPrecedent.score > best.score)) {
+  // Empate vai para o precedente: um caso julgado — inclusive a decisão
+  // final de uma audiência — é mais específico que uma causa genérica
+  // do banco, e o tribunal aprende com ele.
+  if (bestPrecedent && (!best || bestPrecedent.score >= best.score)) {
     const precedent = bestPrecedent.caseRecord;
     return { matched: true, source: "precedente", entryId: null, verdict: precedent.verdict, reason: `Pela jurisprudência do tribunal: num caso parecido ("${precedent.description}"), o veredito foi ${tribunalVerdictLabel(precedent.verdict)}. ${precedent.reason || ""}`.trim(), suggestion: "", prefill: text };
   }
@@ -1974,14 +1979,78 @@ function tribunalBreachMeasure(lawId, date) {
   const due = Number.isNaN(base.getTime()) ? "" : new Date(base.getTime() + 3 * 86400000).toISOString().slice(0, 10);
   return { lawId, measureId: measure.id, title: measure.title, detail: measure.detail, dueDate: due };
 }
-function tribunalAppeal(caseRecord, argument) {
+// Fase 13 — Recurso com audiência: o recurso não muda o veredito na hora.
+// O caso vai para "aguardando audiência" e a audiência é marcada em até
+// 3 dias úteis (sábado e domingo não contam). O veredito fica suspenso
+// até a audiência, quando o juiz dá a decisão final — que vira precedente
+// e ensina o tribunal. A decisão é registrada como tomada com segunda
+// opinião externa: o campo externalReview guarda o resumo dessa consulta,
+// preenchido por quem realiza a audiência. O app não chama nenhuma API
+// externa e não inventa uma consulta que não aconteceu.
+const TRIBUNAL_HEARING_MAX_BUSINESS_DAYS = 3;
+const TRIBUNAL_HEARING_DECISIONS = ["mantido", "condicoes", "permitido"];
+function tribunalIsValidDate(date) {
+  return typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(`${date}T12:00:00Z`));
+}
+function tribunalAddBusinessDays(date, count) {
+  if (!tribunalIsValidDate(date) || !Number.isSafeInteger(count) || count < 0) return "";
+  let current = new Date(`${date}T12:00:00Z`);
+  let remaining = count;
+  while (remaining > 0) {
+    current = new Date(current.getTime() + 86400000);
+    const day = current.getUTCDay();
+    if (day !== 0 && day !== 6) remaining -= 1;
+  }
+  return current.toISOString().slice(0, 10);
+}
+function tribunalHearingDaysLeft(hearingDate, today) {
+  if (!tribunalIsValidDate(hearingDate) || !tribunalIsValidDate(today)) return null;
+  return Math.round((Date.parse(`${hearingDate}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000);
+}
+function tribunalAppeal(caseRecord, argument, appealDate) {
   if (!caseRecord || typeof caseRecord !== "object") return { ok: false, error: "caso-invalido" };
   if (caseRecord.appeal) return { ok: false, error: "recurso-ja-usado" };
   if (typeof argument !== "string" || !argument.trim()) return { ok: false, error: "argumento-vazio" };
-  if (caseRecord.verdict === "negado") {
-    return { ok: true, case: { ...caseRecord, verdict: "condicoes", appeal: { argument: argument.trim().slice(0, 280), outcome: "condicoes", reason: "Recurso aceito em parte: o juiz mantém a preocupação da sentença, mas autoriza com condições — cumpra a condição escrita no veredito e reavalie amanhã." } } };
-  }
-  return { ok: true, case: { ...caseRecord, appeal: { argument: argument.trim().slice(0, 280), outcome: "mantido", reason: "Recurso analisado e veredito mantido: o juiz não encontrou motivo novo para mudar a decisão." } } };
+  const appealedOn = tribunalIsValidDate(appealDate) ? appealDate : new Date().toISOString().slice(0, 10);
+  const hearingDate = tribunalAddBusinessDays(appealedOn, TRIBUNAL_HEARING_MAX_BUSINESS_DAYS);
+  const cleanArgument = argument.trim().slice(0, 280);
+  const hearing = {
+    id: `audiencia-${caseRecord.id}`, caseId: caseRecord.id,
+    caseDescription: typeof caseRecord.description === "string" ? caseRecord.description.slice(0, 280) : "",
+    caseType: typeof caseRecord.type === "string" ? caseRecord.type : "outro",
+    originalVerdict: caseRecord.verdict, argument: cleanArgument,
+    appealDate: appealedOn, hearingDate, status: "aguardando",
+    decision: null, reason: "", externalReview: "", decidedAt: ""
+  };
+  const updatedCase = {
+    ...caseRecord,
+    appeal: { argument: cleanArgument, hearingDate, status: "aguardando", outcome: null, reason: "", externalReview: "" }
+  };
+  return { ok: true, case: updatedCase, hearing };
+}
+function tribunalHoldHearing(hearing, caseRecord, decision, reason, externalReview, decidedDate) {
+  if (!hearing || typeof hearing !== "object" || hearing.status !== "aguardando") return { ok: false, error: "audiencia-ja-realizada" };
+  if (!TRIBUNAL_HEARING_DECISIONS.includes(decision)) return { ok: false, error: "decisao-invalida" };
+  if (typeof reason !== "string" || !reason.trim()) return { ok: false, error: "motivo-vazio" };
+  if (!caseRecord || typeof caseRecord !== "object" || caseRecord.id !== hearing.caseId) return { ok: false, error: "caso-invalido" };
+  const decidedOn = tribunalIsValidDate(decidedDate) ? decidedDate : new Date().toISOString().slice(0, 10);
+  const cleanReason = reason.trim().slice(0, 400);
+  const cleanExternal = typeof externalReview === "string" ? externalReview.trim().slice(0, 400) : "";
+  const finalVerdict = decision === "mantido" ? hearing.originalVerdict : decision;
+  const updatedHearing = { ...hearing, status: "realizada", decision, reason: cleanReason, externalReview: cleanExternal, decidedAt: decidedOn };
+  const updatedCase = {
+    ...caseRecord, verdict: finalVerdict,
+    appeal: { ...(caseRecord.appeal || {}), status: "decidida", outcome: decision, reason: cleanReason, externalReview: cleanExternal }
+  };
+  return { ok: true, case: updatedCase, hearing: updatedHearing };
+}
+function tribunalHearingTodayLine(date, hearings) {
+  if (!tribunalIsValidDate(date) || !Array.isArray(hearings)) return "";
+  const today = hearings.find((item) => item && item.status === "aguardando" && item.hearingDate === date);
+  if (!today) return "";
+  const short = typeof today.caseDescription === "string" ? today.caseDescription.trim() : "";
+  const title = short.length > 60 ? `${short.slice(0, 60).trimEnd()}…` : short;
+  return `⚖️ Hoje tem audiência do tribunal sobre: ${title || "um caso seu"}.`;
 }
 function tribunalRequestLawChange(law, patch, now) {
   if (!law || typeof law !== "object") return null;
@@ -2009,7 +2078,7 @@ function tribunalCaseDateLabel(caseRecord) {
   return tribunalFormatDate(caseRecord.createdAt.slice(0, 10));
 }
 function initialTribunalData() {
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [] };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [] };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -2026,12 +2095,34 @@ function normalizeTribunalData(value) {
     description: cleanText(item.description, 280), amountCents: Number.isSafeInteger(item.amountCents) && item.amountCents >= 0 ? item.amountCents : null,
     createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "", verdict: ["permitido", "negado", "condicoes"].includes(item.verdict) ? item.verdict : "condicoes",
     reason: cleanText(item.reason, 400), lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : null,
-    appeal: item.appeal && typeof item.appeal === "object" ? { argument: cleanText(item.appeal.argument, 280), outcome: ["mantido", "condicoes"].includes(item.appeal.outcome) ? item.appeal.outcome : "mantido", reason: cleanText(item.appeal.reason, 280) } : null
+    appeal: item.appeal && typeof item.appeal === "object" ? {
+      argument: cleanText(item.appeal.argument, 280),
+      outcome: ["mantido", "condicoes", "permitido"].includes(item.appeal.outcome) ? item.appeal.outcome : null,
+      reason: cleanText(item.appeal.reason, 400),
+      // Recurso da Fase 9 não tinha status: ele decidia na hora, então é
+      // um recurso já decidido. Recurso da Fase 13 tem status aguardando
+      // até a audiência.
+      status: item.appeal.status === "aguardando" ? "aguardando" : "decidida",
+      hearingDate: isDate(item.appeal.hearingDate) ? item.appeal.hearingDate : "",
+      externalReview: cleanText(item.appeal.externalReview, 400)
+    } : null
   })) : [];
   const cleanBreaches = Array.isArray(value.breaches) ? value.breaches.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
     id: cleanId(item), lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "", date: isDate(item.date) ? item.date : "",
     what: cleanText(item.what, 280), measureId: typeof item.measureId === "string" ? item.measureId.slice(0, 80) : "",
     measureTitle: cleanText(item.measureTitle, 120), dueDate: isDate(item.dueDate) ? item.dueDate : "", done: item.done === true
+  })) : [];
+  const cleanHearings = Array.isArray(value.hearings) ? value.hearings.filter((item) => item && typeof item === "object" && cleanId(item) && isDate(item.hearingDate)).map((item) => ({
+    id: cleanId(item), caseId: typeof item.caseId === "string" ? item.caseId.slice(0, 80) : "",
+    caseDescription: cleanText(item.caseDescription, 280),
+    caseType: ["carro", "alcool", "financas", "saude", "outro"].includes(item.caseType) ? item.caseType : "outro",
+    originalVerdict: ["permitido", "negado", "condicoes"].includes(item.originalVerdict) ? item.originalVerdict : "condicoes",
+    argument: cleanText(item.argument, 280),
+    appealDate: isDate(item.appealDate) ? item.appealDate : "", hearingDate: item.hearingDate,
+    status: item.status === "realizada" ? "realizada" : "aguardando",
+    decision: ["mantido", "condicoes", "permitido"].includes(item.decision) ? item.decision : null,
+    reason: cleanText(item.reason, 400), externalReview: cleanText(item.externalReview, 400),
+    decidedAt: isDate(item.decidedAt) ? item.decidedAt : ""
   })) : [];
   // updatedAt é o carimbo da última escrita, usado pela sincronização da
   // Fase 12 (última escrita vence). Dados da Fase 9/11 não têm o campo:
@@ -2039,8 +2130,8 @@ function normalizeTribunalData(value) {
   // existe não perder para uma cópia vazia do servidor. Dado vazio ou
   // inválido volta para o padrão, com updatedAt null.
   const rawUpdatedAt = typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt)) ? value.updatedAt : null;
-  const hasLegacyContent = Array.isArray(value.laws) || Array.isArray(value.cases) || Array.isArray(value.breaches);
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches };
+  const hasLegacyContent = Array.isArray(value.laws) || Array.isArray(value.cases) || Array.isArray(value.breaches) || Array.isArray(value.hearings);
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings };
 }
 function loadTribunalData() {
   try {
@@ -2452,7 +2543,7 @@ function renderGameJourney() {
   setText("game-phase-label", label);
   setText("game-phase-count", count);
   setText("game-phase-next", nextText);
-  setText("morning-preview-text", morningTelegramMessage(studyDateValue(), {}));
+  setText("morning-preview-text", morningTelegramMessage(studyDateValue(), { hearings: tribunalData.hearings }));
   setText("study-phase-label", label);
   setText("study-phase-count", count);
   setText("study-phase-next", nextText);
@@ -5059,7 +5150,18 @@ function renderTribunal() {
     if (caseRecord.appeal) {
       const appeal = document.createElement("p");
       appeal.className = "tribunal-reason";
-      appeal.textContent = `Recurso: ${caseRecord.appeal.outcome === "condicoes" ? "aceito em parte — virou permitido com condições" : "mantido"}. ${caseRecord.appeal.reason}`;
+      if (caseRecord.appeal.status === "aguardando") {
+        appeal.textContent = `Recurso aguardando audiência em ${tribunalFormatDate(caseRecord.appeal.hearingDate)} — o veredito fica suspenso até lá.`;
+      } else {
+        const outcomeText = caseRecord.appeal.outcome === "condicoes" ? "aceito em parte — virou permitido com condições" : caseRecord.appeal.outcome === "permitido" ? "aceito — virou permitido" : "mantido";
+        appeal.textContent = `Recurso decidido na audiência: ${outcomeText}. ${caseRecord.appeal.reason || ""}`.trim();
+        if (caseRecord.appeal.externalReview) {
+          const external = document.createElement("p");
+          external.className = "tribunal-reason";
+          external.textContent = `Segunda opinião externa: ${caseRecord.appeal.externalReview}`;
+          item.append(external);
+        }
+      }
       item.append(appeal);
     } else {
       const appealButton = document.createElement("button");
@@ -5105,6 +5207,53 @@ function renderTribunal() {
       item.append(doneButton);
     }
     breachesList.append(item);
+  }
+  const hearingsList = byId("tribunal-hearings-list");
+  hearingsList.replaceChildren();
+  const hearings = [...tribunalData.hearings].sort((a, b) => (a.status === b.status ? a.hearingDate.localeCompare(b.hearingDate) : a.status === "aguardando" ? -1 : 1));
+  if (!hearings.length) {
+    const empty = document.createElement("p");
+    empty.className = "tribunal-empty";
+    empty.textContent = "Nenhuma audiência marcada. Quando você recorrer de um caso, a audiência aparece aqui.";
+    hearingsList.append(empty);
+  }
+  for (const hearing of hearings) {
+    const item = document.createElement("li");
+    item.className = "tribunal-case";
+    const daysLeft = tribunalHearingDaysLeft(hearing.hearingDate, today);
+    const countdown = hearing.status === "realizada" ? "realizada" : daysLeft === null ? "" : daysLeft > 1 ? `faltam ${daysLeft} dias` : daysLeft === 1 ? "falta 1 dia" : daysLeft === 0 ? "hoje" : `atrasada há ${-daysLeft} ${-daysLeft === 1 ? "dia" : "dias"}`;
+    const head = document.createElement("strong");
+    head.textContent = `Audiência · ${tribunalFormatDate(hearing.hearingDate)} — ${countdown}`;
+    const desc = document.createElement("p");
+    desc.textContent = hearing.caseDescription;
+    const meta = document.createElement("p");
+    meta.className = "tribunal-reason";
+    meta.textContent = `Veredito em julgamento: ${tribunalVerdictLabel(hearing.originalVerdict)}. Argumento do recurso: ${hearing.argument}`;
+    item.append(head, desc, meta);
+    if (hearing.status === "realizada") {
+      const decision = document.createElement("p");
+      decision.className = "tribunal-reason";
+      decision.textContent = `Decisão da audiência: ${tribunalVerdictLabel(hearing.decision === "mantido" ? hearing.originalVerdict : hearing.decision)}. ${hearing.reason || ""}`.trim();
+      item.append(decision);
+      if (hearing.externalReview) {
+        const external = document.createElement("p");
+        external.className = "tribunal-reason";
+        external.textContent = `Segunda opinião externa: ${hearing.externalReview}`;
+        item.append(external);
+      }
+    } else if (daysLeft !== null && daysLeft <= 0) {
+      const holdButton = document.createElement("button");
+      holdButton.className = "subtle-button";
+      holdButton.type = "button";
+      holdButton.textContent = "Realizar audiência";
+      holdButton.addEventListener("click", () => {
+        byId("tribunal-hearing-id").value = hearing.id;
+        byId("tribunal-hearing-form").scrollIntoView({ behavior: "smooth", block: "start" });
+        byId("tribunal-hearing-reason").focus();
+      });
+      item.append(holdButton);
+    }
+    hearingsList.append(item);
   }
 }
 function submitTribunalAsk(event) {
@@ -5169,21 +5318,47 @@ function submitTribunalBreach(event) {
 }
 function submitTribunalAppeal(event) {
   event.preventDefault();
+  const today = studyDateValue();
   const caseId = byId("tribunal-appeal-case-id").value;
   const argument = byId("tribunal-appeal-argument").value.trim();
   const caseRecord = tribunalData.cases.find((item) => item.id === caseId);
   if (!caseRecord) { showToast("Escolha um caso no histórico para recorrer."); return; }
-  const result = tribunalAppeal(caseRecord, argument);
+  const result = tribunalAppeal(caseRecord, argument, today);
   if (!result.ok) {
     showToast(result.error === "recurso-ja-usado" ? "Este caso já teve seu único recurso." : "Escreva seu argumento para o recurso.");
     return;
   }
   const index = tribunalData.cases.findIndex((item) => item.id === caseId);
   tribunalData.cases[index] = result.case;
+  tribunalData.hearings.push(result.hearing);
   saveTribunalData();
   byId("tribunal-appeal-form").reset();
+  byId("tribunal-appeal-status").textContent = `Recurso enviado — audiência marcada para ${tribunalFormatDate(result.hearing.hearingDate)}. O veredito fica suspenso até lá.`;
   renderTribunal();
-  showToast(result.case.appeal.outcome === "condicoes" ? "Recurso aceito em parte: virou permitido com condições." : "Recurso analisado e veredito mantido.", "success");
+  showToast(`Recurso enviado. Audiência marcada para ${tribunalFormatDate(result.hearing.hearingDate)}.`, "success");
+}
+function submitTribunalHearing(event) {
+  event.preventDefault();
+  const hearingId = byId("tribunal-hearing-id").value;
+  const hearing = tribunalData.hearings.find((item) => item.id === hearingId);
+  if (!hearing) { showToast("Escolha uma audiência na pauta para realizar."); return; }
+  const caseRecord = tribunalData.cases.find((item) => item.id === hearing.caseId);
+  if (!caseRecord) { showToast("O caso desta audiência não foi encontrado."); return; }
+  const decision = byId("tribunal-hearing-decision").value;
+  const reason = byId("tribunal-hearing-reason").value.trim();
+  const externalReview = byId("tribunal-hearing-external").value.trim();
+  const result = tribunalHoldHearing(hearing, caseRecord, decision, reason, externalReview, studyDateValue());
+  if (!result.ok) {
+    showToast(result.error === "audiencia-ja-realizada" ? "Esta audiência já foi realizada." : result.error === "decisao-invalida" ? "Escolha uma decisão válida para a audiência." : "Escreva o motivo da decisão da audiência.");
+    return;
+  }
+  tribunalData.hearings[tribunalData.hearings.findIndex((item) => item.id === hearingId)] = result.hearing;
+  tribunalData.cases[tribunalData.cases.findIndex((item) => item.id === caseRecord.id)] = result.case;
+  saveTribunalData();
+  byId("tribunal-hearing-form").reset();
+  byId("tribunal-hearing-status").textContent = `Decisão registrada: ${tribunalVerdictLabel(result.case.verdict)}. A decisão final virou precedente — o tribunal aprendeu com este caso.`;
+  renderTribunal();
+  playFeedback("siren", [40, 60, 40]);
 }
 function submitTribunalLawChange(event) {
   event.preventDefault();
@@ -6116,6 +6291,7 @@ byId("tribunal-ask-form").addEventListener("submit", submitTribunalAsk);
 byId("tribunal-case-form").addEventListener("submit", submitTribunalCase);
 byId("tribunal-breach-form").addEventListener("submit", submitTribunalBreach);
 byId("tribunal-appeal-form").addEventListener("submit", submitTribunalAppeal);
+byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
 byId("tribunal-law-change-form").addEventListener("submit", submitTribunalLawChange);
 byId("tribunal-apply-pending").addEventListener("click", applyTribunalPendingChanges);
 byId("tribunal-sync-now").addEventListener("click", () => tribunalSyncNow({ manual: true }));

@@ -24,9 +24,15 @@ const measuresSource = extractConst(app, "TRIBUNAL_CORRECTIVE_MEASURES");
 const measureTitles = [...measuresSource.matchAll(/title:\s*"([^"]+)"/g)].map((m) => m[1]);
 expect(measureTitles.length).toBeGreaterThanOrEqual(3);
 
+const hearingDaysSource = app.match(/const TRIBUNAL_HEARING_MAX_BUSINESS_DAYS = [^;]+;/)?.[0];
+expect(hearingDaysSource).toBeTruthy();
+const hearingDecisionsSource = app.match(/const TRIBUNAL_HEARING_DECISIONS = \[[^\]]+\];/)?.[0];
+expect(hearingDecisionsSource).toBeTruthy();
+
 // Concatenação (não template literal): as funções usam crases e ${}.
 const tribunal = new Function(
   lawIdSource + ";" + cooldownSource + ";" + measuresSource + ";" +
+  hearingDaysSource + ";" + hearingDecisionsSource + ";" +
   extractFunction(app, "bemestarDayNumber") + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
   extractFunction(app, "tribunalFormatDate") + ";" +
@@ -35,16 +41,22 @@ const tribunal = new Function(
   extractFunction(app, "tribunalJudgeCase") + ";" +
   extractFunction(app, "tribunalBreachMeasure") + ";" +
   extractFunction(app, "tribunalAppeal") + ";" +
+  extractFunction(app, "tribunalAddBusinessDays") + ";" +
+  extractFunction(app, "tribunalIsValidDate") + ";" +
+  extractFunction(app, "tribunalHoldHearing") + ";" +
+  extractFunction(app, "tribunalHearingDaysLeft") + ";" +
+  extractFunction(app, "tribunalHearingTodayLine") + ";" +
   extractFunction(app, "tribunalRequestLawChange") + ";" +
   extractFunction(app, "tribunalApplyPendingLawChanges") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
-  "return { tribunalDefaultLaws, tribunalFormatDate, tribunalLawStatus, tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalBreachMeasure, tribunalAppeal, tribunalRequestLawChange, tribunalApplyPendingLawChanges, initialTribunalData, normalizeTribunalData };"
+  "return { tribunalDefaultLaws, tribunalFormatDate, tribunalLawStatus, tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalBreachMeasure, tribunalAppeal, tribunalAddBusinessDays, tribunalHoldHearing, tribunalHearingDaysLeft, tribunalHearingTodayLine, tribunalRequestLawChange, tribunalApplyPendingLawChanges, initialTribunalData, normalizeTribunalData };"
 )();
 
 const {
   tribunalDefaultLaws, tribunalFormatDate, tribunalLawStatus, tribunalAlcoholLawReminder,
   tribunalJudgeCase, tribunalBreachMeasure, tribunalAppeal,
+  tribunalAddBusinessDays, tribunalHoldHearing, tribunalHearingDaysLeft, tribunalHearingTodayLine,
   tribunalRequestLawChange, tribunalApplyPendingLawChanges,
   initialTribunalData, normalizeTribunalData
 } = tribunal;
@@ -146,12 +158,23 @@ describe("descumprimento e recurso (Fase 9)", () => {
     expect(measure.title.toLowerCase()).not.toContain("castigo");
   });
 
-  it("o recurso muda um veredito negado para permitido com condições", () => {
-    const caseRecord = { id: "caso-1", verdict: "negado", reason: "Negado.", appeal: null };
-    const result = tribunalAppeal(caseRecord, "Era uma emergência e não tinha outro jeito.");
+  it("o recurso suspende o veredito e marca a audiência em até 3 dias úteis, sem mudar nada na hora", () => {
+    const caseRecord = { id: "caso-1", type: "carro", description: "Trocar os pneus por R$ 480,00", verdict: "negado", reason: "Negado.", appeal: null };
+    const result = tribunalAppeal(caseRecord, "Preciso do carro para trabalhar.", "2026-12-07");
     expect(result.ok).toBe(true);
-    expect(result.case.appeal.outcome).toBe("condicoes");
-    expect(result.case.verdict).toBe("condicoes");
+    expect(result.case.verdict).toBe("negado");
+    expect(result.case.appeal.status).toBe("aguardando");
+    expect(result.case.appeal.hearingDate).toBe("2026-12-10");
+    expect(result.hearing.status).toBe("aguardando");
+    expect(result.hearing.hearingDate).toBe("2026-12-10");
+    expect(result.hearing.originalVerdict).toBe("negado");
+    expect(result.hearing.argument).toBe("Preciso do carro para trabalhar.");
+  });
+
+  it("a audiência de um recurso de sexta-feira cai na quarta-feira seguinte", () => {
+    const caseRecord = { id: "caso-1", type: "carro", description: "Peça do carro", verdict: "negado", reason: "Negado.", appeal: null };
+    const result = tribunalAppeal(caseRecord, "Preciso muito.", "2026-12-11");
+    expect(result.hearing.hearingDate).toBe("2026-12-16");
   });
 
   it("o segundo recurso no mesmo caso não é permitido", () => {
