@@ -1841,6 +1841,128 @@ function tribunalJudgeCase(input, context) {
   };
   return { verdict: "condicoes", lawId: null, reason: `Permitido com condições — ${questions[type] || questions.outro} Se a resposta for clara, siga; se ficar em dúvida, espere um dia.` };
 }
+// Fase 11 — Banco de causas do juiz: uma base de conhecimento local com
+// dezenas de entradas semeadas (bebidas, finanças, estudos). Cada entrada
+// tem palavras-chave, a lei/regra aplicável, a análise e o veredito. O juiz
+// também aprende: todo caso julgado vira precedente e passa a influenciar
+// as próximas perguntas parecidas. Tudo local, sem Supabase.
+const TRIBUNAL_CAUSES = [
+  { id: "vinho-tempero", area: "bebidas", keywords: ["vinho", "tempero", "temperar", "cozinhar", "culinaria", "molho", "receita", "assar", "marinar"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: a lei vale para qualquer bebida alcoólica, inclusive vinho para cozinhar e só para degustar — o álcool não some todo no cozimento e o gosto pode reacender a vontade.", suggestion: "Use suco de uva, vinagre, caldo de carne ou de legumes no lugar do vinho." },
+  { id: "beber-festa", area: "bebidas", keywords: ["festa", "cerveja", "brinde", "gole", "dose", "churrasco", "bar", "balada", "aniversario", "comemorar", "beber", "bebida", "so um", "so uma", "um copo"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: nem um gole, nem um brinde. A lei vale até 07/12/2027 e não abre exceção para festa.", suggestion: "Leve sua própria bebida sem álcool e combine com alguém de confiança antes de ir." },
+  { id: "destilado", area: "bebidas", keywords: ["vodka", "whisky", "uisque", "cachaca", "gin", "tequila", "destilado", "pinga", "conhaque", "licor"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: qualquer bebida alcoólica está proibida, inclusive destilados — não importa a dose.", suggestion: "Se a vontade apertar, respire 1 minuto, abra o Bem-estar e ligue para alguém de confiança." },
+  { id: "beber-ansiedade", area: "bebidas", keywords: ["ansiedade", "ansioso", "triste", "nervoso", "estresse", "estressado", "relaxar", "beber sozinho", "esquecer"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: beber para aliviar ansiedade, tristeza ou estresse não resolve — só adia e piora. A lei existe justamente para esses momentos.", suggestion: "Faça a respiração de 1 minuto em Bem-estar ou ligue para alguém de confiança agora." },
+  { id: "remedio-alcool", area: "bebidas", keywords: ["remedio", "xarope", "tintura", "medicamento", "alcool no remedio"], verdict: "condicoes", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Permitido com condições — só se for prescrição médica e não houver versão sem álcool. Pergunte ao médico ou ao farmacêutico antes de tomar.", suggestion: "Nunca use remédio como desculpa para beber: se a vontade aparecer, fale com um profissional." },
+  { id: "cerveja-sem-alcool", area: "bebidas", keywords: ["cerveja sem alcool", "zero alcool", "cerveja 0", "sem alcool"], verdict: "condicoes", lawId: null, reason: "A cerveja sem álcool não é bebida alcoólica, então a lei não a proíbe. Mas atenção: o gosto e o ritual podem ser gatilho — se for gatilho para você, trate como negado e não compre.", suggestion: "Se notar a vontade crescendo, pare e faça o check-in rápido em Bem-estar." },
+  { id: "coquetel-sem-alcool", area: "bebidas", keywords: ["mocktail", "coquetel sem alcool", "drink sem alcool", "caipirinha sem alcool"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: coquetel sem álcool não é bebida alcoólica, mas vale o mesmo cuidado da cerveja sem álcool — se o ritual virar gatilho, pare.", suggestion: "Prefira preparar em casa, com ingredientes que você conhece." },
+  { id: "bebida-religiosa", area: "bebidas", keywords: ["missa", "comunhao", "religioso", "ritual", "igreja", "vinho da missa"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: a lei cobre qualquer álcool, inclusive em celebração religiosa. A fé não precisa do vinho.", suggestion: "Converse com o padre ou pastor sobre o substituto usado na celebração." },
+  { id: "ganhar-bebida", area: "bebidas", keywords: ["ganhar bebida", "presente", "garrafa de presente", "me deram bebida"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: não aceite nem guarde bebida em casa — a lei vale também para o que entra em casa.", suggestion: "Devolva ou repasse para outra pessoa na hora, sem levar para casa." },
+  { id: "prato-com-vinho", area: "bebidas", keywords: ["restaurante", "prato com vinho", "risoto", "fondue"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: prato com vinho é álcool do mesmo jeito, mesmo que seja pouco e na comida.", suggestion: "Peça o prato sem o vinho ou escolha outra opção do cardápio." },
+  { id: "carro-cota", area: "financas", keywords: ["carro", "pneu", "peca", "oficina", "manutencao", "revisao", "trocar", "oleo", "freio", "bateria"], verdict: "dinamico", lawId: null, reason: "", suggestion: "" },
+  { id: "carro-parcelado", area: "financas", keywords: ["parcelar", "parcela", "financiamento", "financiar", "carro parcelado", "prestacao"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: parcelar compromete os próximos meses — só vale se a parcela couber na cota do carro por pelo menos 3 meses seguidos.", suggestion: "Leve ao tribunal como caso com o valor da parcela para o juiz conferir a cota." },
+  { id: "divida", area: "financas", keywords: ["divida", "dever", "emprestimo", "agiota", "cartao atrasado", "nome sujo", "juros"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: antes de qualquer gasto novo, a prioridade é a dívida — quite ou negocie primeiro, nem que seja um pouco por mês.", suggestion: "Leve ao tribunal como caso com o valor e o prazo da dívida." },
+  { id: "gasto-impulso", area: "financas", keywords: ["impulso", "promocao", "oferta", "liquidacao", "sem precisar", "vontade do momento", "comprar por comprar"], verdict: "condicoes", lawId: null, reason: "Permitido com condições — regra das 24h: espere um dia antes de comprar por impulso. Se amanhã ainda fizer sentido, leve ao tribunal.", suggestion: "Anote o que quer comprar e o preço; se esquecer até amanhã, não precisava." },
+  { id: "reserva", area: "financas", keywords: ["reserva", "emergencia", "poupanca", "guardar dinheiro", "fundo"], verdict: "permitido", lawId: null, reason: "Permitido: guardar para a reserva é uma das melhores decisões — proteja esse dinheiro como se fosse uma conta a pagar.", suggestion: "Separe a reserva assim que o dinheiro entrar, antes de gastar com o resto." },
+  { id: "lazer", area: "financas", keywords: ["lazer", "cinema", "show", "passeio", "viagem"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: cabe no mês e não há dívida pendente nem conta atrasada? Então aproveite sem culpa.", suggestion: "Defina um teto para o lazer do mês antes de sair." },
+  { id: "emprestar", area: "financas", keywords: ["emprestar", "fiador", "avalista", "emprestar dinheiro"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: só empreste o que não vai fazer falta nas suas contas, com valor e prazo combinados por escrito.", suggestion: "Se o valor apertar o mês, a resposta é não — sem culpa." },
+  { id: "vender-carro", area: "financas", keywords: ["vender o carro", "vender carro"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: antes de vender, avalie o valor de mercado, o quanto você depende do carro e o que faria com o dinheiro.", suggestion: "Pesquise o preço em 3 lugares antes de fechar qualquer negócio." },
+  { id: "seguro-carro", area: "financas", keywords: ["seguro", "seguro do carro", "protecao veicular"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: compare o valor mensal com a cota do carro e veja se cabe sem apertar o mês.", suggestion: "Peça 3 orçamentos antes de contratar." },
+  { id: "material-estudo", area: "estudos", keywords: ["apostila", "livro", "material", "caderno", "material de estudo"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: se couber no orçamento do mês, o material de estudo é investimento — mas confira antes se já não tem o mesmo conteúdo de graça.", suggestion: "Procure primeiro na biblioteca, no aplicativo e nos materiais que você já tem." },
+  { id: "curso-pago", area: "estudos", keywords: ["curso pago", "curso", "cursinho", "mentoria", "aula particular", "curso online"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: confira o valor, o prazo e se cabe no orçamento do mês. Curso bom é o que você termina.", suggestion: "Veja se o curso tem aula grátis antes de pagar." },
+  { id: "curso-gratuito", area: "estudos", keywords: ["curso gratis", "gratuito", "aula gratis", "curso de graca"], verdict: "permitido", lawId: null, reason: "Permitido: curso gratuito não pesa no bolso — comece hoje e marque o progresso em Estudos.", suggestion: "Defina um horário fixo por dia para o curso." },
+  { id: "tempo-estudo", area: "estudos", keywords: ["horas de estudo", "estudar mais", "madrugar", "virar a noite", "estudar a noite"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: constância vale mais que maratona — estude em blocos de 25 minutos e durma bem, porque virar a noite cobra no dia seguinte.", suggestion: "Use o temporizador de Estudos: 25 minutos de foco e 5 de pausa." },
+  { id: "distracao", area: "estudos", keywords: ["celular", "rede social", "distracao", "procrastinar", "tiktok", "instagram", "rolar o feed"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: use o timer de foco — 25 minutos sem celular e 5 de pausa. A distração não é falta de força, é falta de barreira.", suggestion: "Deixe o celular em outro cômodo durante o bloco de estudo." },
+  { id: "folga-estudo", area: "estudos", keywords: ["faltar", "pular o estudo", "folga", "descansar", "dia de folga"], verdict: "permitido", lawId: null, reason: "Permitido: descansar também é estudar — sem culpa e sem perder ponto. Volte amanhã no ritmo.", suggestion: "Aproveite a folga para dormir bem e recarregar." },
+  { id: "simulado", area: "estudos", keywords: ["simulado", "prova", "revisao", "questoes", "fazer questoes"], verdict: "permitido", lawId: null, reason: "Permitido: questões e simulados são o treino que mais aproxima da aprovação — faça um pouco todo dia.", suggestion: "Depois do simulado, revise só os erros: é ali que está o aprendizado." },
+  { id: "inscricao-concurso", area: "estudos", keywords: ["inscricao", "taxa do concurso", "edital", "concurso"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: confira o edital, o prazo e a taxa antes de pagar. Se estiver dentro do orçamento, inscreva-se.", suggestion: "Anote a data da prova e o prazo de inscrição no calendário." },
+  { id: "estudar-doente", area: "estudos", keywords: ["doente", "cansado", "dor de cabeca", "febre", "gripe"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: descansar hoje é cuidar do estudo de amanhã. Se piorar, procure um médico — saúde primeiro.", suggestion: "Um cochilo de 20 minutos vale mais que 2 horas de estudo cansado." }
+];
+const TRIBUNAL_GENERIC_KEYWORDS = ["beber", "bebida"];
+function tribunalNormalizeText(text) {
+  if (typeof text !== "string") return "";
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+function tribunalParseAmountCents(text) {
+  if (typeof text !== "string") return null;
+  const match = text.match(/r\$\s*([\d]{1,3}(?:\.[\d]{3})*(?:,[\d]{1,2})?|[\d]+(?:,[\d]{1,2})?)|([\d]{1,3}(?:\.[\d]{3})*(?:,[\d]{1,2})?|[\d]+(?:,[\d]{1,2})?)\s*reais/i);
+  if (!match) return null;
+  const raw = (match[1] || match[2]).replace(/\./g, "").replace(",", ".");
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100);
+}
+function tribunalCauseScore(entry, normalizedQuestion) {
+  if (!entry || !Array.isArray(entry.keywords) || !normalizedQuestion) return { score: 0, matched: [] };
+  let score = 0;
+  const matched = [];
+  for (const keyword of entry.keywords) {
+    const clean = tribunalNormalizeText(keyword);
+    if (!clean) continue;
+    const words = clean.split(" ").map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    words[words.length - 1] += "s?";
+    const pattern = new RegExp(`\\b${words.join("\\s+")}\\b`);
+    if (pattern.test(normalizedQuestion)) {
+      const weight = clean.includes(" ") ? 2 : 1;
+      score += weight;
+      matched.push(clean);
+    }
+  }
+  if (matched.length && matched.every((item) => TRIBUNAL_GENERIC_KEYWORDS.includes(item))) return { score: 0, matched: [] };
+  return { score, matched };
+}
+function tribunalPrecedentScore(caseRecord, normalizedQuestion) {
+  if (!caseRecord || typeof caseRecord.description !== "string" || !normalizedQuestion) return 0;
+  const stop = new Set(["posso", "usar", "para", "uma", "que", "como", "por", "com", "sem", "mais", "isso", "hoje", "fazer", "quero", "saber", "pode", "devo", "vou", "uma", "meu", "minha", "ser", "ter", "dos", "das", "aos", "nas", "nos"]);
+  const words = (text) => [...new Set(tribunalNormalizeText(text).split(" ").filter((word) => word.length >= 3 && !stop.has(word)))];
+  const questionWords = words(normalizedQuestion);
+  const caseWords = new Set(words(caseRecord.description));
+  return questionWords.filter((word) => caseWords.has(word)).length;
+}
+function tribunalAskJudge(question, context) {
+  const text = typeof question === "string" ? question.trim() : "";
+  const ctx = context && typeof context === "object" ? context : {};
+  const today = typeof ctx.today === "string" ? ctx.today : "";
+  const laws = Array.isArray(ctx.laws) ? ctx.laws : tribunalDefaultLaws();
+  const normalized = tribunalNormalizeText(text);
+  const empty = { matched: false, source: null, entryId: null, verdict: null, reason: "Preciso de mais detalhes — leve ao tribunal como caso, descrevendo o que é, quando e quanto custa, que o juiz decide.", suggestion: "", prefill: text };
+  if (!normalized) return empty;
+  let best = null;
+  for (const entry of TRIBUNAL_CAUSES) {
+    const result = tribunalCauseScore(entry, normalized);
+    if (result.score <= 0) continue;
+    const ratio = entry.keywords.length ? result.matched.length / entry.keywords.length : 0;
+    if (!best || result.score > best.score || (result.score === best.score && ratio > best.ratio)) {
+      best = { entry, score: result.score, ratio, matched: result.matched };
+    }
+  }
+  let bestPrecedent = null;
+  const precedents = Array.isArray(ctx.precedents) ? ctx.precedents : [];
+  for (const caseRecord of precedents) {
+    const score = tribunalPrecedentScore(caseRecord, normalized);
+    if (score >= 2 && (!bestPrecedent || score > bestPrecedent.score)) bestPrecedent = { caseRecord, score };
+  }
+  if (!best && !bestPrecedent) return empty;
+  if (bestPrecedent && (!best || bestPrecedent.score > best.score)) {
+    const precedent = bestPrecedent.caseRecord;
+    return { matched: true, source: "precedente", entryId: null, verdict: precedent.verdict, reason: `Pela jurisprudência do tribunal: num caso parecido ("${precedent.description}"), o veredito foi ${tribunalVerdictLabel(precedent.verdict)}. ${precedent.reason || ""}`.trim(), suggestion: "", prefill: text };
+  }
+  const entry = best.entry;
+  if (entry.id === "carro-cota") {
+    const amountCents = tribunalParseAmountCents(text);
+    if (amountCents === null) {
+      return { matched: true, source: "causa", entryId: entry.id, verdict: "condicoes", reason: "Para julgar a compra do carro eu preciso do valor: diga quanto custa e leve ao tribunal como caso, que eu confiro a cota do mês.", suggestion: "", prefill: text };
+    }
+    const judged = tribunalJudgeCase({ type: "carro", amountCents }, ctx);
+    return { matched: true, source: "causa", entryId: entry.id, verdict: judged.verdict, reason: judged.reason, suggestion: "", prefill: text };
+  }
+  if (entry.area === "bebidas" && entry.verdict === "negado") {
+    const law = laws.find((item) => item.id === TRIBUNAL_ALCOHOL_LAW_ID);
+    if (!law || tribunalLawStatus(law, today) !== "ativa") {
+      return { matched: true, source: "causa", entryId: entry.id, verdict: "condicoes", reason: "A lei do álcool zero já venceu. Antes de decidir, reflita: o que mudou desde que ela foi criada? Se a vontade for forte, fale com alguém de confiança primeiro.", suggestion: "", prefill: text };
+    }
+    return { matched: true, source: "causa", entryId: entry.id, verdict: "negado", lawId: law.id, reason: entry.reason, suggestion: entry.suggestion || "", prefill: text };
+  }
+  return { matched: true, source: "causa", entryId: entry.id, verdict: entry.verdict, lawId: entry.lawId || null, reason: entry.reason, suggestion: entry.suggestion || "", prefill: text };
+}
 function tribunalBreachMeasure(lawId, date) {
   const dayNumber = bemestarDayNumber(date);
   const index = dayNumber === null ? 0 : ((dayNumber % TRIBUNAL_CORRECTIVE_MEASURES.length) + TRIBUNAL_CORRECTIVE_MEASURES.length) % TRIBUNAL_CORRECTIVE_MEASURES.length;
@@ -1884,7 +2006,7 @@ function tribunalCaseDateLabel(caseRecord) {
   return tribunalFormatDate(caseRecord.createdAt.slice(0, 10));
 }
 function initialTribunalData() {
-  return { version: 1, laws: tribunalDefaultLaws(), cases: [], breaches: [] };
+  return { version: 1, causesVersion: 1, laws: tribunalDefaultLaws(), cases: [], breaches: [] };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -1908,7 +2030,7 @@ function normalizeTribunalData(value) {
     what: cleanText(item.what, 280), measureId: typeof item.measureId === "string" ? item.measureId.slice(0, 80) : "",
     measureTitle: cleanText(item.measureTitle, 120), dueDate: isDate(item.dueDate) ? item.dueDate : "", done: item.done === true
   })) : [];
-  return { version: 1, laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches };
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches };
 }
 function loadTribunalData() {
   try {
@@ -4802,6 +4924,34 @@ function renderTribunal() {
     breachesList.append(item);
   }
 }
+function submitTribunalAsk(event) {
+  event.preventDefault();
+  const today = studyDateValue();
+  const question = byId("tribunal-ask-question").value.trim();
+  if (!question) { showToast("Escreva sua pergunta para o juiz responder."); return; }
+  const result = tribunalAskJudge(question, { today, laws: tribunalData.laws, carMonthSpentCents: tribunalCarContext(today).carMonthSpentCents, carMonthlyBudgetCents: tribunalCarContext(today).carMonthlyBudgetCents, precedents: tribunalData.cases });
+  const answerBox = byId("tribunal-ask-answer");
+  answerBox.classList.remove("hidden");
+  byId("tribunal-ask-answer-title").textContent = result.matched ? `${tribunalVerdictLabel(result.verdict)}${result.source === "precedente" ? " — pela jurisprudência" : ""}` : "🤔 Preciso de mais detalhes";
+  byId("tribunal-ask-answer-reason").textContent = result.reason;
+  const suggestion = byId("tribunal-ask-answer-suggestion");
+  if (result.suggestion) {
+    suggestion.classList.remove("hidden");
+    suggestion.textContent = `💡 ${result.suggestion}`;
+  } else {
+    suggestion.classList.add("hidden");
+    suggestion.textContent = "";
+  }
+  const toCase = byId("tribunal-ask-to-case");
+  toCase.classList.toggle("hidden", result.matched);
+  toCase.onclick = () => {
+    byId("tribunal-case-type").value = "outro";
+    byId("tribunal-case-description").value = result.prefill;
+    byId("tribunal-case-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    byId("tribunal-case-description").focus();
+  };
+  if (result.matched) playFeedback("siren", [40, 60, 40]);
+}
 function submitTribunalCase(event) {
   event.preventDefault();
   const today = studyDateValue();
@@ -5779,6 +5929,7 @@ byId("finance-back-to-central").addEventListener("click", () => showSection("cen
 byId("car-back-to-central").addEventListener("click", () => showSection("central"));
 byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));
 byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));
+byId("tribunal-ask-form").addEventListener("submit", submitTribunalAsk);
 byId("tribunal-case-form").addEventListener("submit", submitTribunalCase);
 byId("tribunal-breach-form").addEventListener("submit", submitTribunalBreach);
 byId("tribunal-appeal-form").addEventListener("submit", submitTribunalAppeal);

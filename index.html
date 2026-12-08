@@ -470,7 +470,10 @@
             <div><p class="eyebrow">SUAS REGRAS, SEM NEGOCIAÇÃO NA HORA</p><h2 id="tribunal-title">Tribunal <span aria-hidden="true">⚖️</span></h2></div>
             <button class="subtle-button tribunal-back-button" id="tribunal-back-to-central" type="button">← <span>Central de Sistemas</span></button>
           </div>
-          <p class="tribunal-judge">👨‍⚖️ <strong>Juiz do Controle</strong> — “Eu não decido com emoção. Aplico as leis que você mesmo escreveu, quando você está calmo, para proteger você quando a vontade apertar.”</p>
+          <div class="tribunal-judge">
+            <img class="tribunal-judge-avatar" src="tribunal-juiz-avatar.webp" alt="Avatar do Juiz do Controle: uma juíza de desenho com toga preta segurando um martelo" width="96" height="96">
+            <p><strong>Juiz do Controle</strong> — “Eu não decido com emoção. Aplico as leis que você mesmo escreveu, quando você está calmo, para proteger você quando a vontade apertar.”</p>
+          </div>
           <p class="bemestar-privacy-note">Tudo aqui fica somente neste dispositivo e não é enviado para a nuvem. O tribunal é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS/serviço de saúde da sua cidade. Se você bebe muito todos os dias, converse com um profissional de saúde antes de cortar de uma vez.</p>
           <div class="bemestar-grid">
             <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-laws-title">
@@ -484,6 +487,15 @@
                 <label class="bemestar-wide-field">Novo texto da lei (opcional)<textarea id="tribunal-law-change-text" maxlength="280" rows="2" placeholder="Ex.: Nenhuma bebida alcoólica, nem para degustar."></textarea></label>
                 <div class="bemestar-form-actions"><button class="primary-button" type="submit">Pedir mudança da lei</button><button class="subtle-button" id="tribunal-apply-pending" type="button">Aplicar mudanças que completaram 24h</button></div>
               </form>
+            </section>
+            <section class="panel bemestar-card" aria-labelledby="tribunal-ask-title">
+              <p class="eyebrow">PERGUNTAR AO JUIZ</p><h3 id="tribunal-ask-title">Uma dúvida rápida</h3>
+              <p class="bemestar-card-note">Pergunte em palavras suas — sobre bebida, finanças ou estudos — e o juiz responde na hora, usando o banco de causas e os casos que ele já julgou.</p>
+              <form class="bemestar-form" id="tribunal-ask-form">
+                <label class="bemestar-wide-field">Sua pergunta<textarea id="tribunal-ask-question" maxlength="280" rows="2" placeholder="Ex.: Posso usar vinho como tempero?" required></textarea></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Perguntar ao juiz</button></div>
+              </form>
+              <div class="tribunal-verdict hidden" id="tribunal-ask-answer" aria-live="polite"><strong id="tribunal-ask-answer-title"></strong><p id="tribunal-ask-answer-reason"></p><p class="tribunal-ask-suggestion hidden" id="tribunal-ask-answer-suggestion"></p><div class="bemestar-form-actions"><button class="subtle-button hidden" id="tribunal-ask-to-case" type="button">Levar ao tribunal como caso</button></div></div>
             </section>
             <section class="panel bemestar-card" aria-labelledby="tribunal-case-title">
               <p class="eyebrow">LEVAR AO TRIBUNAL</p><h3 id="tribunal-case-title">Um caso para o juiz</h3>
