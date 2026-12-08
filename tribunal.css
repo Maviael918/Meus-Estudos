@@ -141,6 +141,59 @@
   color: #8a6d2b !important;
 }
 
+.tribunal-history-line {
+  color: #879188 !important;
+}
+
+.tribunal-devil {
+  color: #7a3b3b !important;
+  font-style: italic;
+}
+
+.tribunal-angel {
+  color: #4f8057 !important;
+}
+
+.tribunal-safety {
+  color: #879188 !important;
+  font-size: 10px !important;
+}
+
+.tribunal-votes {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tribunal-votes li {
+  padding: 8px 10px;
+  border: 1px solid #e5ede3;
+  border-radius: 7px;
+  background: #fbfcfa;
+  color: #66736a;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.tribunal-flag {
+  color: #8a6d2b !important;
+}
+
+#tribunal-advogados {
+  min-height: 48px;
+}
+
+#tribunal-jury-box {
+  margin-bottom: 12px;
+}
+
+#tribunal-jury-box strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
 .tribunal-reason {
   color: #4f8057 !important;
 }

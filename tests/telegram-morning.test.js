@@ -35,7 +35,9 @@ const morningTelegramMessage = new Function(
   extractFunction(app, "tribunalLawStatus") + ";" +
   extractFunction(app, "tribunalAlcoholLawReminder") + ";" +
   extractFunction(app, "tribunalIsValidDate") + ";" +
+  extractFunction(app, "tribunalVerdictLabel") + ";" +
   extractFunction(app, "tribunalHearingTodayLine") + ";" +
+  extractFunction(app, "tribunalHearingDecisionLine") + ";" +
   extractFunction(app, "bemestarDayNumber") + ";" +
   extractFunction(app, "dailyTasksFor") + ";" +
   extractFunction(app, "motivationForDay") + ";" +
@@ -129,6 +131,18 @@ describe("morningTelegramMessage (Fase 7)", () => {
     expect(message.length).toBeLessThan(800);
     expect(morningTelegramMessage("2026-12-09", { hearings })).not.toContain("Hoje tem audiência");
     expect(morningTelegramMessage("2026-12-10", { hearings: [] })).not.toContain("Hoje tem audiência");
+  });
+
+  it("menciona a decisão da audiência no dia em que ela foi decidida (Fase 15)", () => {
+    const hearings = [{
+      id: "audiencia-caso-1", caseId: "caso-1", caseDescription: "Trocar os pneus do carro por R$ 480,00",
+      caseType: "carro", originalVerdict: "negado", argument: "Preciso do carro.",
+      appealDate: "2026-12-07", hearingDate: "2026-12-10", status: "realizada",
+      decision: "permitido", reason: "Ferramenta de trabalho.", externalReview: "", sources: "AA — aa.org.br", jury: null, decidedAt: "2026-12-10"
+    }];
+    const message = morningTelegramMessage("2026-12-10", { hearings });
+    expect(message).toContain("⚖️ Audiência decidida: Trocar os pneus do carro por R$ 480,00 — ✅ Permitido.");
+    expect(morningTelegramMessage("2026-12-11", { hearings })).not.toContain("Audiência decidida");
   });
 
   it("não quebra com data inválida e sem dados", () => {

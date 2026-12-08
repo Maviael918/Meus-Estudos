@@ -35,6 +35,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalJudgeCase") + ";" +
   extractFunction(app, "tribunalAskJudge") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
+  extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { TRIBUNAL_CAUSES, tribunalNormalizeText, tribunalParseAmountCents, tribunalAskJudge, initialTribunalData, normalizeTribunalData };"
 )();

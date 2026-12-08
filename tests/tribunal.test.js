@@ -43,12 +43,14 @@ const tribunal = new Function(
   extractFunction(app, "tribunalAppeal") + ";" +
   extractFunction(app, "tribunalAddBusinessDays") + ";" +
   extractFunction(app, "tribunalIsValidDate") + ";" +
+  extractFunction(app, "tribunalMajorityVerdict") + ";" +
   extractFunction(app, "tribunalHoldHearing") + ";" +
   extractFunction(app, "tribunalHearingDaysLeft") + ";" +
   extractFunction(app, "tribunalHearingTodayLine") + ";" +
   extractFunction(app, "tribunalRequestLawChange") + ";" +
   extractFunction(app, "tribunalApplyPendingLawChanges") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
+  extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalDefaultLaws, tribunalFormatDate, tribunalLawStatus, tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalBreachMeasure, tribunalAppeal, tribunalAddBusinessDays, tribunalHoldHearing, tribunalHearingDaysLeft, tribunalHearingTodayLine, tribunalRequestLawChange, tribunalApplyPendingLawChanges, initialTribunalData, normalizeTribunalData };"
 )();
@@ -193,8 +195,10 @@ describe("descumprimento e recurso (Fase 9)", () => {
 describe("mudança de lei com 24h de reflexão (Fase 9)", () => {
   it("o pedido fica pendente e só vale depois de 24h", () => {
     const law = tribunalDefaultLaws()[0];
-    const requested = tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00-03:00"));
+    const requested = tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00-03:00"), "Quero testar se consigo me controlar em festas.");
     expect(requested.pendingChange).toBeTruthy();
+    expect(requested.pendingChange.reason).toBe("Quero testar se consigo me controlar em festas.");
+    expect(requested.pendingChange.requestedBy).toBe("você");
     expect(requested.endDate).toBe("2027-12-07");
     const tooSoon = tribunalApplyPendingLawChanges([requested], new Date("2026-12-08T09:00:00-03:00"));
     expect(tooSoon[0].endDate).toBe("2027-12-07");
@@ -202,11 +206,20 @@ describe("mudança de lei com 24h de reflexão (Fase 9)", () => {
     const after = tribunalApplyPendingLawChanges([requested], new Date("2026-12-08T11:00:00-03:00"));
     expect(after[0].endDate).toBe("2027-06-07");
     expect(after[0].pendingChange).toBeNull();
+    expect(after[0].history).toHaveLength(1);
+    expect(after[0].history[0].reason).toBe("Quero testar se consigo me controlar em festas.");
+    expect(after[0].history[0].requestedBy).toBe("você");
   });
 
   it("o pedido vazio não registra nada", () => {
     const law = tribunalDefaultLaws()[0];
     expect(tribunalRequestLawChange(law, {}, new Date())).toBeNull();
+  });
+
+  it("o pedido sem motivo escrito não vale (Fase 15)", () => {
+    const law = tribunalDefaultLaws()[0];
+    expect(tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date(), "   ")).toBeNull();
+    expect(tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date())).toBeNull();
   });
 });
 

@@ -52,9 +52,11 @@ const tribunal = new Function(
   extractFunction(app, "tribunalAddBusinessDays") + ";" +
   extractFunction(app, "tribunalHearingDaysLeft") + ";" +
   extractFunction(app, "tribunalAppeal") + ";" +
+  extractFunction(app, "tribunalMajorityVerdict") + ";" +
   extractFunction(app, "tribunalHoldHearing") + ";" +
   extractFunction(app, "tribunalHearingTodayLine") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
+  extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalAddBusinessDays, tribunalHearingDaysLeft, tribunalAppeal, tribunalHoldHearing, tribunalHearingTodayLine, tribunalAskJudge, initialTribunalData, normalizeTribunalData };"
 )();
