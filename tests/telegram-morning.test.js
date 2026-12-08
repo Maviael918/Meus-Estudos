@@ -34,6 +34,8 @@ const morningTelegramMessage = new Function(
   extractFunction(app, "tribunalFormatDate") + ";" +
   extractFunction(app, "tribunalLawStatus") + ";" +
   extractFunction(app, "tribunalAlcoholLawReminder") + ";" +
+  extractFunction(app, "tribunalIsValidDate") + ";" +
+  extractFunction(app, "tribunalHearingTodayLine") + ";" +
   extractFunction(app, "bemestarDayNumber") + ";" +
   extractFunction(app, "dailyTasksFor") + ";" +
   extractFunction(app, "motivationForDay") + ";" +
@@ -113,6 +115,20 @@ describe("morningTelegramMessage (Fase 7)", () => {
     expect(morningTelegramMessage("2027-12-07")).toContain("⚖️ O tribunal lembra: lei do álcool zero valendo até 07/12/2027.");
     expect(morningTelegramMessage("2027-12-08")).not.toContain("tribunal lembra");
     expect(morningTelegramMessage("2027-12-08").length).toBeLessThan(800);
+  });
+
+  it("avisa da audiência do tribunal só no dia dela", () => {
+    const hearings = [{
+      id: "audiencia-caso-1", caseId: "caso-1", caseDescription: "Trocar os pneus do carro por R$ 480,00",
+      caseType: "carro", originalVerdict: "negado", argument: "Preciso do carro.",
+      appealDate: "2026-12-07", hearingDate: "2026-12-10", status: "aguardando",
+      decision: null, reason: "", externalReview: "", decidedAt: ""
+    }];
+    const message = morningTelegramMessage("2026-12-10", { hearings });
+    expect(message).toContain("⚖️ Hoje tem audiência do tribunal sobre: Trocar os pneus do carro por R$ 480,00.");
+    expect(message.length).toBeLessThan(800);
+    expect(morningTelegramMessage("2026-12-09", { hearings })).not.toContain("Hoje tem audiência");
+    expect(morningTelegramMessage("2026-12-10", { hearings: [] })).not.toContain("Hoje tem audiência");
   });
 
   it("não quebra com data inválida e sem dados", () => {

@@ -122,7 +122,7 @@ describe("each sound plays in its moment", () => {
     expect(page).toContain('id="morning-preview-play"');
     expect(page).toContain('id="morning-preview-text"');
     expect(app).toContain('byId("morning-preview-play").addEventListener("click", () => { playFeedbackSound("morning"); });');
-    expect(app).toContain('setText("morning-preview-text", morningTelegramMessage(studyDateValue(), {}));');
+    expect(app).toContain('setText("morning-preview-text", morningTelegramMessage(studyDateValue(), { hearings: tribunalData.hearings }));');
   });
 });
 
