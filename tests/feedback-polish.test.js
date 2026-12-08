@@ -100,7 +100,9 @@ describe("typed alerts", () => {
   it("keeps the toast visible on mobile without blocking the next action", () => {
     expect(page).toContain('id="toast"');
     expect(page).toContain('role="status"');
-    expect(styles).toContain("bottom:calc(76px + env(safe-area-inset-bottom))");
+    // Fase 14: a barra inferior passou a ter 2 fileiras (108px), então o
+    // toast subiu para 126px + área segura para continuar visível acima dela.
+    expect(styles).toContain("bottom:calc(126px + env(safe-area-inset-bottom, 0px))");
   });
 });
 
