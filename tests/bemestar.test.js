@@ -212,12 +212,14 @@ describe("bem-estar router and UI", () => {
     expect(app).toContain("tickBemestarStudyBreak();");
   });
 
-  it("styles the private view, the breathing circle and the 5-link mobile nav", () => {
+  it("styles the private view, the breathing circle and the 3-column mobile nav", () => {
     expect(styles).toContain(".bemestar-system{display:none");
     expect(styles).toContain(".main-content.bemestar-view>:not(#bemestar){display:none}");
     expect(styles).toContain(".main-content.bemestar-view #bemestar{display:block}");
     expect(styles).toContain(".bemestar-breath-circle");
-    expect(styles).toContain(".main-nav{grid-template-columns:repeat(5,minmax(0,1fr))}");
+    // Fase 14b: era repeat(5,...) e o menu saía 5+1 no iPhone 14 — o menu
+    // inferior é 3 colunas x 2 fileiras.
+    expect(styles).toContain(".main-nav{grid-template-columns:repeat(3,minmax(0,1fr))}");
     expect(styles).toContain(".bemestar-breath-circle,");
   });
 

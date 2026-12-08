@@ -664,8 +664,13 @@
   .bemestar-grid,.bemestar-charts{grid-template-columns:1fr}
 }
 @media (max-width: 560px) {
-  .main-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
-  .main-nav .nav-link{padding:0 6px;gap:6px;font-size:11px}
+  /* Fase 14b — o menu inferior é 3 colunas x 2 fileiras no celular. NÃO subir
+     para 5 colunas: este arquivo carrega DEPOIS de style.css, então uma regra
+     de 5 colunas aqui vencia a de 3 colunas e o menu saía 5+1 (Tribunal sozinho
+     na 2ª fileira), com os rótulos estourando a célula. Manter 3 colunas e
+     fonte 9px, igual à regra móvel de style.css. */
+  .main-nav{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .main-nav .nav-link{padding:0 6px;gap:6px;font-size:9px}
   .bemestar-form,.bemestar-exercise-buttons,.bemestar-healthy-menu{grid-template-columns:1fr}
   .bemestar-break-banner{flex-wrap:wrap}
 }
