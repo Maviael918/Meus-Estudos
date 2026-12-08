@@ -1769,10 +1769,13 @@ function recordAppActivity(now) {
   return true;
 }
 // Fase 9 — Tribunal: o juiz fictício que aplica as suas próprias leis.
-// Tudo local, só neste dispositivo, na chave meus-estudos-tribunal-v1:
-// nenhuma lei, caso, descumprimento ou recurso vai para o Supabase, não
-// há migração e nenhum veredito move dinheiro nem cria registro de Finanças.
-// O juiz não negocia na hora da vontade: ele só aplica o que já está escrito.
+// Fase 12 — o Tribunal sincroniza pelo Supabase (tabela tribunal_sync),
+// para o celular e o PC mostrarem as mesmas leis, casos e precedentes.
+// Sem login, sem conexão ou sem a migração aplicada, tudo continua local
+// na chave meus-estudos-tribunal-v1 e nada se perde. Nenhum veredito move
+// dinheiro nem cria registro de Finanças, e nenhum dado de Bem-estar vai
+// para o Supabase. O juiz não negocia na hora da vontade: ele só aplica
+// o que já está escrito.
 const TRIBUNAL_STORAGE_KEY = "meus-estudos-tribunal-v1";
 const TRIBUNAL_ALCOHOL_LAW_ID = "lei-alcool-zero-1ano";
 const TRIBUNAL_LAW_CHANGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -1841,6 +1844,128 @@ function tribunalJudgeCase(input, context) {
   };
   return { verdict: "condicoes", lawId: null, reason: `Permitido com condições — ${questions[type] || questions.outro} Se a resposta for clara, siga; se ficar em dúvida, espere um dia.` };
 }
+// Fase 11 — Banco de causas do juiz: uma base de conhecimento local com
+// dezenas de entradas semeadas (bebidas, finanças, estudos). Cada entrada
+// tem palavras-chave, a lei/regra aplicável, a análise e o veredito. O juiz
+// também aprende: todo caso julgado vira precedente e passa a influenciar
+// as próximas perguntas parecidas. Tudo local, sem Supabase.
+const TRIBUNAL_CAUSES = [
+  { id: "vinho-tempero", area: "bebidas", keywords: ["vinho", "tempero", "temperar", "cozinhar", "culinaria", "molho", "receita", "assar", "marinar"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: a lei vale para qualquer bebida alcoólica, inclusive vinho para cozinhar e só para degustar — o álcool não some todo no cozimento e o gosto pode reacender a vontade.", suggestion: "Use suco de uva, vinagre, caldo de carne ou de legumes no lugar do vinho." },
+  { id: "beber-festa", area: "bebidas", keywords: ["festa", "cerveja", "brinde", "gole", "dose", "churrasco", "bar", "balada", "aniversario", "comemorar", "beber", "bebida", "so um", "so uma", "um copo"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: nem um gole, nem um brinde. A lei vale até 07/12/2027 e não abre exceção para festa.", suggestion: "Leve sua própria bebida sem álcool e combine com alguém de confiança antes de ir." },
+  { id: "destilado", area: "bebidas", keywords: ["vodka", "whisky", "uisque", "cachaca", "gin", "tequila", "destilado", "pinga", "conhaque", "licor"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: qualquer bebida alcoólica está proibida, inclusive destilados — não importa a dose.", suggestion: "Se a vontade apertar, respire 1 minuto, abra o Bem-estar e ligue para alguém de confiança." },
+  { id: "beber-ansiedade", area: "bebidas", keywords: ["ansiedade", "ansioso", "triste", "nervoso", "estresse", "estressado", "relaxar", "beber sozinho", "esquecer"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: beber para aliviar ansiedade, tristeza ou estresse não resolve — só adia e piora. A lei existe justamente para esses momentos.", suggestion: "Faça a respiração de 1 minuto em Bem-estar ou ligue para alguém de confiança agora." },
+  { id: "remedio-alcool", area: "bebidas", keywords: ["remedio", "xarope", "tintura", "medicamento", "alcool no remedio"], verdict: "condicoes", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Permitido com condições — só se for prescrição médica e não houver versão sem álcool. Pergunte ao médico ou ao farmacêutico antes de tomar.", suggestion: "Nunca use remédio como desculpa para beber: se a vontade aparecer, fale com um profissional." },
+  { id: "cerveja-sem-alcool", area: "bebidas", keywords: ["cerveja sem alcool", "zero alcool", "cerveja 0", "sem alcool"], verdict: "condicoes", lawId: null, reason: "A cerveja sem álcool não é bebida alcoólica, então a lei não a proíbe. Mas atenção: o gosto e o ritual podem ser gatilho — se for gatilho para você, trate como negado e não compre.", suggestion: "Se notar a vontade crescendo, pare e faça o check-in rápido em Bem-estar." },
+  { id: "coquetel-sem-alcool", area: "bebidas", keywords: ["mocktail", "coquetel sem alcool", "drink sem alcool", "caipirinha sem alcool"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: coquetel sem álcool não é bebida alcoólica, mas vale o mesmo cuidado da cerveja sem álcool — se o ritual virar gatilho, pare.", suggestion: "Prefira preparar em casa, com ingredientes que você conhece." },
+  { id: "bebida-religiosa", area: "bebidas", keywords: ["missa", "comunhao", "religioso", "ritual", "igreja", "vinho da missa"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: a lei cobre qualquer álcool, inclusive em celebração religiosa. A fé não precisa do vinho.", suggestion: "Converse com o padre ou pastor sobre o substituto usado na celebração." },
+  { id: "ganhar-bebida", area: "bebidas", keywords: ["ganhar bebida", "presente", "garrafa de presente", "me deram bebida"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: não aceite nem guarde bebida em casa — a lei vale também para o que entra em casa.", suggestion: "Devolva ou repasse para outra pessoa na hora, sem levar para casa." },
+  { id: "prato-com-vinho", area: "bebidas", keywords: ["restaurante", "prato com vinho", "risoto", "fondue"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei do álcool zero: prato com vinho é álcool do mesmo jeito, mesmo que seja pouco e na comida.", suggestion: "Peça o prato sem o vinho ou escolha outra opção do cardápio." },
+  { id: "carro-cota", area: "financas", keywords: ["carro", "pneu", "peca", "oficina", "manutencao", "revisao", "trocar", "oleo", "freio", "bateria"], verdict: "dinamico", lawId: null, reason: "", suggestion: "" },
+  { id: "carro-parcelado", area: "financas", keywords: ["parcelar", "parcela", "financiamento", "financiar", "carro parcelado", "prestacao"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: parcelar compromete os próximos meses — só vale se a parcela couber na cota do carro por pelo menos 3 meses seguidos.", suggestion: "Leve ao tribunal como caso com o valor da parcela para o juiz conferir a cota." },
+  { id: "divida", area: "financas", keywords: ["divida", "dever", "emprestimo", "agiota", "cartao atrasado", "nome sujo", "juros"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: antes de qualquer gasto novo, a prioridade é a dívida — quite ou negocie primeiro, nem que seja um pouco por mês.", suggestion: "Leve ao tribunal como caso com o valor e o prazo da dívida." },
+  { id: "gasto-impulso", area: "financas", keywords: ["impulso", "promocao", "oferta", "liquidacao", "sem precisar", "vontade do momento", "comprar por comprar"], verdict: "condicoes", lawId: null, reason: "Permitido com condições — regra das 24h: espere um dia antes de comprar por impulso. Se amanhã ainda fizer sentido, leve ao tribunal.", suggestion: "Anote o que quer comprar e o preço; se esquecer até amanhã, não precisava." },
+  { id: "reserva", area: "financas", keywords: ["reserva", "emergencia", "poupanca", "guardar dinheiro", "fundo"], verdict: "permitido", lawId: null, reason: "Permitido: guardar para a reserva é uma das melhores decisões — proteja esse dinheiro como se fosse uma conta a pagar.", suggestion: "Separe a reserva assim que o dinheiro entrar, antes de gastar com o resto." },
+  { id: "lazer", area: "financas", keywords: ["lazer", "cinema", "show", "passeio", "viagem"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: cabe no mês e não há dívida pendente nem conta atrasada? Então aproveite sem culpa.", suggestion: "Defina um teto para o lazer do mês antes de sair." },
+  { id: "emprestar", area: "financas", keywords: ["emprestar", "fiador", "avalista", "emprestar dinheiro"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: só empreste o que não vai fazer falta nas suas contas, com valor e prazo combinados por escrito.", suggestion: "Se o valor apertar o mês, a resposta é não — sem culpa." },
+  { id: "vender-carro", area: "financas", keywords: ["vender o carro", "vender carro"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: antes de vender, avalie o valor de mercado, o quanto você depende do carro e o que faria com o dinheiro.", suggestion: "Pesquise o preço em 3 lugares antes de fechar qualquer negócio." },
+  { id: "seguro-carro", area: "financas", keywords: ["seguro", "seguro do carro", "protecao veicular"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: compare o valor mensal com a cota do carro e veja se cabe sem apertar o mês.", suggestion: "Peça 3 orçamentos antes de contratar." },
+  { id: "material-estudo", area: "estudos", keywords: ["apostila", "livro", "material", "caderno", "material de estudo"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: se couber no orçamento do mês, o material de estudo é investimento — mas confira antes se já não tem o mesmo conteúdo de graça.", suggestion: "Procure primeiro na biblioteca, no aplicativo e nos materiais que você já tem." },
+  { id: "curso-pago", area: "estudos", keywords: ["curso pago", "curso", "cursinho", "mentoria", "aula particular", "curso online"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: confira o valor, o prazo e se cabe no orçamento do mês. Curso bom é o que você termina.", suggestion: "Veja se o curso tem aula grátis antes de pagar." },
+  { id: "curso-gratuito", area: "estudos", keywords: ["curso gratis", "gratuito", "aula gratis", "curso de graca"], verdict: "permitido", lawId: null, reason: "Permitido: curso gratuito não pesa no bolso — comece hoje e marque o progresso em Estudos.", suggestion: "Defina um horário fixo por dia para o curso." },
+  { id: "tempo-estudo", area: "estudos", keywords: ["horas de estudo", "estudar mais", "madrugar", "virar a noite", "estudar a noite"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: constância vale mais que maratona — estude em blocos de 25 minutos e durma bem, porque virar a noite cobra no dia seguinte.", suggestion: "Use o temporizador de Estudos: 25 minutos de foco e 5 de pausa." },
+  { id: "distracao", area: "estudos", keywords: ["celular", "rede social", "distracao", "procrastinar", "tiktok", "instagram", "rolar o feed"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: use o timer de foco — 25 minutos sem celular e 5 de pausa. A distração não é falta de força, é falta de barreira.", suggestion: "Deixe o celular em outro cômodo durante o bloco de estudo." },
+  { id: "folga-estudo", area: "estudos", keywords: ["faltar", "pular o estudo", "folga", "descansar", "dia de folga"], verdict: "permitido", lawId: null, reason: "Permitido: descansar também é estudar — sem culpa e sem perder ponto. Volte amanhã no ritmo.", suggestion: "Aproveite a folga para dormir bem e recarregar." },
+  { id: "simulado", area: "estudos", keywords: ["simulado", "prova", "revisao", "questoes", "fazer questoes"], verdict: "permitido", lawId: null, reason: "Permitido: questões e simulados são o treino que mais aproxima da aprovação — faça um pouco todo dia.", suggestion: "Depois do simulado, revise só os erros: é ali que está o aprendizado." },
+  { id: "inscricao-concurso", area: "estudos", keywords: ["inscricao", "taxa do concurso", "edital", "concurso"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: confira o edital, o prazo e a taxa antes de pagar. Se estiver dentro do orçamento, inscreva-se.", suggestion: "Anote a data da prova e o prazo de inscrição no calendário." },
+  { id: "estudar-doente", area: "estudos", keywords: ["doente", "cansado", "dor de cabeca", "febre", "gripe"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: descansar hoje é cuidar do estudo de amanhã. Se piorar, procure um médico — saúde primeiro.", suggestion: "Um cochilo de 20 minutos vale mais que 2 horas de estudo cansado." }
+];
+const TRIBUNAL_GENERIC_KEYWORDS = ["beber", "bebida"];
+function tribunalNormalizeText(text) {
+  if (typeof text !== "string") return "";
+  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+function tribunalParseAmountCents(text) {
+  if (typeof text !== "string") return null;
+  const match = text.match(/r\$\s*([\d]{1,3}(?:\.[\d]{3})*(?:,[\d]{1,2})?|[\d]+(?:,[\d]{1,2})?)|([\d]{1,3}(?:\.[\d]{3})*(?:,[\d]{1,2})?|[\d]+(?:,[\d]{1,2})?)\s*reais/i);
+  if (!match) return null;
+  const raw = (match[1] || match[2]).replace(/\./g, "").replace(",", ".");
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100);
+}
+function tribunalCauseScore(entry, normalizedQuestion) {
+  if (!entry || !Array.isArray(entry.keywords) || !normalizedQuestion) return { score: 0, matched: [] };
+  let score = 0;
+  const matched = [];
+  for (const keyword of entry.keywords) {
+    const clean = tribunalNormalizeText(keyword);
+    if (!clean) continue;
+    const words = clean.split(" ").map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    words[words.length - 1] += "s?";
+    const pattern = new RegExp(`\\b${words.join("\\s+")}\\b`);
+    if (pattern.test(normalizedQuestion)) {
+      const weight = clean.includes(" ") ? 2 : 1;
+      score += weight;
+      matched.push(clean);
+    }
+  }
+  if (matched.length && matched.every((item) => TRIBUNAL_GENERIC_KEYWORDS.includes(item))) return { score: 0, matched: [] };
+  return { score, matched };
+}
+function tribunalPrecedentScore(caseRecord, normalizedQuestion) {
+  if (!caseRecord || typeof caseRecord.description !== "string" || !normalizedQuestion) return 0;
+  const stop = new Set(["posso", "usar", "para", "uma", "que", "como", "por", "com", "sem", "mais", "isso", "hoje", "fazer", "quero", "saber", "pode", "devo", "vou", "uma", "meu", "minha", "ser", "ter", "dos", "das", "aos", "nas", "nos"]);
+  const words = (text) => [...new Set(tribunalNormalizeText(text).split(" ").filter((word) => word.length >= 3 && !stop.has(word)))];
+  const questionWords = words(normalizedQuestion);
+  const caseWords = new Set(words(caseRecord.description));
+  return questionWords.filter((word) => caseWords.has(word)).length;
+}
+function tribunalAskJudge(question, context) {
+  const text = typeof question === "string" ? question.trim() : "";
+  const ctx = context && typeof context === "object" ? context : {};
+  const today = typeof ctx.today === "string" ? ctx.today : "";
+  const laws = Array.isArray(ctx.laws) ? ctx.laws : tribunalDefaultLaws();
+  const normalized = tribunalNormalizeText(text);
+  const empty = { matched: false, source: null, entryId: null, verdict: null, reason: "Preciso de mais detalhes — leve ao tribunal como caso, descrevendo o que é, quando e quanto custa, que o juiz decide.", suggestion: "", prefill: text };
+  if (!normalized) return empty;
+  let best = null;
+  for (const entry of TRIBUNAL_CAUSES) {
+    const result = tribunalCauseScore(entry, normalized);
+    if (result.score <= 0) continue;
+    const ratio = entry.keywords.length ? result.matched.length / entry.keywords.length : 0;
+    if (!best || result.score > best.score || (result.score === best.score && ratio > best.ratio)) {
+      best = { entry, score: result.score, ratio, matched: result.matched };
+    }
+  }
+  let bestPrecedent = null;
+  const precedents = Array.isArray(ctx.precedents) ? ctx.precedents : [];
+  for (const caseRecord of precedents) {
+    const score = tribunalPrecedentScore(caseRecord, normalized);
+    if (score >= 2 && (!bestPrecedent || score > bestPrecedent.score)) bestPrecedent = { caseRecord, score };
+  }
+  if (!best && !bestPrecedent) return empty;
+  if (bestPrecedent && (!best || bestPrecedent.score > best.score)) {
+    const precedent = bestPrecedent.caseRecord;
+    return { matched: true, source: "precedente", entryId: null, verdict: precedent.verdict, reason: `Pela jurisprudência do tribunal: num caso parecido ("${precedent.description}"), o veredito foi ${tribunalVerdictLabel(precedent.verdict)}. ${precedent.reason || ""}`.trim(), suggestion: "", prefill: text };
+  }
+  const entry = best.entry;
+  if (entry.id === "carro-cota") {
+    const amountCents = tribunalParseAmountCents(text);
+    if (amountCents === null) {
+      return { matched: true, source: "causa", entryId: entry.id, verdict: "condicoes", reason: "Para julgar a compra do carro eu preciso do valor: diga quanto custa e leve ao tribunal como caso, que eu confiro a cota do mês.", suggestion: "", prefill: text };
+    }
+    const judged = tribunalJudgeCase({ type: "carro", amountCents }, ctx);
+    return { matched: true, source: "causa", entryId: entry.id, verdict: judged.verdict, reason: judged.reason, suggestion: "", prefill: text };
+  }
+  if (entry.area === "bebidas" && entry.verdict === "negado") {
+    const law = laws.find((item) => item.id === TRIBUNAL_ALCOHOL_LAW_ID);
+    if (!law || tribunalLawStatus(law, today) !== "ativa") {
+      return { matched: true, source: "causa", entryId: entry.id, verdict: "condicoes", reason: "A lei do álcool zero já venceu. Antes de decidir, reflita: o que mudou desde que ela foi criada? Se a vontade for forte, fale com alguém de confiança primeiro.", suggestion: "", prefill: text };
+    }
+    return { matched: true, source: "causa", entryId: entry.id, verdict: "negado", lawId: law.id, reason: entry.reason, suggestion: entry.suggestion || "", prefill: text };
+  }
+  return { matched: true, source: "causa", entryId: entry.id, verdict: entry.verdict, lawId: entry.lawId || null, reason: entry.reason, suggestion: entry.suggestion || "", prefill: text };
+}
 function tribunalBreachMeasure(lawId, date) {
   const dayNumber = bemestarDayNumber(date);
   const index = dayNumber === null ? 0 : ((dayNumber % TRIBUNAL_CORRECTIVE_MEASURES.length) + TRIBUNAL_CORRECTIVE_MEASURES.length) % TRIBUNAL_CORRECTIVE_MEASURES.length;
@@ -1884,7 +2009,7 @@ function tribunalCaseDateLabel(caseRecord) {
   return tribunalFormatDate(caseRecord.createdAt.slice(0, 10));
 }
 function initialTribunalData() {
-  return { version: 1, laws: tribunalDefaultLaws(), cases: [], breaches: [] };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [] };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -1908,7 +2033,14 @@ function normalizeTribunalData(value) {
     what: cleanText(item.what, 280), measureId: typeof item.measureId === "string" ? item.measureId.slice(0, 80) : "",
     measureTitle: cleanText(item.measureTitle, 120), dueDate: isDate(item.dueDate) ? item.dueDate : "", done: item.done === true
   })) : [];
-  return { version: 1, laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches };
+  // updatedAt é o carimbo da última escrita, usado pela sincronização da
+  // Fase 12 (última escrita vence). Dados da Fase 9/11 não têm o campo:
+  // se já há conteúdo local, carimba com agora, para o conteúdo que já
+  // existe não perder para uma cópia vazia do servidor. Dado vazio ou
+  // inválido volta para o padrão, com updatedAt null.
+  const rawUpdatedAt = typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt)) ? value.updatedAt : null;
+  const hasLegacyContent = Array.isArray(value.laws) || Array.isArray(value.cases) || Array.isArray(value.breaches);
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches };
 }
 function loadTribunalData() {
   try {
@@ -1917,13 +2049,183 @@ function loadTribunalData() {
     return normalizeTribunalData(JSON.parse(raw));
   } catch { return initialTribunalData(); }
 }
-function saveTribunalData() {
+function persistTribunalData() {
   try { localStorage.setItem(TRIBUNAL_STORAGE_KEY, JSON.stringify(tribunalData)); return true; }
   catch (error) { console.error("Não foi possível salvar os dados do Tribunal.", error); showToast("Não foi possível salvar os dados do Tribunal neste dispositivo."); return false; }
+}
+function saveTribunalData() {
+  // Toda mudança local carimba a hora: é o updatedAt que decide a
+  // última escrita na sincronização da Fase 12.
+  tribunalData.updatedAt = new Date().toISOString();
+  if (!persistTribunalData()) return false;
+  tribunalSyncDirty = true;
+  tribunalScheduleSyncUpload();
+  return true;
 }
 let tribunalData = loadTribunalData();
 function tribunalUid() {
   return crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+// Fase 12 — sincronização do Tribunal pelo Supabase.
+// Regra de mesclagem (última escrita vence, por updatedAt):
+// - sem login ou sem conexão: fica o local, sem tentar a rede;
+// - sem cópia no servidor: envia o local;
+// - servidor mais novo: usa o servidor; local mais novo: envia o local;
+// - empate: fica o local, sem enviar nada.
+// local e remote são { data, updatedAt }; remote é null quando não há
+// linha no servidor. options é { loggedIn, online }.
+function tribunalResolveSync(local, remote, options) {
+  const opts = options && typeof options === "object" ? options : {};
+  const localState = local && typeof local === "object" ? local : { data: initialTribunalData(), updatedAt: null };
+  const localTime = Number.isFinite(Date.parse(localState.updatedAt || "")) ? Date.parse(localState.updatedAt) : 0;
+  if (opts.loggedIn === false) return { action: "keep-local", data: localState.data, updatedAt: localState.updatedAt, reason: "logged-out" };
+  if (opts.online === false) return { action: "keep-local", data: localState.data, updatedAt: localState.updatedAt, reason: "offline" };
+  if (!remote) return { action: "upload-local", data: localState.data, updatedAt: localState.updatedAt, reason: "no-remote" };
+  const remoteTime = Number.isFinite(Date.parse(remote.updatedAt || "")) ? Date.parse(remote.updatedAt) : 0;
+  if (remoteTime > localTime) return { action: "use-remote", data: remote.data, updatedAt: remote.updatedAt, reason: "remote-newer" };
+  if (localTime > remoteTime) return { action: "upload-local", data: localState.data, updatedAt: localState.updatedAt, reason: "local-newer" };
+  return { action: "keep-local", data: localState.data, updatedAt: localState.updatedAt, reason: "equal" };
+}
+const TRIBUNAL_SYNC_MIN_INTERVAL_MS = 30000;
+const TRIBUNAL_SYNC_DEBOUNCE_MS = 2000;
+let tribunalSyncStatus = "local";
+let tribunalSyncLastAt = null;
+let tribunalSyncDirty = false;
+let tribunalSyncLastUploadAt = 0;
+let tribunalSyncUploadTimer = null;
+let tribunalSyncInFlight = false;
+function tribunalSyncStatusText() {
+  if (tribunalSyncStatus === "synced" && tribunalSyncLastAt) return "Sincronizado às " + tribunalSyncLastAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  if (tribunalSyncStatus === "syncing") return "Sincronizando…";
+  if (tribunalSyncStatus === "pending") return "Alterações salvas neste aparelho — sincronizando…";
+  if (tribunalSyncStatus === "offline") return "Sem conexão — salvo só aqui";
+  if (tribunalSyncStatus === "unavailable") return "Sincronização indisponível — a tabela do Tribunal ainda não foi criada no Supabase";
+  if (tribunalSyncStatus === "error") return "Não foi possível sincronizar — salvo só aqui";
+  return "Só neste aparelho — entre na conta para sincronizar";
+}
+function renderTribunalSyncStatus() {
+  const status = byId("tribunal-sync-status");
+  if (!status) return;
+  status.textContent = tribunalSyncStatusText();
+  const button = byId("tribunal-sync-now");
+  if (button) button.disabled = tribunalSyncStatus === "syncing";
+}
+function tribunalSyncSetStatus(status) {
+  tribunalSyncStatus = status;
+  renderTribunalSyncStatus();
+}
+function tribunalSyncIsTableMissing(error) {
+  return Boolean(error) && error.code === "tribunal-sync-table-missing";
+}
+function tribunalScheduleSyncUpload() {
+  if (!cloudUser || typeof navigator !== "undefined" && !navigator.onLine) return;
+  if (tribunalSyncUploadTimer) return;
+  tribunalSyncSetStatus("pending");
+  const sinceLastUpload = Date.now() - tribunalSyncLastUploadAt;
+  const delay = sinceLastUpload >= TRIBUNAL_SYNC_MIN_INTERVAL_MS
+    ? TRIBUNAL_SYNC_DEBOUNCE_MS
+    : TRIBUNAL_SYNC_MIN_INTERVAL_MS - sinceLastUpload + TRIBUNAL_SYNC_DEBOUNCE_MS;
+  tribunalSyncUploadTimer = window.setTimeout(() => {
+    tribunalSyncUploadTimer = null;
+    tribunalSyncUploadNow();
+  }, delay);
+}
+async function tribunalSyncUploadNow() {
+  if (!cloudUser) { tribunalSyncSetStatus("local"); return false; }
+  if (typeof navigator !== "undefined" && !navigator.onLine) { tribunalSyncSetStatus("offline"); return false; }
+  if (tribunalSyncInFlight) return false;
+  tribunalSyncInFlight = true;
+  tribunalSyncSetStatus("syncing");
+  try {
+    const row = await window.supabaseApp.saveTribunalSync(cloudUser.id, tribunalData, tribunalData.updatedAt);
+    // O servidor carimba updated_at no update: adota o valor dele para o
+    // local e o servidor ficarem iguais e não reenviarem à toa.
+    if (row && typeof row.updated_at === "string") {
+      tribunalData.updatedAt = row.updated_at;
+      persistTribunalData();
+    }
+    tribunalSyncDirty = false;
+    tribunalSyncLastUploadAt = Date.now();
+    tribunalSyncLastAt = new Date();
+    tribunalSyncSetStatus("synced");
+    return true;
+  } catch (error) {
+    console.error("Não foi possível sincronizar o Tribunal.", error);
+    tribunalSyncSetStatus(tribunalSyncIsTableMissing(error) ? "unavailable" : "error");
+    return false;
+  } finally {
+    tribunalSyncInFlight = false;
+  }
+}
+// Sincronização completa: baixa, resolve pela regra de mesclagem e aplica.
+// Nunca joga erro para fora: sem login, sem conexão ou sem a migração, o
+// Tribunal continua funcionando só local.
+async function tribunalSyncNow(options) {
+  const manual = Boolean(options && options.manual);
+  if (!cloudUser) {
+    tribunalSyncSetStatus("local");
+    if (manual) showToast("Entre na sua conta para sincronizar o Tribunal.");
+    return false;
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    tribunalSyncSetStatus("offline");
+    if (manual) showToast("Sem conexão — os dados do Tribunal estão salvos só aqui.");
+    return false;
+  }
+  if (tribunalSyncInFlight) return false;
+  tribunalSyncInFlight = true;
+  tribunalSyncSetStatus("syncing");
+  try {
+    const remote = await window.supabaseApp.loadTribunalSync(cloudUser.id);
+    const decision = tribunalResolveSync(
+      { data: tribunalData, updatedAt: tribunalData.updatedAt },
+      remote ? { data: remote.data, updatedAt: remote.updated_at } : null,
+      { loggedIn: true, online: true }
+    );
+    if (decision.action === "use-remote") {
+      tribunalData = normalizeTribunalData(decision.data);
+      tribunalData.updatedAt = decision.updatedAt || tribunalData.updatedAt;
+      persistTribunalData();
+      tribunalSyncDirty = false;
+      renderTribunal();
+      if (manual) showToast("Tribunal atualizado com os dados da sua conta.", "success");
+    } else if (decision.action === "upload-local") {
+      const row = await window.supabaseApp.saveTribunalSync(cloudUser.id, tribunalData, tribunalData.updatedAt);
+      if (row && typeof row.updated_at === "string") {
+        tribunalData.updatedAt = row.updated_at;
+        persistTribunalData();
+      }
+      tribunalSyncDirty = false;
+      tribunalSyncLastUploadAt = Date.now();
+      if (manual) showToast("Tribunal sincronizado com a sua conta.", "success");
+    }
+    tribunalSyncLastAt = new Date();
+    tribunalSyncSetStatus("synced");
+    return true;
+  } catch (error) {
+    console.error("Não foi possível sincronizar o Tribunal.", error);
+    tribunalSyncSetStatus(tribunalSyncIsTableMissing(error) ? "unavailable" : "error");
+    if (manual) showToast("Não foi possível sincronizar agora — os dados estão salvos só aqui.");
+    return false;
+  } finally {
+    tribunalSyncInFlight = false;
+  }
+}
+function tribunalSyncOnLogin() {
+  tribunalSyncSetStatus("syncing");
+  tribunalSyncNow().catch((error) => console.error("Não foi possível sincronizar o Tribunal ao entrar.", error));
+}
+function tribunalSyncResetLocal() {
+  if (tribunalSyncUploadTimer) { window.clearTimeout(tribunalSyncUploadTimer); tribunalSyncUploadTimer = null; }
+  tribunalSyncDirty = false;
+  tribunalSyncLastAt = null;
+  tribunalSyncSetStatus("local");
+}
+function tribunalSyncFlush() {
+  // Última chance antes de fechar a aba: envia o que ainda está pendente.
+  if (!tribunalSyncDirty || !cloudUser) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return;
+  tribunalSyncUploadNow();
 }
 // Resumo filtrado: só o essencial de um olhar — humor de hoje, dias seguidos
 // sem álcool, se o check-in de hoje foi feito e as tarefas do dia. Gráficos
@@ -3525,6 +3827,7 @@ async function activateUser(user) {
   studyProgress.achievements.studyRemainderSeconds = studyTimeRemainderSeconds;
   studyCloudReady = true;
   syncSystemReminderActivityHeartbeat();
+  tribunalSyncOnLogin();
   if (!saved) await window.supabaseApp.saveStudyProgress(user.id, structuredClone(studyProgress));
   await window.financeApp?.setUser(user);
   await setCarUser(user);
@@ -3535,9 +3838,9 @@ async function activateUser(user) {
 async function initializeSupabase() {
   try {
     const client = await window.supabaseApp.getClient().catch(() => null);
-    if (!client) { setRealtimeStatusDisplay("local", "Somente neste dispositivo"); await window.financeApp?.setUser(null); return; }
+    if (!client) { setRealtimeStatusDisplay("local", "Somente neste dispositivo"); tribunalSyncResetLocal(); await window.financeApp?.setUser(null); return; }
     const session = await window.supabaseApp.getSession().catch(() => null);
-    if (session) await activateUser(session.user); else await window.financeApp?.setUser(null);
+    if (session) await activateUser(session.user); else { tribunalSyncResetLocal(); await window.financeApp?.setUser(null); }
   } catch (error) { console.error("Não foi possível iniciar a conexão com o Supabase.", error); setRealtimeStatus("error", "Não foi possível conectar ao Supabase"); showToast("Não foi possível conectar ao Supabase. Confira a configuração e tente novamente."); }
 }
 async function handleAccountClick() {
@@ -3559,6 +3862,7 @@ async function handleAccountClick() {
     studyTimeSeconds = studyProgress.achievements.studySeconds;
     studyTimeRemainderSeconds = studyProgress.achievements.studyRemainderSeconds;
     await window.financeApp?.setUser(null); await setCarUser(null); setAccountButton(); setRealtimeStatusDisplay("local", "Somente neste dispositivo"); renderStudy(); showToast("Você saiu da conta. Seu progresso local continua neste dispositivo.");
+    tribunalSyncResetLocal();
     syncStudyTimerState();
   } catch (error) { console.error("N?o foi poss?vel sair da conta.", error); showToast("N?o foi poss?vel sair da conta. Tente novamente."); }
 }
@@ -4709,6 +5013,7 @@ function tribunalCarContext(today) {
   return { today, laws: tribunalData.laws, carMonthSpentCents: spent, carMonthlyBudgetCents: carData.monthlyBudgetCents || 0 };
 }
 function renderTribunal() {
+  renderTribunalSyncStatus();
   const today = studyDateValue();
   byId("central-tribunal-summary").textContent = "O juiz está de plantão";
   const lawsList = byId("tribunal-laws-list");
@@ -4801,6 +5106,34 @@ function renderTribunal() {
     }
     breachesList.append(item);
   }
+}
+function submitTribunalAsk(event) {
+  event.preventDefault();
+  const today = studyDateValue();
+  const question = byId("tribunal-ask-question").value.trim();
+  if (!question) { showToast("Escreva sua pergunta para o juiz responder."); return; }
+  const result = tribunalAskJudge(question, { today, laws: tribunalData.laws, carMonthSpentCents: tribunalCarContext(today).carMonthSpentCents, carMonthlyBudgetCents: tribunalCarContext(today).carMonthlyBudgetCents, precedents: tribunalData.cases });
+  const answerBox = byId("tribunal-ask-answer");
+  answerBox.classList.remove("hidden");
+  byId("tribunal-ask-answer-title").textContent = result.matched ? `${tribunalVerdictLabel(result.verdict)}${result.source === "precedente" ? " — pela jurisprudência" : ""}` : "🤔 Preciso de mais detalhes";
+  byId("tribunal-ask-answer-reason").textContent = result.reason;
+  const suggestion = byId("tribunal-ask-answer-suggestion");
+  if (result.suggestion) {
+    suggestion.classList.remove("hidden");
+    suggestion.textContent = `💡 ${result.suggestion}`;
+  } else {
+    suggestion.classList.add("hidden");
+    suggestion.textContent = "";
+  }
+  const toCase = byId("tribunal-ask-to-case");
+  toCase.classList.toggle("hidden", result.matched);
+  toCase.onclick = () => {
+    byId("tribunal-case-type").value = "outro";
+    byId("tribunal-case-description").value = result.prefill;
+    byId("tribunal-case-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    byId("tribunal-case-description").focus();
+  };
+  if (result.matched) playFeedback("siren", [40, 60, 40]);
 }
 function submitTribunalCase(event) {
   event.preventDefault();
@@ -5779,11 +6112,13 @@ byId("finance-back-to-central").addEventListener("click", () => showSection("cen
 byId("car-back-to-central").addEventListener("click", () => showSection("central"));
 byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));
 byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));
+byId("tribunal-ask-form").addEventListener("submit", submitTribunalAsk);
 byId("tribunal-case-form").addEventListener("submit", submitTribunalCase);
 byId("tribunal-breach-form").addEventListener("submit", submitTribunalBreach);
 byId("tribunal-appeal-form").addEventListener("submit", submitTribunalAppeal);
 byId("tribunal-law-change-form").addEventListener("submit", submitTribunalLawChange);
 byId("tribunal-apply-pending").addEventListener("click", applyTribunalPendingChanges);
+byId("tribunal-sync-now").addEventListener("click", () => tribunalSyncNow({ manual: true }));
 byId("bemestar-checkin-form").addEventListener("submit", saveBemestarCheckin);
 byId("bemestar-trigger-form").addEventListener("submit", saveBemestarTrigger);
 byId("bemestar-alcohol-form").addEventListener("submit", saveBemestarAlcohol);
@@ -5882,9 +6217,9 @@ byId("sound-toggle").addEventListener("click", () => {
 startBrasiliaClock();
 setupAppInstallation();
 registerAppServiceWorker();
-window.addEventListener("offline", () => setRealtimeStatusDisplay("offline", "Sem conexão com a internet"));
+window.addEventListener("offline", () => { setRealtimeStatusDisplay("offline", "Sem conexão com a internet"); tribunalSyncSetStatus("offline"); });
 window.addEventListener("online", () => {
-  if (cloudUser) startRealtimeSync(cloudUser.id);
+  if (cloudUser) { startRealtimeSync(cloudUser.id); tribunalSyncNow(); }
   else setRealtimeStatusDisplay("local", "Somente neste dispositivo");
 });
 document.addEventListener("visibilitychange", () => {
@@ -5899,6 +6234,7 @@ window.addEventListener("focus", recordAppActivity);
 recordAppActivity();
 window.setInterval(() => { if (document.visibilityState === "visible") recordAppActivity(); }, ACTIVITY_HEARTBEAT_REMOTE_MIN_MS);
 window.addEventListener("pagehide", stopStudyTimer);
+window.addEventListener("pagehide", tribunalSyncFlush);
 initializeSupabase().then(() => {
   syncStudyTimerState();
   const systemReminder = new URLSearchParams(window.location.search).get("systemReminder");
