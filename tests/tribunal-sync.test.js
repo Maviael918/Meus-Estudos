@@ -20,6 +20,7 @@ const tribunal = new Function(
   lawIdSource + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
+  extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   extractFunction(app, "tribunalResolveSync") + ";" +
   "return { tribunalDefaultLaws, initialTribunalData, normalizeTribunalData, tribunalResolveSync };"

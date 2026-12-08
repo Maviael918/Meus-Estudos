@@ -1721,6 +1721,8 @@ function morningTelegramMessage(date, data) {
   if (tribunalReminder) lines.push(tribunalReminder);
   const hearingLine = tribunalHearingTodayLine(safeDate, data && typeof data === "object" && Array.isArray(data.hearings) ? data.hearings : []);
   if (hearingLine) lines.push(hearingLine);
+  const hearingDecision = tribunalHearingDecisionLine(safeDate, data && typeof data === "object" && Array.isArray(data.hearings) ? data.hearings : []);
+  if (hearingDecision) lines.push(hearingDecision);
   lines.push("🌿 Abra o Meus Estudos e marque as tarefas: https://maviael918.github.io/Meus-Estudos/");
   return lines.join("\n");
 }
@@ -2020,15 +2022,20 @@ function tribunalAppeal(caseRecord, argument, appealDate) {
     caseType: typeof caseRecord.type === "string" ? caseRecord.type : "outro",
     originalVerdict: caseRecord.verdict, argument: cleanArgument,
     appealDate: appealedOn, hearingDate, status: "aguardando",
-    decision: null, reason: "", externalReview: "", decidedAt: ""
+    decision: null, reason: "", externalReview: "", sources: "", jury: null, decidedAt: ""
   };
   const updatedCase = {
     ...caseRecord,
-    appeal: { argument: cleanArgument, hearingDate, status: "aguardando", outcome: null, reason: "", externalReview: "" }
+    appeal: { argument: cleanArgument, hearingDate, status: "aguardando", outcome: null, reason: "", externalReview: "", sources: "", jury: null }
   };
   return { ok: true, case: updatedCase, hearing };
 }
-function tribunalHoldHearing(hearing, caseRecord, decision, reason, externalReview, decidedDate) {
+// Fase 15 — o júri sorteado decide a audiência, não um juiz sozinho:
+// tribunalHoldHearing aceita `sources` (fontes consultadas, preenchidas
+// por quem realiza a audiência — o app não chama nenhuma API externa e
+// não inventa fontes) e `juryVotes` (os 5 votos do júri). Com júri, a
+// decisão final é a maioria do júri; sem júri, vale a decisão informada.
+function tribunalHoldHearing(hearing, caseRecord, decision, reason, externalReview, decidedDate, sources, juryVotes) {
   if (!hearing || typeof hearing !== "object" || hearing.status !== "aguardando") return { ok: false, error: "audiencia-ja-realizada" };
   if (!TRIBUNAL_HEARING_DECISIONS.includes(decision)) return { ok: false, error: "decisao-invalida" };
   if (typeof reason !== "string" || !reason.trim()) return { ok: false, error: "motivo-vazio" };
@@ -2036,11 +2043,20 @@ function tribunalHoldHearing(hearing, caseRecord, decision, reason, externalRevi
   const decidedOn = tribunalIsValidDate(decidedDate) ? decidedDate : new Date().toISOString().slice(0, 10);
   const cleanReason = reason.trim().slice(0, 400);
   const cleanExternal = typeof externalReview === "string" ? externalReview.trim().slice(0, 400) : "";
-  const finalVerdict = decision === "mantido" ? hearing.originalVerdict : decision;
-  const updatedHearing = { ...hearing, status: "realizada", decision, reason: cleanReason, externalReview: cleanExternal, decidedAt: decidedOn };
+  const cleanSources = typeof sources === "string" ? sources.trim().slice(0, 400) : "";
+  let finalDecision = decision;
+  let finalVerdict = decision === "mantido" ? hearing.originalVerdict : decision;
+  let jury = null;
+  if (Array.isArray(juryVotes) && juryVotes.length) {
+    const majority = tribunalMajorityVerdict(juryVotes);
+    finalVerdict = majority.verdict;
+    finalDecision = finalVerdict === hearing.originalVerdict ? "mantido" : finalVerdict;
+    jury = { votes: juryVotes.map((item) => ({ juror: item.juror, vote: item.vote, reason: typeof item.reason === "string" ? item.reason.slice(0, 280) : "" })), majority: majority.verdict, counts: majority.counts };
+  }
+  const updatedHearing = { ...hearing, status: "realizada", decision: finalDecision, reason: cleanReason, externalReview: cleanExternal, sources: cleanSources, jury, decidedAt: decidedOn };
   const updatedCase = {
     ...caseRecord, verdict: finalVerdict,
-    appeal: { ...(caseRecord.appeal || {}), status: "decidida", outcome: decision, reason: cleanReason, externalReview: cleanExternal }
+    appeal: { ...(caseRecord.appeal || {}), status: "decidida", outcome: finalDecision, reason: cleanReason, externalReview: cleanExternal, sources: cleanSources, jury }
   };
   return { ok: true, case: updatedCase, hearing: updatedHearing };
 }
@@ -2052,14 +2068,20 @@ function tribunalHearingTodayLine(date, hearings) {
   const title = short.length > 60 ? `${short.slice(0, 60).trimEnd()}…` : short;
   return `⚖️ Hoje tem audiência do tribunal sobre: ${title || "um caso seu"}.`;
 }
-function tribunalRequestLawChange(law, patch, now) {
+// Fase 15 — mudar a lei agora exige um motivo escrito, além das 24h de
+// reflexão. O pedido guarda o motivo, quem pediu ("você", sem nenhum dado
+// de outra pessoa) e quando; ao aplicar, o pedido vai para o histórico da
+// lei, visível no Tribunal.
+function tribunalRequestLawChange(law, patch, now, reason) {
   if (!law || typeof law !== "object") return null;
   const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  if (!cleanReason) return null;
   const cleanPatch = {};
   if (typeof patch.text === "string" && patch.text.trim()) cleanPatch.text = patch.text.trim().slice(0, 280);
   if (typeof patch.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(patch.endDate)) cleanPatch.endDate = patch.endDate;
   if (!Object.keys(cleanPatch).length) return null;
-  return { ...law, pendingChange: { patch: cleanPatch, requestedAt } };
+  return { ...law, pendingChange: { patch: cleanPatch, requestedAt, reason: cleanReason, requestedBy: "você" } };
 }
 function tribunalApplyPendingLawChanges(laws, now) {
   if (!Array.isArray(laws)) return [];
@@ -2070,15 +2092,376 @@ function tribunalApplyPendingLawChanges(laws, now) {
     const requestedAt = Date.parse(law.pendingChange.requestedAt);
     if (!Number.isFinite(requestedAt) || current - requestedAt < TRIBUNAL_LAW_CHANGE_COOLDOWN_MS) return law;
     const updated = { ...law, ...law.pendingChange.patch, pendingChange: null };
+    const history = Array.isArray(law.history) ? [...law.history] : [];
+    history.push({ requestedAt: law.pendingChange.requestedAt, requestedBy: typeof law.pendingChange.requestedBy === "string" ? law.pendingChange.requestedBy : "você", reason: typeof law.pendingChange.reason === "string" ? law.pendingChange.reason : "", appliedAt: new Date(current).toISOString(), patch: law.pendingChange.patch });
+    updated.history = history;
     return updated;
   });
+}
+// Fase 15 — Tribunal justo: ninguém é 100% o próprio juiz. O veredito
+// passa por uma banca de 3 (juiz, psicólogo e consultor de finanças),
+// pelos dois lados do argumento, pelo advogado do diabo, pela pontuação
+// por critérios, pelo teste da coerência e pela cabeça fria (o veredito
+// só aparece no dia seguinte). A audiência é decidida por um júri de 5.
+// Tudo continua na mesma chave meus-estudos-tribunal-v1, sem migração.
+const TRIBUNAL_BENCH = [
+  { id: "juiz", title: "Juiz", focus: "Aplica a lei escrita, sem emoção." },
+  { id: "psicologo", title: "Psicólogo", focus: "Olha o gatilho, a vontade e o momento emocional." },
+  { id: "consultor", title: "Consultor de Finanças", focus: "Olha o dinheiro e a cota do mês." }
+];
+const TRIBUNAL_JURY = [
+  { id: "disciplinado", title: "O disciplinado", focus: "Segue a lei e a rotina, sem exceção." },
+  { id: "cauteloso", title: "O cauteloso", focus: "Prefere esperar e colocar condições." },
+  { id: "amigo", title: "O amigo", focus: "Quer ver você bem, mas não passa a mão na cabeça." },
+  { id: "contador", title: "O contador", focus: "Só olha os números e a cota do mês." },
+  { id: "ja-passou", title: "Quem já passou pelo mesmo", focus: "Lembra como foi da última vez." }
+];
+const TRIBUNAL_CRITERIA_LABELS = { saude: "Risco para a saúde", custo: "Custo", gatilho: "Gatilho envolvido", urgencia: "Urgência" };
+function tribunalCriteriaScore(criteria) {
+  const safe = criteria && typeof criteria === "object" ? criteria : {};
+  const clamp = (value) => Number.isSafeInteger(value) ? Math.max(0, Math.min(3, value)) : 0;
+  const per = { saude: clamp(safe.saude), custo: clamp(safe.custo), gatilho: clamp(safe.gatilho), urgencia: clamp(safe.urgencia) };
+  return { per, total: per.saude + per.custo + per.gatilho + per.urgencia, max: 12 };
+}
+function tribunalMajorityVerdict(votes) {
+  const counts = { permitido: 0, negado: 0, condicoes: 0 };
+  const list = Array.isArray(votes) ? votes : [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const vote = item.vote;
+    if (counts[vote] !== undefined) counts[vote] += 1;
+  }
+  let best = "condicoes";
+  let bestCount = -1;
+  let tied = false;
+  for (const verdict of ["permitido", "negado", "condicoes"]) {
+    if (counts[verdict] > bestCount) { best = verdict; bestCount = counts[verdict]; tied = false; }
+    else if (counts[verdict] === bestCount) tied = true;
+  }
+  return { verdict: tied ? "condicoes" : best, counts, tied };
+}
+function tribunalBenchJudge(input, context) {
+  const safe = input && typeof input === "object" ? input : {};
+  const ctx = context && typeof context === "object" ? context : {};
+  const criteria = tribunalCriteriaScore(safe.criteria);
+  const base = tribunalJudgeCase(safe, ctx);
+  const type = typeof safe.type === "string" ? safe.type : "outro";
+  const amountCents = Number.isSafeInteger(safe.amountCents) && safe.amountCents >= 0 ? safe.amountCents : null;
+  const budget = Number.isSafeInteger(ctx.carMonthlyBudgetCents) && ctx.carMonthlyBudgetCents > 0 ? ctx.carMonthlyBudgetCents : null;
+  const spent = Number.isSafeInteger(ctx.carMonthSpentCents) && ctx.carMonthSpentCents >= 0 ? ctx.carMonthSpentCents : null;
+  const votes = [];
+  votes.push({ member: "juiz", vote: base.verdict, reason: base.reason });
+  let psychVote = "permitido";
+  let psychReason = "Sem gatilho claro neste caso — o momento parece calmo.";
+  if (type === "alcool") { psychVote = "negado"; psychReason = "Álcool com vontade no momento: o gatilho fala mais alto que a razão agora."; }
+  else if (criteria.per.gatilho >= 2) { psychVote = "negado"; psychReason = "Gatilho forte envolvido — decidir com a emoção alta costuma trazer arrependimento depois."; }
+  else if (criteria.per.gatilho === 1) { psychVote = "condicoes"; psychReason = "Há um gatilho leve — vale colocar uma condição para se proteger."; }
+  const diarySummary = tribunalDiaryTriggerSummary(Array.isArray(ctx.diary) ? ctx.diary : []);
+  if (diarySummary.topTrigger) psychReason += ` No diário, "${diarySummary.topTrigger.word}" apareceu ${diarySummary.topTrigger.count} vezes como gatilho nos últimos registros — é um padrão, não um dia isolado.`;
+  votes.push({ member: "psicologo", vote: psychVote, reason: psychReason });
+  let finVote = "permitido";
+  let finReason = "Sem custo relevante neste caso.";
+  if (amountCents !== null && budget !== null && spent !== null && spent + amountCents > budget) { finVote = "negado"; finReason = "O valor estoura a cota do mês."; }
+  else if (criteria.per.custo >= 2) { finVote = "condicoes"; finReason = "Custo alto para o mês — só vale com condição e anotado em Finanças."; }
+  else if (criteria.per.custo === 1) { finVote = "condicoes"; finReason = "Custo moderado — confira o saldo antes de fechar."; }
+  else if (amountCents !== null) { finReason = "O valor cabe no mês, se a cota permitir."; }
+  votes.push({ member: "consultor", vote: finVote, reason: finReason });
+  const majority = tribunalMajorityVerdict(votes);
+  let verdict = majority.verdict;
+  let criteriaInfluence = "";
+  if (criteria.total >= 8 && verdict === "permitido") { verdict = "condicoes"; criteriaInfluence = "A pontuação por critérios é alta, então o veredito foi endurecido para permitido com condições."; }
+  if (criteria.total >= 10 && verdict === "condicoes") { verdict = "negado"; criteriaInfluence = "A pontuação por critérios é muito alta, então o veredito foi endurecido para negado."; }
+  return { verdict, votes, criteria, criteriaInfluence, lawId: base.lawId || null, reason: base.reason };
+}
+function tribunalBothSides(input) {
+  const safe = input && typeof input === "object" ? input : {};
+  const argFor = typeof safe.argFor === "string" ? safe.argFor.trim() : "";
+  const argAgainst = typeof safe.argAgainst === "string" ? safe.argAgainst.trim() : "";
+  if (!argFor || !argAgainst) return { ok: false, error: "dois-lados" };
+  return { ok: true, argFor: argFor.slice(0, 280), argAgainst: argAgainst.slice(0, 280) };
+}
+// Os dois advogados (Fase 15c): o diabo é a voz da vontade — ele tenta
+// com a farra, o "só uma" e o "você merece". O anjo é a defesa — busca
+// a saúde, os objetivos, a família e o futuro, e rebate o diabo ponto a
+// ponto, usando o que ele escreveu quando estava calmo. No julgamento
+// os dois falam (primeiro o diabo, depois o anjo) e a banca decide
+// ouvindo os dois; o anjo nunca é substituído pelo diabo. O diabo
+// apresenta a tentação como argumento a ser vencido, nunca como
+// recomendação — o veredito final sempre pesa a saúde e as leis que ele
+// escreveu. No diário, cada um guarda o seu histórico: o diabo guarda
+// as tentações relatadas, o anjo guarda as vitórias e os motivos para
+// resistir — e cada um cita o próprio histórico na hora de falar.
+function tribunalDevilPoints(input) {
+  const safe = input && typeof input === "object" ? input : {};
+  const type = typeof safe.type === "string" ? safe.type : "outro";
+  if (type === "alcool") return [
+    { id: "so-uma", text: "Só uma — uma cerveja não é nada, ninguém fica bêbado com uma só." },
+    { id: "merece", text: "Você merece — trabalhou a semana toda, hoje é dia de relaxar." },
+    { id: "farra", text: "Todo mundo na farra está bebendo — ficar de fora é ficar fora da festa." },
+    { id: "ninguem-sabe", text: "Ninguém vai saber — é só um gole, não precisa contar para ninguém." }
+  ];
+  if (type === "carro" || type === "financas") return [
+    { id: "merece", text: "Você merece — trabalha tanto, pode se dar esse presente." },
+    { id: "parcela", text: "Parcela cabe — divide em 12x e nem sente no bolso." },
+    { id: "promocao", text: "A promoção acaba hoje — se não comprar agora, perde a chance." }
+  ];
+  return [
+    { id: "so-dessa-vez", text: "Só dessa vez — amanhã você volta ao normal." },
+    { id: "merece", text: "Você merece um descanso — ninguém aguenta viver de regra." }
+  ];
+}
+function tribunalDevilsAdvocate(input, context) {
+  const safe = input && typeof input === "object" ? input : {};
+  const ctx = context && typeof context === "object" ? context : {};
+  const type = typeof safe.type === "string" ? safe.type : "outro";
+  const pastCases = Array.isArray(ctx.pastCases) ? ctx.pastCases : [];
+  const breaches = Array.isArray(ctx.breaches) ? ctx.breaches : [];
+  const sameType = pastCases.filter((item) => item && typeof item === "object" && item.type === type);
+  const deniedBefore = sameType.filter((item) => item.verdict === "negado").length;
+  const points = tribunalDevilPoints(safe);
+  if (type === "alcool" && breaches.length) points.push({ id: "ja-quebrou", text: `Você já quebrou a lei ${breaches.length} ${breaches.length === 1 ? "vez" : "vezes"} e voltou — uma a mais não muda nada.` });
+  if (deniedBefore) points.push({ id: "juiz-nao-manda", text: `O tribunal já disse não ${deniedBefore} ${deniedBefore === 1 ? "vez" : "vezes"} — mas a lei é sua, e quem decide na hora é você.` });
+  const diary = Array.isArray(ctx.diary) ? ctx.diary : [];
+  const ownTemptations = diary.filter((item) => item && typeof item === "object" && (item.persona === "diabo" || item.kind === "vontade" || item.kind === "gatilho"));
+  const relevant = tribunalDiaryFindRelevant(ownTemptations, safe);
+  let diaryCitation = "";
+  if (relevant.length) {
+    const entry = relevant[0];
+    const day = typeof entry.date === "string" && entry.date ? tribunalFormatDate(entry.date) : "";
+    const quote = typeof entry.text === "string" ? entry.text.trim().slice(0, 120) : "";
+    diaryCitation = `Você mesmo me contou no dia ${day}: "${quote}" — então a vontade está aí. Aproveita.`;
+  }
+  const text = `Advogado do diabo (a voz da vontade — argumento a ser vencido, não recomendação): ${points.map((point) => point.text).join(" ")}${diaryCitation ? ` ${diaryCitation}` : ""}`;
+  return { points, text, diaryCitation };
+}
+function tribunalAngelDefense(input, context, devilPoints) {
+  const safe = input && typeof input === "object" ? input : {};
+  const ctx = context && typeof context === "object" ? context : {};
+  const type = typeof safe.type === "string" ? safe.type : "outro";
+  const rebuttalById = {
+    "so-uma": "“Só uma” já foi o começo das outras vezes — e a lei do álcool zero existe justamente para esse momento.",
+    "merece": "Você merece acordar bem amanhã: sem culpa, com a cabeça limpa e o controle nas mãos. O presente de verdade é o controle.",
+    "farra": "A festa continua sem a bebida — quem te quer bem não mede a sua diversão pelo copo. Leve sua bebida sem álcool e vá.",
+    "ninguem-sabe": "Você vai saber — e a lei foi escrita por você, quando estava calmo, para proteger você justamente agora.",
+    "parcela": "Parcela que “não se sente” é a que aperta no mês que vem. Confira a cota antes de fechar.",
+    "promocao": "Promoção que acaba hoje volta amanhã com outro nome. A regra das 24h vale: espere um dia.",
+    "so-dessa-vez": "“Só dessa vez” é a frase que abre a exceção — e exceção vira regra quando ninguém está olhando.",
+    "ja-quebrou": "Quebrar e voltar não apaga o custo: cada vez fica mais fácil quebrar de novo. É por isso que a lei não abre exceção.",
+    "juiz-nao-manda": "Quem decide na hora é você — e é por isso que você escreveu a lei quando estava calmo: para o você da vontade não decidir sozinho."
+  };
+  const points = Array.isArray(devilPoints) ? devilPoints : tribunalDevilPoints(safe);
+  const rebuttals = points.map((point) => ({ pointId: point.id, text: rebuttalById[point.id] || "Pense no amanhã: o que você ganha hoje vale o que pode custar depois?" }));
+  const laws = Array.isArray(ctx.laws) ? ctx.laws : tribunalDefaultLaws();
+  const today = typeof ctx.today === "string" ? ctx.today : "";
+  let lawLine = "Sua saúde, seus objetivos, sua família e o seu futuro valem mais que essa vontade de agora.";
+  if (type === "alcool") {
+    const law = laws.find((item) => item.id === TRIBUNAL_ALCOHOL_LAW_ID);
+    if (law && tribunalLawStatus(law, today) === "ativa") lawLine = `A ${law.title} diz: ${law.text} Vale até ${tribunalFormatDate(law.endDate)} — foi você quem escreveu, quando estava calmo.`;
+  }
+  const diary = Array.isArray(ctx.diary) ? ctx.diary : [];
+  const ownReasons = diary.filter((item) => item && typeof item === "object" && (item.persona === "anjo" || item.kind === "vitoria"));
+  const relevant = tribunalDiaryFindRelevant(ownReasons, safe);
+  let diaryLine = "";
+  if (relevant.length) {
+    const entry = relevant[0];
+    const day = typeof entry.date === "string" && entry.date ? tribunalFormatDate(entry.date) : "";
+    const quote = typeof entry.text === "string" ? entry.text.trim().slice(0, 120) : "";
+    diaryLine = ` No dia ${day} você escreveu para o anjo: "${quote}" — esse é o motivo para resistir.`;
+  }
+  const text = `Advogado anjo (a defesa — rebate o diabo ponto a ponto): ${rebuttals.map((item) => item.text).join(" ")} ${lawLine}${diaryLine}`;
+  return { rebuttals, text };
+}
+function tribunalBlindCaseText(input) {
+  const safe = input && typeof input === "object" ? input : {};
+  const description = typeof safe.description === "string" ? safe.description.trim() : "";
+  const typeLabels = { carro: "Compra do carro", alcool: "Álcool", financas: "Finanças", saude: "Saúde", outro: "Outro" };
+  const label = typeLabels[safe.type] || "Outro";
+  return `Caso de outra pessoa (${label}): ${description || "sem descrição"}. Julgue como se não fosse você.`;
+}
+function tribunalCompareBlind(blindVerdict, normalVerdict) {
+  const valid = ["permitido", "negado", "condicoes"];
+  const blind = valid.includes(blindVerdict) ? blindVerdict : null;
+  const normal = valid.includes(normalVerdict) ? normalVerdict : null;
+  if (!blind || !normal) return { same: false, note: "Veredito às cegas não registrado." };
+  if (blind === normal) return { same: true, note: "O veredito às cegas foi igual ao veredito normal — você julgaria outra pessoa do mesmo jeito." };
+  return { same: false, note: `Os vereditos diferem: às cegas foi ${tribunalVerdictLabel(blind)} e o normal foi ${tribunalVerdictLabel(normal)} — vale refletir por que você julgou diferente quando era você.` };
+}
+function tribunalSimilarCases(input, pastCases) {
+  const safe = input && typeof input === "object" ? input : {};
+  const cases = Array.isArray(pastCases) ? pastCases : [];
+  const description = typeof safe.description === "string" ? safe.description : "";
+  const normalized = tribunalNormalizeText(description);
+  return cases.filter((item) => {
+    if (!item || typeof item !== "object" || typeof item.description !== "string") return false;
+    if (item.type !== safe.type) return false;
+    return tribunalPrecedentScore(item, normalized) >= 2;
+  });
+}
+function tribunalCoherenceCheck(newVerdict, similarCases) {
+  const similar = Array.isArray(similarCases) ? similarCases : [];
+  const counts = { permitido: 0, negado: 0, condicoes: 0 };
+  for (const item of similar) if (item && counts[item.verdict] !== undefined) counts[item.verdict] += 1;
+  let majorityVerdict = null;
+  let majorityCount = 0;
+  for (const verdict of ["permitido", "negado", "condicoes"]) {
+    if (counts[verdict] > majorityCount) { majorityVerdict = verdict; majorityCount = counts[verdict]; }
+  }
+  const valid = ["permitido", "negado", "condicoes"].includes(newVerdict);
+  const differs = valid && majorityVerdict !== null && newVerdict !== majorityVerdict;
+  const note = similar.length
+    ? `Você já decidiu assim ${majorityCount} ${majorityCount === 1 ? "vez" : "vezes"} em ${similar.length} ${similar.length === 1 ? "caso parecido" : "casos parecidos"} — o veredito mais comum foi ${tribunalVerdictLabel(majorityVerdict)}.${differs ? " Este veredito é diferente: escreva por que mudou." : ""}`
+    : "Sem casos parecidos antes — este é o primeiro desse tipo.";
+  return { similarCount: similar.length, majorityVerdict, majorityCount, needsJustification: differs, note };
+}
+function tribunalIsVerdictRevealed(caseRecord, today) {
+  if (!caseRecord || typeof caseRecord !== "object") return false;
+  if (typeof caseRecord.voteDate !== "string" || !tribunalIsValidDate(caseRecord.voteDate)) return true;
+  if (typeof today !== "string" || !tribunalIsValidDate(today)) return false;
+  return today > caseRecord.voteDate;
+}
+function tribunalVerdictDisplay(caseRecord, today) {
+  if (tribunalIsVerdictRevealed(caseRecord, today)) return { revealed: true, label: tribunalVerdictLabel(caseRecord.verdict), reason: caseRecord.reason || "" };
+  return { revealed: false, label: "⏳ Veredito sai amanhã", reason: "Você já votou — o veredito só aparece amanhã, com a cabeça fria. Volte amanhã para conferir." };
+}
+function tribunalJuryVotes(caseInput, context) {
+  const safe = caseInput && typeof caseInput === "object" ? caseInput : {};
+  const ctx = context && typeof context === "object" ? context : {};
+  const type = typeof safe.type === "string" ? safe.type : "outro";
+  const original = ["permitido", "negado", "condicoes"].includes(safe.verdict) ? safe.verdict : "condicoes";
+  const amountCents = Number.isSafeInteger(safe.amountCents) && safe.amountCents >= 0 ? safe.amountCents : null;
+  const budget = Number.isSafeInteger(ctx.carMonthlyBudgetCents) && ctx.carMonthlyBudgetCents > 0 ? ctx.carMonthlyBudgetCents : null;
+  const spent = Number.isSafeInteger(ctx.carMonthSpentCents) && ctx.carMonthSpentCents >= 0 ? ctx.carMonthSpentCents : null;
+  const overBudget = amountCents !== null && budget !== null && spent !== null && spent + amountCents > budget;
+  const similar = tribunalSimilarCases(safe, Array.isArray(ctx.pastCases) ? ctx.pastCases : []);
+  const coherence = tribunalCoherenceCheck(original, similar);
+  const votes = [];
+  votes.push({ juror: "disciplinado", vote: original, reason: "A lei e o veredito anterior valem — mudar exige um motivo forte." });
+  let cautious = "condicoes";
+  let cautiousReason = "Na dúvida, melhor com condições do que solto.";
+  if (type === "alcool" && original === "negado") { cautious = "negado"; cautiousReason = "Com álcool, a cautela é não abrir exceção."; }
+  votes.push({ juror: "cauteloso", vote: cautious, reason: cautiousReason });
+  let friend = "permitido";
+  let friendReason = "Você merece um voto de confiança — desde que caiba no mês.";
+  if (type === "alcool") { friend = "condicoes"; friendReason = "Quero te ver bem: com álcool, só com uma condição clara e alguém de confiança por perto."; }
+  votes.push({ juror: "amigo", vote: friend, reason: friendReason });
+  let accountant = "permitido";
+  let accountantReason = "Os números do mês permitem.";
+  if (overBudget) { accountant = "negado"; accountantReason = "O valor estoura a cota do mês — não fecha na conta."; }
+  else if (amountCents !== null) { accountant = "condicoes"; accountantReason = "Cabe, mas só se for anotado em Finanças e não apertar o resto do mês."; }
+  votes.push({ juror: "contador", vote: accountant, reason: accountantReason });
+  let veteran = "condicoes";
+  let veteranReason = "Já vi esse filme: com condição, dá para tentar sem se expor tanto.";
+  if (coherence.majorityVerdict === "negado") { veteran = "negado"; veteranReason = "Da última vez que isso apareceu, o veredito foi negado — e foi o certo."; }
+  else if (coherence.majorityVerdict === "permitido") { veteran = "permitido"; veteranReason = "Casos parecidos já foram permitidos antes e deu certo."; }
+  votes.push({ juror: "ja-passou", vote: veteran, reason: veteranReason });
+  return votes;
+}
+function tribunalWeeklyReview(cases, weekStart, weekEnd) {
+  const list = Array.isArray(cases) ? cases : [];
+  const start = typeof weekStart === "string" ? weekStart : "";
+  const end = typeof weekEnd === "string" ? weekEnd : "";
+  const inWeek = list.filter((item) => {
+    if (!item || typeof item !== "object" || typeof item.createdAt !== "string") return false;
+    const day = item.createdAt.slice(0, 10);
+    return (!start || day >= start) && (!end || day <= end);
+  });
+  const flags = [];
+  for (const item of inWeek) {
+    const similar = tribunalSimilarCases(item, inWeek.filter((other) => other !== item));
+    const coherence = tribunalCoherenceCheck(item.verdict, similar);
+    if (coherence.needsJustification) flags.push({ caseId: item.id, reason: `Veredito diferente dos ${coherence.similarCount} casos parecidos (o mais comum foi ${tribunalVerdictLabel(coherence.majorityVerdict)})${item.coherenceJustification ? " — justificativa registrada." : " — sem justificativa escrita."}` });
+    const score = tribunalCriteriaScore(item.criteria);
+    if (item.verdict === "permitido" && score.total >= 8) flags.push({ caseId: item.id, reason: `Permitido apesar da pontuação alta por critérios (${score.total}/12) — vale revisar com alguém de confiança.` });
+  }
+  return { cases: inWeek, flags };
+}
+function tribunalHearingDecisionLine(date, hearings) {
+  if (!tribunalIsValidDate(date) || !Array.isArray(hearings)) return "";
+  const decided = hearings.find((item) => item && typeof item === "object" && item.status === "realizada" && item.decidedAt === date);
+  if (!decided) return "";
+  const short = typeof decided.caseDescription === "string" ? decided.caseDescription.trim() : "";
+  const title = short.length > 60 ? `${short.slice(0, 60).trimEnd()}…` : short;
+  const verdict = decided.decision === "mantido" ? decided.originalVerdict : decided.decision;
+  return `⚖️ Audiência decidida: ${title || "um caso seu"} — ${tribunalVerdictLabel(verdict)}.`;
+}
+// Diário do tribunal (Fase 15b): todo dia ele escreve em poucas linhas
+// o que aconteceu e marca com qual persona está falando. O diário viaja
+// junto com o resto do Tribunal na mesma chave
+// meus-estudos-tribunal-v1 e na mesma tabela tribunal_sync da Fase 12 —
+// sem migração nova: a tabela já guarda o estado inteiro em JSON, então
+// o diário sincroniza pelo login dele, com RLS owner-only, e funciona só
+// local quando não há conta, conexão ou migração. Os logs de Bem-estar
+// continuam local-only e nunca entram no diário. As personas usam o
+// diário na hora de julgar: o advogado do diabo cita o que ele mesmo
+// escreveu, o psicólogo aponta os gatilhos que se repetem.
+function tribunalDiaryAdd(entries, input, today) {
+  const list = Array.isArray(entries) ? entries : [];
+  const safe = input && typeof input === "object" ? input : {};
+  const text = typeof safe.text === "string" ? safe.text.trim().slice(0, 280) : "";
+  if (!text) return { ok: false, error: "texto-vazio" };
+  const personas = ["todas", "diabo", "anjo", "juiz", "psicologo", "consultor"];
+  const kinds = ["vontade", "gatilho", "vitoria", "deslize", "gasto", "estudo", "outro"];
+  const persona = personas.includes(safe.persona) ? safe.persona : "todas";
+  const kind = kinds.includes(safe.kind) ? safe.kind : "outro";
+  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10));
+  const entry = { id: `diario-${Date.now()}-${Math.random().toString(16).slice(2)}`, date, createdAt: new Date().toISOString(), persona, kind, text };
+  return { ok: true, entry, entries: [...list, entry] };
+}
+function tribunalDiarySearch(entries, query) {
+  const list = Array.isArray(entries) ? entries : [];
+  const byDate = (a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  const text = typeof query === "string" ? query.trim() : "";
+  if (!text) return [...list].sort(byDate);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return list.filter((item) => item && typeof item === "object" && item.date === text).sort(byDate);
+  const words = tribunalNormalizeText(text).split(" ").filter((word) => word.length >= 3);
+  if (!words.length) return [];
+  return list.filter((item) => {
+    if (!item || typeof item !== "object" || typeof item.text !== "string") return false;
+    const haystack = tribunalNormalizeText(item.text);
+    return words.every((word) => haystack.includes(word));
+  }).sort(byDate);
+}
+function tribunalDiaryFindRelevant(entries, input) {
+  const list = Array.isArray(entries) ? entries : [];
+  const safe = input && typeof input === "object" ? input : {};
+  const description = typeof safe.description === "string" ? safe.description : "";
+  const normalized = tribunalNormalizeText(description);
+  const scored = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object" || typeof item.text !== "string") continue;
+    const score = tribunalPrecedentScore({ description: item.text }, normalized);
+    if (score >= 2) scored.push({ entry: item, score });
+  }
+  scored.sort((a, b) => b.score - a.score || String(b.entry.date || "").localeCompare(String(a.entry.date || "")));
+  return scored.map((item) => item.entry);
+}
+function tribunalDiaryTriggerSummary(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const byKind = {};
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const kind = typeof item.kind === "string" ? item.kind : "outro";
+    byKind[kind] = (byKind[kind] || 0) + 1;
+  }
+  const stop = new Set(["para", "com", "quando", "depois", "muito", "hoje", "ontem", "fiquei", "estava", "senti", "vontade", "gatilho", "isso", "essa", "esse", "foi", "ter", "ser"]);
+  const counts = {};
+  for (const item of list) {
+    if (!item || typeof item !== "object" || (item.kind !== "gatilho" && item.kind !== "vontade") || typeof item.text !== "string") continue;
+    const words = tribunalNormalizeText(item.text).split(" ").filter((word) => word.length >= 4 && !stop.has(word));
+    for (const word of new Set(words)) counts[word] = (counts[word] || 0) + 1;
+  }
+  let topTrigger = null;
+  for (const word of Object.keys(counts)) {
+    if (counts[word] >= 2 && (!topTrigger || counts[word] > topTrigger.count)) topTrigger = { word, count: counts[word] };
+  }
+  return { total: list.length, byKind, topTrigger };
 }
 function tribunalCaseDateLabel(caseRecord) {
   if (!caseRecord || typeof caseRecord.createdAt !== "string") return "";
   return tribunalFormatDate(caseRecord.createdAt.slice(0, 10));
 }
 function initialTribunalData() {
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [] };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [] };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -2088,13 +2471,28 @@ function normalizeTribunalData(value) {
   const cleanLaws = Array.isArray(value.laws) ? value.laws.filter((item) => item && typeof item === "object" && cleanId(item) && isDate(item.startDate) && isDate(item.endDate)).map((item) => ({
     id: cleanId(item), title: cleanText(item.title, 80) || "Lei", text: cleanText(item.text, 280), reason: cleanText(item.reason, 140),
     startDate: item.startDate, endDate: item.endDate, status: item.status === "expirada" ? "expirada" : "ativa",
-    pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt } : null
+    pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt, reason: cleanText(item.pendingChange.reason, 280), requestedBy: typeof item.pendingChange.requestedBy === "string" ? item.pendingChange.requestedBy.slice(0, 80) : "você" } : null,
+    history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {} })) : []
   })) : [];
   const cleanCases = Array.isArray(value.cases) ? value.cases.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
     id: cleanId(item), type: ["carro", "alcool", "financas", "saude", "outro"].includes(item.type) ? item.type : "outro",
     description: cleanText(item.description, 280), amountCents: Number.isSafeInteger(item.amountCents) && item.amountCents >= 0 ? item.amountCents : null,
     createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "", verdict: ["permitido", "negado", "condicoes"].includes(item.verdict) ? item.verdict : "condicoes",
     reason: cleanText(item.reason, 400), lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : null,
+    argFor: cleanText(item.argFor, 280), argAgainst: cleanText(item.argAgainst, 280),
+    criteria: item.criteria && typeof item.criteria === "object" ? tribunalCriteriaScore(item.criteria).per : { saude: 0, custo: 0, gatilho: 0, urgencia: 0 },
+    criteriaTotal: Number.isSafeInteger(item.criteriaTotal) ? item.criteriaTotal : tribunalCriteriaScore(item.criteria).total,
+    votes: Array.isArray(item.votes) ? item.votes.filter((vote) => vote && typeof vote === "object" && ["permitido", "negado", "condicoes"].includes(vote.vote)).map((vote) => ({ member: typeof vote.member === "string" ? vote.member.slice(0, 40) : "", vote: vote.vote, reason: cleanText(vote.reason, 400) })) : [],
+    criteriaInfluence: cleanText(item.criteriaInfluence, 280),
+    devilTemptation: cleanText(item.devilTemptation, 400) || cleanText(item.devilsAdvocate, 400),
+    angelDefense: cleanText(item.angelDefense, 400),
+    blindMode: item.blindMode === true,
+    blindVerdict: ["permitido", "negado", "condicoes"].includes(item.blindVerdict) ? item.blindVerdict : null,
+    trustedPerson: cleanText(item.trustedPerson, 80),
+    voteDate: isDate(item.voteDate) ? item.voteDate : "",
+    coherenceJustification: cleanText(item.coherenceJustification, 280),
+    coherenceNote: cleanText(item.coherenceNote, 400),
+    diaryCitations: Array.isArray(item.diaryCitations) ? item.diaryCitations.filter((entry) => entry && typeof entry === "object").map((entry) => ({ entryId: typeof entry.entryId === "string" ? entry.entryId.slice(0, 80) : "", date: isDate(entry.date) ? entry.date : "", text: cleanText(entry.text, 280) })) : [],
     appeal: item.appeal && typeof item.appeal === "object" ? {
       argument: cleanText(item.appeal.argument, 280),
       outcome: ["mantido", "condicoes", "permitido"].includes(item.appeal.outcome) ? item.appeal.outcome : null,
@@ -2104,7 +2502,9 @@ function normalizeTribunalData(value) {
       // até a audiência.
       status: item.appeal.status === "aguardando" ? "aguardando" : "decidida",
       hearingDate: isDate(item.appeal.hearingDate) ? item.appeal.hearingDate : "",
-      externalReview: cleanText(item.appeal.externalReview, 400)
+      externalReview: cleanText(item.appeal.externalReview, 400),
+      sources: cleanText(item.appeal.sources, 400),
+      jury: item.appeal.jury && typeof item.appeal.jury === "object" ? { votes: Array.isArray(item.appeal.jury.votes) ? item.appeal.jury.votes.filter((vote) => vote && typeof vote === "object").map((vote) => ({ juror: typeof vote.juror === "string" ? vote.juror.slice(0, 40) : "", vote: ["permitido", "negado", "condicoes"].includes(vote.vote) ? vote.vote : "condicoes", reason: cleanText(vote.reason, 280) })) : [], majority: ["permitido", "negado", "condicoes"].includes(item.appeal.jury.majority) ? item.appeal.jury.majority : null, counts: item.appeal.jury.counts && typeof item.appeal.jury.counts === "object" ? item.appeal.jury.counts : null } : null
     } : null
   })) : [];
   const cleanBreaches = Array.isArray(value.breaches) ? value.breaches.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
@@ -2122,6 +2522,8 @@ function normalizeTribunalData(value) {
     status: item.status === "realizada" ? "realizada" : "aguardando",
     decision: ["mantido", "condicoes", "permitido"].includes(item.decision) ? item.decision : null,
     reason: cleanText(item.reason, 400), externalReview: cleanText(item.externalReview, 400),
+    sources: cleanText(item.sources, 400),
+    jury: item.jury && typeof item.jury === "object" ? { votes: Array.isArray(item.jury.votes) ? item.jury.votes.filter((vote) => vote && typeof vote === "object").map((vote) => ({ juror: typeof vote.juror === "string" ? vote.juror.slice(0, 40) : "", vote: ["permitido", "negado", "condicoes"].includes(vote.vote) ? vote.vote : "condicoes", reason: cleanText(vote.reason, 280) })) : [], majority: ["permitido", "negado", "condicoes"].includes(item.jury.majority) ? item.jury.majority : null, counts: item.jury.counts && typeof item.jury.counts === "object" ? item.jury.counts : null } : null,
     decidedAt: isDate(item.decidedAt) ? item.decidedAt : ""
   })) : [];
   // updatedAt é o carimbo da última escrita, usado pela sincronização da
@@ -2131,7 +2533,14 @@ function normalizeTribunalData(value) {
   // inválido volta para o padrão, com updatedAt null.
   const rawUpdatedAt = typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt)) ? value.updatedAt : null;
   const hasLegacyContent = Array.isArray(value.laws) || Array.isArray(value.cases) || Array.isArray(value.breaches) || Array.isArray(value.hearings);
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings };
+  const cleanDiary = Array.isArray(value.diary) ? value.diary.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
+    id: cleanId(item), date: isDate(item.date) ? item.date : "",
+    createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "",
+    persona: ["todas", "diabo", "anjo", "juiz", "psicologo", "consultor"].includes(item.persona) ? item.persona : "todas",
+    kind: ["vontade", "gatilho", "vitoria", "deslize", "gasto", "estudo", "outro"].includes(item.kind) ? item.kind : "outro",
+    text: cleanText(item.text, 280)
+  })) : [];
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary };
 }
 function loadTribunalData() {
   try {
@@ -5103,6 +5512,30 @@ function tribunalCarContext(today) {
   const spent = carData.records.filter((record) => record.date?.slice(0, 7) === month && record.status === "paid").reduce((total, record) => total + Number(record.amountCents || 0), 0);
   return { today, laws: tribunalData.laws, carMonthSpentCents: spent, carMonthlyBudgetCents: carData.monthlyBudgetCents || 0 };
 }
+let tribunalCurrentJury = [];
+let tribunalDiarySearchQuery = "";
+function tribunalBenchVotesElement(votes) {
+  const list = document.createElement("ul");
+  list.className = "tribunal-votes";
+  for (const vote of votes) {
+    const member = TRIBUNAL_BENCH.find((entry) => entry.id === vote.member);
+    const voteItem = document.createElement("li");
+    voteItem.textContent = `${member ? member.title : vote.member}: ${tribunalVerdictLabel(vote.vote)} — ${vote.reason}`;
+    list.append(voteItem);
+  }
+  return list;
+}
+function tribunalJuryVotesElement(votes) {
+  const list = document.createElement("ul");
+  list.className = "tribunal-votes";
+  for (const vote of votes) {
+    const juror = TRIBUNAL_JURY.find((entry) => entry.id === vote.juror);
+    const voteItem = document.createElement("li");
+    voteItem.textContent = `${juror ? juror.title : vote.juror}: ${tribunalVerdictLabel(vote.vote)} — ${vote.reason}`;
+    list.append(voteItem);
+  }
+  return list;
+}
 function renderTribunal() {
   renderTribunalSyncStatus();
   const today = studyDateValue();
@@ -5123,8 +5556,16 @@ function renderTribunal() {
     if (law.pendingChange) {
       const pending = document.createElement("p");
       pending.className = "tribunal-pending";
-      pending.textContent = `Mudança pedida em ${law.pendingChange.requestedAt.slice(0, 10)} — só vale depois de 24h de reflexão.`;
+      pending.textContent = `Mudança pedida em ${law.pendingChange.requestedAt.slice(0, 10)} por ${law.pendingChange.requestedBy || "você"} — motivo: ${law.pendingChange.reason || "sem motivo registrado"} — só vale depois de 24h de reflexão.`;
       item.append(pending);
+    }
+    if (Array.isArray(law.history) && law.history.length) {
+      for (const entry of law.history) {
+        const historyLine = document.createElement("p");
+        historyLine.className = "tribunal-history-line";
+        historyLine.textContent = `Mudança aplicada em ${entry.appliedAt ? entry.appliedAt.slice(0, 10) : ""} — pedida por ${entry.requestedBy || "você"} em ${entry.requestedAt ? entry.requestedAt.slice(0, 10) : ""}: ${entry.reason || "sem motivo registrado"}`;
+        item.append(historyLine);
+      }
     }
     lawsList.append(item);
   }
@@ -5139,14 +5580,69 @@ function renderTribunal() {
   for (const caseRecord of [...tribunalData.cases].reverse()) {
     const item = document.createElement("li");
     item.className = "tribunal-case";
+    const display = tribunalVerdictDisplay(caseRecord, today);
     const head = document.createElement("strong");
-    head.textContent = `${tribunalTypeLabel(caseRecord.type)} · ${tribunalCaseDateLabel(caseRecord)} — ${tribunalVerdictLabel(caseRecord.verdict)}`;
+    head.textContent = `${tribunalTypeLabel(caseRecord.type)} · ${tribunalCaseDateLabel(caseRecord)} — ${display.label}`;
     const desc = document.createElement("p");
     desc.textContent = caseRecord.description;
     const reason = document.createElement("p");
     reason.className = "tribunal-reason";
-    reason.textContent = caseRecord.reason;
+    reason.textContent = display.reason;
     item.append(head, desc, reason);
+    if (caseRecord.argFor || caseRecord.argAgainst) {
+      const sides = document.createElement("p");
+      sides.className = "tribunal-reason";
+      sides.textContent = `A favor: ${caseRecord.argFor || "—"} · Contra: ${caseRecord.argAgainst || "—"}`;
+      item.append(sides);
+    }
+    if (caseRecord.devilTemptation) {
+      const devil = document.createElement("p");
+      devil.className = "tribunal-devil";
+      devil.textContent = caseRecord.devilTemptation;
+      item.append(devil);
+    }
+    if (caseRecord.angelDefense) {
+      const angel = document.createElement("p");
+      angel.className = "tribunal-angel";
+      angel.textContent = caseRecord.angelDefense;
+      item.append(angel);
+    }
+    if (display.revealed && Array.isArray(caseRecord.votes) && caseRecord.votes.length) {
+      item.append(tribunalBenchVotesElement(caseRecord.votes));
+    }
+    if (display.revealed && caseRecord.criteria) {
+      const criteriaLine = document.createElement("p");
+      criteriaLine.className = "tribunal-reason";
+      const parts = Object.entries(caseRecord.criteria).map(([key, value]) => `${TRIBUNAL_CRITERIA_LABELS[key] || key} ${value}/3`);
+      const total = Number.isSafeInteger(caseRecord.criteriaTotal) ? caseRecord.criteriaTotal : tribunalCriteriaScore(caseRecord.criteria).total;
+      criteriaLine.textContent = `Critérios: ${parts.join(" · ")} — total ${total}/12.${caseRecord.criteriaInfluence ? ` ${caseRecord.criteriaInfluence}` : ""}`;
+      item.append(criteriaLine);
+    }
+    if (caseRecord.coherenceNote) {
+      const coherence = document.createElement("p");
+      coherence.className = "tribunal-reason";
+      coherence.textContent = caseRecord.coherenceNote;
+      item.append(coherence);
+    }
+    if (display.revealed && caseRecord.blindMode && caseRecord.blindVerdict) {
+      const blind = document.createElement("p");
+      blind.className = "tribunal-reason";
+      const comparison = tribunalCompareBlind(caseRecord.blindVerdict, caseRecord.verdict);
+      blind.textContent = `Julgar às cegas: ${tribunalVerdictLabel(caseRecord.blindVerdict)}. ${comparison.note}`;
+      item.append(blind);
+    }
+    if (caseRecord.trustedPerson) {
+      const trusted = document.createElement("p");
+      trusted.className = "tribunal-reason";
+      trusted.textContent = `Pessoa de confiança: ${caseRecord.trustedPerson}`;
+      item.append(trusted);
+    }
+    if (Array.isArray(caseRecord.diaryCitations) && caseRecord.diaryCitations.length) {
+      const citations = document.createElement("p");
+      citations.className = "tribunal-reason";
+      citations.textContent = `Do diário: ${caseRecord.diaryCitations.map((entry) => `${tribunalFormatDate(entry.date)} — "${entry.text}"`).join(" · ")}`;
+      item.append(citations);
+    }
     if (caseRecord.appeal) {
       const appeal = document.createElement("p");
       appeal.className = "tribunal-reason";
@@ -5160,6 +5656,15 @@ function renderTribunal() {
           external.className = "tribunal-reason";
           external.textContent = `Segunda opinião externa: ${caseRecord.appeal.externalReview}`;
           item.append(external);
+        }
+        if (caseRecord.appeal.sources) {
+          const sources = document.createElement("p");
+          sources.className = "tribunal-reason";
+          sources.textContent = `Fontes consultadas: ${caseRecord.appeal.sources}`;
+          item.append(sources);
+        }
+        if (caseRecord.appeal.jury && Array.isArray(caseRecord.appeal.jury.votes) && caseRecord.appeal.jury.votes.length) {
+          item.append(tribunalJuryVotesElement(caseRecord.appeal.jury.votes));
         }
       }
       item.append(appeal);
@@ -5241,6 +5746,15 @@ function renderTribunal() {
         external.textContent = `Segunda opinião externa: ${hearing.externalReview}`;
         item.append(external);
       }
+      if (hearing.sources) {
+        const sources = document.createElement("p");
+        sources.className = "tribunal-reason";
+        sources.textContent = `Fontes consultadas: ${hearing.sources}`;
+        item.append(sources);
+      }
+      if (hearing.jury && Array.isArray(hearing.jury.votes) && hearing.jury.votes.length) {
+        item.append(tribunalJuryVotesElement(hearing.jury.votes));
+      }
     } else if (daysLeft !== null && daysLeft <= 0) {
       const holdButton = document.createElement("button");
       holdButton.className = "subtle-button";
@@ -5248,12 +5762,79 @@ function renderTribunal() {
       holdButton.textContent = "Realizar audiência";
       holdButton.addEventListener("click", () => {
         byId("tribunal-hearing-id").value = hearing.id;
+        const caseRecord = tribunalData.cases.find((item) => item.id === hearing.caseId);
+        tribunalCurrentJury = caseRecord ? tribunalJuryVotes(caseRecord, { ...tribunalCarContext(today), pastCases: tribunalData.cases }) : [];
+        const juryBox = byId("tribunal-jury-box");
+        if (juryBox) {
+          juryBox.classList.remove("hidden");
+          juryBox.replaceChildren();
+          const majority = tribunalMajorityVerdict(tribunalCurrentJury);
+          const title = document.createElement("strong");
+          title.textContent = `Júri sorteado — decisão por maioria: ${tribunalVerdictLabel(majority.verdict)}`;
+          juryBox.append(title, tribunalJuryVotesElement(tribunalCurrentJury));
+        }
+        const decisionSelect = byId("tribunal-hearing-decision");
+        const juryVerdict = tribunalMajorityVerdict(tribunalCurrentJury).verdict;
+        decisionSelect.value = juryVerdict === hearing.originalVerdict ? "mantido" : juryVerdict;
+        decisionSelect.disabled = true;
         byId("tribunal-hearing-form").scrollIntoView({ behavior: "smooth", block: "start" });
         byId("tribunal-hearing-reason").focus();
       });
       item.append(holdButton);
     }
     hearingsList.append(item);
+  }
+  const reviewList = byId("tribunal-weekly-review-list");
+  if (reviewList) {
+    reviewList.replaceChildren();
+    const days = bemestarLast7Days(today);
+    const review = tribunalWeeklyReview(tribunalData.cases, days[0], days[days.length - 1]);
+    if (!review.cases.length) {
+      const empty = document.createElement("p");
+      empty.className = "tribunal-empty";
+      empty.textContent = "Nenhum caso julgado nesta semana. A revisão aparece aqui quando houver casos.";
+      reviewList.append(empty);
+    }
+    for (const item of [...review.cases].reverse()) {
+      const row = document.createElement("li");
+      row.className = "tribunal-case";
+      const head = document.createElement("strong");
+      head.textContent = `${tribunalTypeLabel(item.type)} · ${tribunalCaseDateLabel(item)} — ${tribunalVerdictDisplay(item, today).label}`;
+      const desc = document.createElement("p");
+      desc.textContent = item.description;
+      row.append(head, desc);
+      for (const flag of review.flags.filter((entry) => entry.caseId === item.id)) {
+        const flagLine = document.createElement("p");
+        flagLine.className = "tribunal-flag";
+        flagLine.textContent = `⚠️ Revisar: ${flag.reason}`;
+        row.append(flagLine);
+      }
+      reviewList.append(row);
+    }
+  }
+  if (!byId("tribunal-diary-date").value) byId("tribunal-diary-date").value = today;
+  const diaryList = byId("tribunal-diary-list");
+  if (diaryList) {
+    diaryList.replaceChildren();
+    const entries = tribunalDiarySearch(tribunalData.diary || [], tribunalDiarySearchQuery).slice(0, 10);
+    if (!entries.length) {
+      const empty = document.createElement("p");
+      empty.className = "tribunal-empty";
+      empty.textContent = tribunalDiarySearchQuery ? "Nenhuma anotação com essa busca." : "Nenhuma anotação ainda. Escreva hoje o que aconteceu — as personas guardam para julgar com você.";
+      diaryList.append(empty);
+    }
+    const personaLabels = { todas: "Todas as personas", diabo: "Advogado do diabo", anjo: "Advogado anjo", juiz: "Juiz", psicologo: "Psicólogo", consultor: "Consultor de Finanças" };
+    const kindLabels = { vontade: "Vontade", gatilho: "Gatilho", vitoria: "Vitória", deslize: "Deslize", gasto: "Gasto", estudo: "Estudo", outro: "Outro" };
+    for (const entry of entries) {
+      const item = document.createElement("li");
+      item.className = "tribunal-case";
+      const head = document.createElement("strong");
+      head.textContent = `${tribunalFormatDate(entry.date)} · ${kindLabels[entry.kind] || "Outro"} · para ${personaLabels[entry.persona] || "Todas as personas"}`;
+      const text = document.createElement("p");
+      text.textContent = entry.text;
+      item.append(head, text);
+      diaryList.append(item);
+    }
   }
 }
 function submitTribunalAsk(event) {
@@ -5284,6 +5865,21 @@ function submitTribunalAsk(event) {
   };
   if (result.matched) playFeedback("siren", [40, 60, 40]);
 }
+function showTribunalAdvogados() {
+  const type = byId("tribunal-case-type").value;
+  const description = byId("tribunal-case-description").value.trim();
+  if (!description) { showToast("Descreva o caso primeiro, para os advogados responderem."); return; }
+  const devil = tribunalDevilsAdvocate({ type, description }, { pastCases: tribunalData.cases, breaches: tribunalData.breaches, diary: tribunalData.diary });
+  const angel = tribunalAngelDefense({ type, description }, { laws: tribunalData.laws, today: studyDateValue(), diary: tribunalData.diary }, devil.points);
+  const verdictBox = byId("tribunal-verdict");
+  verdictBox.classList.remove("hidden");
+  byId("tribunal-verdict-title").textContent = "Os dois advogados";
+  byId("tribunal-verdict-reason").textContent = "Primeiro o diabo tenta, depois o anjo defende — a banca decide ouvindo os dois.";
+  const devilBox = byId("tribunal-verdict-devil");
+  if (devilBox) { devilBox.classList.remove("hidden"); devilBox.textContent = devil.text; }
+  const angelBox = byId("tribunal-verdict-angel");
+  if (angelBox) { angelBox.classList.remove("hidden"); angelBox.textContent = angel.text; }
+}
 function submitTribunalCase(event) {
   event.preventDefault();
   const today = studyDateValue();
@@ -5292,17 +5888,65 @@ function submitTribunalCase(event) {
   const amountRaw = byId("tribunal-case-amount").value.replace(",", ".");
   const amountCents = amountRaw ? Math.round(Number(amountRaw) * 100) : null;
   if (!description) { showToast("Descreva o caso para o juiz decidir."); return; }
-  const result = tribunalJudgeCase({ type, description, amountCents }, tribunalCarContext(today));
-  const caseRecord = { id: tribunalUid(), type, description, amountCents: Number.isSafeInteger(amountCents) ? amountCents : null, createdAt: new Date().toISOString(), verdict: result.verdict, reason: result.reason, lawId: result.lawId, appeal: null };
+  const sides = tribunalBothSides({ argFor: byId("tribunal-case-for").value, argAgainst: byId("tribunal-case-against").value });
+  if (!sides.ok) { showToast("Antes de julgar, escreva os dois lados: por que deveria ser permitido e por que deveria ser negado."); return; }
+  const criteria = tribunalCriteriaScore({
+    saude: Number(byId("tribunal-criteria-saude").value),
+    custo: Number(byId("tribunal-criteria-custo").value),
+    gatilho: Number(byId("tribunal-criteria-gatilho").value),
+    urgencia: Number(byId("tribunal-criteria-urgencia").value)
+  });
+  const context = { ...tribunalCarContext(today), pastCases: tribunalData.cases, breaches: tribunalData.breaches, diary: tribunalData.diary };
+  const judged = tribunalBenchJudge({ type, description, amountCents, criteria: criteria.per }, context);
+  const coherence = tribunalCoherenceCheck(judged.verdict, tribunalSimilarCases({ type, description }, tribunalData.cases));
+  const coherenceJustification = byId("tribunal-case-coherence").value.trim();
+  if (coherence.needsJustification && !coherenceJustification) {
+    showToast("Este veredito é diferente dos casos parecidos que você já julgou — escreva por que mudou, no campo de justificativa.");
+    byId("tribunal-case-coherence").focus();
+    return;
+  }
+  const blindMode = byId("tribunal-case-blind").checked;
+  const blindVerdict = blindMode ? byId("tribunal-case-blind-verdict").value : null;
+  if (blindMode && !["permitido", "negado", "condicoes"].includes(blindVerdict)) { showToast("No modo às cegas, registre primeiro o seu veredito sem saber que o caso é seu."); return; }
+  const devil = tribunalDevilsAdvocate({ type, description }, context);
+  const angel = tribunalAngelDefense({ type, description }, context, devil.points);
+  const diaryCitations = tribunalDiaryFindRelevant(tribunalData.diary, { type, description }).slice(0, 3).map((entry) => ({ entryId: entry.id, date: entry.date, text: entry.text }));
+  const caseRecord = { id: tribunalUid(), type, description, amountCents: Number.isSafeInteger(amountCents) ? amountCents : null, createdAt: new Date().toISOString(), verdict: judged.verdict, reason: judged.reason, lawId: judged.lawId, argFor: sides.argFor, argAgainst: sides.argAgainst, criteria: criteria.per, criteriaTotal: criteria.total, votes: judged.votes, criteriaInfluence: judged.criteriaInfluence, devilTemptation: devil.text, angelDefense: angel.text, blindMode, blindVerdict, trustedPerson: byId("tribunal-case-trusted").value.trim().slice(0, 80), voteDate: today, coherenceJustification: coherenceJustification.slice(0, 280), coherenceNote: coherence.note, diaryCitations, appeal: null };
   tribunalData.cases.push(caseRecord);
   saveTribunalData();
   const verdictBox = byId("tribunal-verdict");
   verdictBox.classList.remove("hidden");
-  byId("tribunal-verdict-title").textContent = tribunalVerdictLabel(result.verdict);
-  byId("tribunal-verdict-reason").textContent = result.reason;
+  byId("tribunal-verdict-title").textContent = "⏳ Veredito sai amanhã";
+  byId("tribunal-verdict-reason").textContent = "A banca já votou — com a cabeça fria, o veredito aparece aqui amanhã. Volte amanhã para conferir.";
+  const devilBox = byId("tribunal-verdict-devil");
+  if (devilBox) { devilBox.classList.remove("hidden"); devilBox.textContent = devil.text; }
+  const angelBox = byId("tribunal-verdict-angel");
+  if (angelBox) { angelBox.classList.remove("hidden"); angelBox.textContent = angel.text; }
+  const blindBox = byId("tribunal-verdict-blind");
+  if (blindBox && blindMode) {
+    blindBox.classList.remove("hidden");
+    blindBox.textContent = `Veredito às cegas registrado: ${tribunalVerdictLabel(blindVerdict)}. A comparação com o veredito da banca aparece amanhã, junto com o veredito.`;
+  } else if (blindBox) { blindBox.classList.add("hidden"); blindBox.textContent = ""; }
+  const coherenceBox = byId("tribunal-verdict-coherence");
+  if (coherenceBox) { coherenceBox.classList.remove("hidden"); coherenceBox.textContent = coherence.note; }
+  const diaryBox = byId("tribunal-verdict-diary");
+  if (diaryBox && diaryCitations.length) {
+    diaryBox.classList.remove("hidden");
+    diaryBox.textContent = `Do diário: ${diaryCitations.map((entry) => `${tribunalFormatDate(entry.date)} — "${entry.text}"`).join(" · ")}`;
+  } else if (diaryBox) { diaryBox.classList.add("hidden"); diaryBox.textContent = ""; }
   byId("tribunal-case-form").reset();
   renderTribunal();
   playFeedback("siren", [40, 60, 40]);
+}
+function submitTribunalDiary(event) {
+  event.preventDefault();
+  const result = tribunalDiaryAdd(tribunalData.diary, { text: byId("tribunal-diary-text").value, persona: byId("tribunal-diary-persona").value, kind: byId("tribunal-diary-kind").value, date: byId("tribunal-diary-date").value }, studyDateValue());
+  if (!result.ok) { showToast("Escreva em poucas linhas o que aconteceu hoje."); return; }
+  tribunalData.diary = result.entries;
+  saveTribunalData();
+  byId("tribunal-diary-form").reset();
+  renderTribunal();
+  showToast("Anotado no diário — as personas vão lembrar disso na hora de julgar.", "success");
 }
 function submitTribunalBreach(event) {
   event.preventDefault();
@@ -5347,7 +5991,9 @@ function submitTribunalHearing(event) {
   const decision = byId("tribunal-hearing-decision").value;
   const reason = byId("tribunal-hearing-reason").value.trim();
   const externalReview = byId("tribunal-hearing-external").value.trim();
-  const result = tribunalHoldHearing(hearing, caseRecord, decision, reason, externalReview, studyDateValue());
+  const sources = byId("tribunal-hearing-sources").value.trim();
+  const juryVotes = tribunalCurrentJury.length ? tribunalCurrentJury : tribunalJuryVotes(caseRecord, { ...tribunalCarContext(studyDateValue()), pastCases: tribunalData.cases });
+  const result = tribunalHoldHearing(hearing, caseRecord, decision, reason, externalReview, studyDateValue(), sources, juryVotes);
   if (!result.ok) {
     showToast(result.error === "audiencia-ja-realizada" ? "Esta audiência já foi realizada." : result.error === "decisao-invalida" ? "Escolha uma decisão válida para a audiência." : "Escreva o motivo da decisão da audiência.");
     return;
@@ -5355,6 +6001,10 @@ function submitTribunalHearing(event) {
   tribunalData.hearings[tribunalData.hearings.findIndex((item) => item.id === hearingId)] = result.hearing;
   tribunalData.cases[tribunalData.cases.findIndex((item) => item.id === caseRecord.id)] = result.case;
   saveTribunalData();
+  tribunalCurrentJury = [];
+  byId("tribunal-hearing-decision").disabled = false;
+  const juryBox = byId("tribunal-jury-box");
+  if (juryBox) { juryBox.classList.add("hidden"); juryBox.replaceChildren(); }
   byId("tribunal-hearing-form").reset();
   byId("tribunal-hearing-status").textContent = `Decisão registrada: ${tribunalVerdictLabel(result.case.verdict)}. A decisão final virou precedente — o tribunal aprendeu com este caso.`;
   renderTribunal();
@@ -5365,8 +6015,8 @@ function submitTribunalLawChange(event) {
   const lawId = byId("tribunal-law-change-id").value;
   const law = tribunalData.laws.find((item) => item.id === lawId);
   if (!law) return;
-  const updated = tribunalRequestLawChange(law, { text: byId("tribunal-law-change-text").value, endDate: byId("tribunal-law-change-end").value }, new Date());
-  if (!updated) { showToast("Escreva o novo texto ou a nova data de fim da lei."); return; }
+  const updated = tribunalRequestLawChange(law, { text: byId("tribunal-law-change-text").value, endDate: byId("tribunal-law-change-end").value }, new Date(), byId("tribunal-law-change-reason").value);
+  if (!updated) { showToast("Escreva o motivo da mudança e o novo texto ou a nova data de fim da lei."); return; }
   const index = tribunalData.laws.findIndex((item) => item.id === lawId);
   tribunalData.laws[index] = updated;
   saveTribunalData();
@@ -6289,6 +6939,12 @@ byId("bemestar-back-to-central").addEventListener("click", () => showSection("ce
 byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));
 byId("tribunal-ask-form").addEventListener("submit", submitTribunalAsk);
 byId("tribunal-case-form").addEventListener("submit", submitTribunalCase);
+byId("tribunal-diary-form").addEventListener("submit", submitTribunalDiary);
+byId("tribunal-diary-search-button").addEventListener("click", () => {
+  tribunalDiarySearchQuery = byId("tribunal-diary-search").value.trim();
+  renderTribunal();
+});
+byId("tribunal-advogados").addEventListener("click", showTribunalAdvogados);
 byId("tribunal-breach-form").addEventListener("submit", submitTribunalBreach);
 byId("tribunal-appeal-form").addEventListener("submit", submitTribunalAppeal);
 byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
