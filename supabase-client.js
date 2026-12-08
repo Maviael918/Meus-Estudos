@@ -15,6 +15,19 @@
     return clientPromise;
   }
 
+  // Fase 12: erro da tabela do Tribunal quando a migração
+  // 20261207090000_create_tribunal_sync.sql ainda não foi aplicada no
+  // Supabase (PGRST205 = tabela não encontrada). O app trata esse caso
+  // como "sincronização indisponível" e continua só local, sem quebrar.
+  function tribunalSyncError(error) {
+    if (error && error.code === "PGRST205") {
+      const wrapped = new Error("A tabela do Tribunal ainda não foi criada no Supabase. Aplique a migração 20261207090000_create_tribunal_sync.sql no painel do Supabase.");
+      wrapped.code = "tribunal-sync-table-missing";
+      return wrapped;
+    }
+    return error;
+  }
+
   window.supabaseApp = {
     getClient,
     async loadPersonalFinance(ownerId) {
@@ -377,6 +390,26 @@
       const { data, error } = await supabase.rpc("record_app_activity");
       if (error) throw error;
       return data;
+    },
+    // Fase 12: sincronização do Tribunal — uma linha por usuário na tabela
+    // tribunal_sync, com o estado inteiro (leis, casos, descumprimentos e
+    // recursos) em JSONB. Só o Tribunal vai para cá: nada de Bem-estar.
+    async loadTribunalSync(ownerId) {
+      const supabase = await getClient();
+      if (!supabase) throw new Error("Supabase não está configurado.");
+      const { data, error } = await supabase.from("tribunal_sync").select("data,updated_at").eq("owner_id", ownerId).maybeSingle();
+      if (error) throw tribunalSyncError(error);
+      return data;
+    },
+    async saveTribunalSync(ownerId, data, updatedAt) {
+      const supabase = await getClient();
+      if (!supabase) throw new Error("Supabase não está configurado.");
+      const { data: row, error } = await supabase.from("tribunal_sync").upsert(
+        { owner_id: ownerId, data, updated_at: updatedAt || new Date().toISOString() },
+        { onConflict: "owner_id" }
+      ).select("updated_at").single();
+      if (error) throw tribunalSyncError(error);
+      return row;
     },
     async updateStudyReminderSettings(intervalHours, message) {
       const supabase = await getClient();

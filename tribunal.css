@@ -1,7 +1,32 @@
 /* Fase 9 — Tribunal: o juiz fictício e as leis do usuário. Segue o mesmo
    padrão do Bem-estar: seção escondida por padrão, visível só com a classe
    tribunal-view no conteúdo principal. Mobile-first, alvos de toque de no
-   mínimo 48px. Nada aqui chama o Supabase: tudo é local. */
+   mínimo 48px. Fase 12: o Tribunal sincroniza pelo Supabase quando o
+   usuário está logado; sem login, sem conexão ou sem a migração aplicada,
+   tudo continua só local. */
+.tribunal-sync {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid #e0e6df;
+  border-radius: 10px;
+  background: #f8f6ec;
+}
+
+.tribunal-sync-status {
+  flex: 1 1 220px;
+  margin: 0;
+  color: #4c4a33;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+#tribunal-sync-now {
+  min-height: 48px;
+}
 .tribunal-system {
   display: none;
   margin-top: 24px;
@@ -21,6 +46,9 @@
 }
 
 .tribunal-judge {
+  display: flex;
+  gap: 12px;
+  align-items: center;
   margin: 0 0 14px;
   padding: 12px 14px;
   border: 1px solid #e0e6df;
@@ -29,6 +57,43 @@
   color: #4c4a33;
   font-size: 12px;
   line-height: 1.6;
+}
+
+.tribunal-judge p {
+  margin: 0;
+}
+
+.tribunal-judge-avatar {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 3px solid #d8cfae;
+  object-fit: cover;
+  background: #f1ecd8;
+}
+
+.tribunal-ask-suggestion {
+  margin: 6px 0 0;
+  color: #47594a;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.tribunal-ask-suggestion.hidden {
+  display: none;
+}
+
+#tribunal-ask-to-case {
+  min-height: 48px;
+  margin-top: 10px;
+}
+
+@media (max-width: 520px) {
+  .tribunal-judge-avatar {
+    width: 72px;
+    height: 72px;
+  }
 }
 
 .tribunal-laws,
