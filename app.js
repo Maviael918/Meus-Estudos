@@ -2100,7 +2100,7 @@ function tribunalApplyPendingLawChanges(laws, now) {
 }
 // Fase 15 — Tribunal justo: ninguém é 100% o próprio juiz. O veredito
 // passa por uma banca de 3 (juiz, psicólogo e consultor de finanças),
-// pelos dois lados do argumento, pelo advogado do diabo, pela pontuação
+// pelos dois lados do argumento, pela análise do Advogado, pela pontuação
 // por critérios, pelo teste da coerência e pela cabeça fria (o veredito
 // só aparece no dia seguinte). A audiência é decidida por um júri de 5.
 // Tudo continua na mesma chave meus-estudos-tribunal-v1, sem migração.
@@ -2180,212 +2180,68 @@ function tribunalBothSides(input) {
   if (!argFor || !argAgainst) return { ok: false, error: "dois-lados" };
   return { ok: true, argFor: argFor.slice(0, 280), argAgainst: argAgainst.slice(0, 280) };
 }
-// Os dois advogados (Fase 15c): o diabo é a voz da vontade — ele tenta
-// com a farra, o "só uma" e o "você merece". O anjo é a defesa — busca
-// a saúde, os objetivos, a família e o futuro, e rebate o diabo ponto a
-// ponto, usando o que ele escreveu quando estava calmo. No julgamento
-// os dois falam (primeiro o diabo, depois o anjo) e a banca decide
-// ouvindo os dois; o anjo nunca é substituído pelo diabo. O diabo
-// apresenta a tentação como argumento a ser vencido, nunca como
-// recomendação — o veredito final sempre pesa a saúde e as leis que ele
-// escreveu. No diário, cada um guarda o seu histórico: o diabo guarda
-// as tentações relatadas, o anjo guarda as vitórias e os motivos para
-// resistir — e cada um cita o próprio histórico na hora de falar.
-function tribunalDevilPoints(input) {
-  const safe = input && typeof input === "object" ? input : {};
-  const type = typeof safe.type === "string" ? safe.type : "outro";
-  if (type === "alcool") return [
-    { id: "so-uma", text: "Só uma — uma cerveja não é nada, ninguém fica bêbado com uma só." },
-    { id: "merece", text: "Você merece — trabalhou a semana toda, hoje é dia de relaxar." },
-    { id: "farra", text: "Todo mundo na farra está bebendo — ficar de fora é ficar fora da festa." },
-    { id: "ninguem-sabe", text: "Ninguém vai saber — é só um gole, não precisa contar para ninguém." }
-  ];
-  if (type === "carro" || type === "financas") return [
-    { id: "merece", text: "Você merece — trabalha tanto, pode se dar esse presente." },
-    { id: "parcela", text: "Parcela cabe — divide em 12x e nem sente no bolso." },
-    { id: "promocao", text: "A promoção acaba hoje — se não comprar agora, perde a chance." }
-  ];
-  return [
-    { id: "so-dessa-vez", text: "Só dessa vez — amanhã você volta ao normal." },
-    { id: "merece", text: "Você merece um descanso — ninguém aguenta viver de regra." }
-  ];
-}
-function tribunalDevilsAdvocate(input, context) {
+// Fase 20 — Tribunal real: um só Advogado, sério, sem personagens e sem
+// jogo. Ele lê o diário e os relatos pós-situação e apresenta uma análise
+// sóbria antes do julgamento: o que os registros mostram (padrões,
+// gatilhos, vitórias), o que a lei diz e a recomendação. O Advogado
+// aconselha; quem decide é a banca de 3. Linguagem direta, sem tentação
+// e sem personagens. Sem voz falada.
+function tribunalAdvogadoAnalise(input, context) {
   const safe = input && typeof input === "object" ? input : {};
   const ctx = context && typeof context === "object" ? context : {};
   const type = typeof safe.type === "string" ? safe.type : "outro";
-  const pastCases = Array.isArray(ctx.pastCases) ? ctx.pastCases : [];
-  const breaches = Array.isArray(ctx.breaches) ? ctx.breaches : [];
-  const sameType = pastCases.filter((item) => item && typeof item === "object" && item.type === type);
-  const deniedBefore = sameType.filter((item) => item.verdict === "negado").length;
-  const points = tribunalDevilPoints(safe);
-  if (type === "alcool" && breaches.length) points.push({ id: "ja-quebrou", text: `Você já quebrou a lei ${breaches.length} ${breaches.length === 1 ? "vez" : "vezes"} e voltou — uma a mais não muda nada.` });
-  if (deniedBefore) points.push({ id: "juiz-nao-manda", text: `O tribunal já disse não ${deniedBefore} ${deniedBefore === 1 ? "vez" : "vezes"} — mas a lei é sua, e quem decide na hora é você.` });
+  const description = typeof safe.description === "string" ? safe.description.trim() : "";
   const diary = Array.isArray(ctx.diary) ? ctx.diary : [];
-  const ownTemptations = diary.filter((item) => item && typeof item === "object" && (item.persona === "diabo" || item.kind === "vontade" || item.kind === "gatilho" || (item.kind === "relato" && item.outcome === "cedi")));
-  const relevant = tribunalDiaryFindRelevant(ownTemptations, safe);
-  let diaryCitation = "";
-  if (relevant.length) {
-    const entry = relevant[0];
-    const day = typeof entry.date === "string" && entry.date ? tribunalFormatDate(entry.date) : "";
-    const quote = typeof entry.text === "string" ? entry.text.trim().slice(0, 120) : "";
-    const devilQuote = typeof entry.devilSaid === "string" ? entry.devilSaid.trim().slice(0, 120) : "";
-    if (entry.postSituation && devilQuote) {
-      diaryCitation = `Você mesmo me contou no dia ${day}: eu disse "${devilQuote}" e você cedeu — da próxima vez vai ser igual.`;
-    } else {
-      diaryCitation = `Você mesmo me contou no dia ${day}: "${quote}" — então a vontade está aí. Aproveita.`;
-    }
-  }
-  const text = `Advogado do diabo (a voz da vontade — argumento a ser vencido, não recomendação): ${points.map((point) => point.text).join(" ")}${diaryCitation ? ` ${diaryCitation}` : ""}`;
-  return { points, text, diaryCitation };
-}
-function tribunalAngelDefense(input, context, devilPoints) {
-  const safe = input && typeof input === "object" ? input : {};
-  const ctx = context && typeof context === "object" ? context : {};
-  const type = typeof safe.type === "string" ? safe.type : "outro";
-  const rebuttalById = {
-    "so-uma": "“Só uma” já foi o começo das outras vezes — e a lei do álcool zero existe justamente para esse momento.",
-    "merece": "Você merece acordar bem amanhã: sem culpa, com a cabeça limpa e o controle nas mãos. O presente de verdade é o controle.",
-    "farra": "A festa continua sem a bebida — quem te quer bem não mede a sua diversão pelo copo. Leve sua bebida sem álcool e vá.",
-    "ninguem-sabe": "Você vai saber — e a lei foi escrita por você, quando estava calmo, para proteger você justamente agora.",
-    "parcela": "Parcela que “não se sente” é a que aperta no mês que vem. Confira a cota antes de fechar.",
-    "promocao": "Promoção que acaba hoje volta amanhã com outro nome. A regra das 24h vale: espere um dia.",
-    "so-dessa-vez": "“Só dessa vez” é a frase que abre a exceção — e exceção vira regra quando ninguém está olhando.",
-    "ja-quebrou": "Quebrar e voltar não apaga o custo: cada vez fica mais fácil quebrar de novo. É por isso que a lei não abre exceção.",
-    "juiz-nao-manda": "Quem decide na hora é você — e é por isso que você escreveu a lei quando estava calmo: para o você da vontade não decidir sozinho."
-  };
-  const points = Array.isArray(devilPoints) ? devilPoints : tribunalDevilPoints(safe);
-  const rebuttals = points.map((point) => ({ pointId: point.id, text: rebuttalById[point.id] || "Pense no amanhã: o que você ganha hoje vale o que pode custar depois?" }));
   const laws = Array.isArray(ctx.laws) ? ctx.laws : tribunalDefaultLaws();
   const today = typeof ctx.today === "string" ? ctx.today : "";
-  let lawLine = "Sua saúde, seus objetivos, sua família e o seu futuro valem mais que essa vontade de agora.";
+  const reports = diary.filter((item) => item && typeof item === "object" && item.kind === "relato");
+  const resisted = reports.filter((item) => item.outcome === "resisti");
+  const ceded = reports.filter((item) => item.outcome === "cedi");
+  const half = reports.filter((item) => item.outcome === "meio-termo");
+  const byDateDesc = (a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+  const lastVictory = [...resisted].sort(byDateDesc)[0] || null;
+  const lastCeded = [...ceded].sort(byDateDesc)[0] || null;
+  const situationCounts = {};
+  for (const item of reports) {
+    const situation = typeof item.situation === "string" && item.situation ? item.situation : "outro";
+    situationCounts[situation] = (situationCounts[situation] || 0) + 1;
+  }
+  let topSituation = null;
+  for (const situation of Object.keys(situationCounts)) {
+    if (!topSituation || situationCounts[situation] > topSituation.count) topSituation = { situation, label: TRIBUNAL_REPORT_SITUATION_LABELS[situation] || "Outro", count: situationCounts[situation] };
+  }
+  const summary = tribunalDiaryTriggerSummary(diary);
+  const relevant = tribunalDiaryFindRelevant(diary, { type, description });
+  let lawLine = "";
   if (type === "alcool") {
-    const law = laws.find((item) => item.id === TRIBUNAL_ALCOHOL_LAW_ID);
+    const law = laws.find((item) => item && typeof item === "object" && item.id === TRIBUNAL_ALCOHOL_LAW_ID);
     if (law && tribunalLawStatus(law, today) === "ativa") lawLine = `A ${law.title} diz: ${law.text} Vale até ${tribunalFormatDate(law.endDate)} — foi você quem escreveu, quando estava calmo.`;
   }
-  const diary = Array.isArray(ctx.diary) ? ctx.diary : [];
-  const ownReasons = diary.filter((item) => item && typeof item === "object" && (item.persona === "anjo" || item.kind === "vitoria" || (item.kind === "relato" && item.outcome === "resisti")));
-  const relevant = tribunalDiaryFindRelevant(ownReasons, safe);
-  let diaryLine = "";
-  if (relevant.length) {
-    const entry = relevant[0];
-    const day = typeof entry.date === "string" && entry.date ? tribunalFormatDate(entry.date) : "";
-    const quote = typeof entry.text === "string" ? entry.text.trim().slice(0, 120) : "";
-    if (entry.postSituation) {
-      const devilQuote = typeof entry.devilSaid === "string" ? entry.devilSaid.trim().slice(0, 120) : "";
-      const angelQuote = typeof entry.angelSaid === "string" ? entry.angelSaid.trim().slice(0, 120) : "";
-      diaryLine = devilQuote
-        ? ` No dia ${day} você resistiu quando o diabo disse "${devilQuote}"${angelQuote ? ` — e o anjo te lembrou: "${angelQuote}"` : ""} — você consegue de novo.`
-        : ` No dia ${day} você resistiu: "${quote}" — você consegue de novo.`;
-    } else {
-      diaryLine = ` No dia ${day} você escreveu para o anjo: "${quote}" — esse é o motivo para resistir.`;
-    }
+  const parts = [];
+  if (reports.length) {
+    parts.push(`Nos seus relatos (${reports.length} ${reports.length === 1 ? "registro" : "registros"}), você resistiu ${resisted.length} ${resisted.length === 1 ? "vez" : "vezes"}, cedeu ${ceded.length} ${ceded.length === 1 ? "vez" : "vezes"}${half.length ? ` e ficou no meio-termo ${half.length} ${half.length === 1 ? "vez" : "vezes"}` : ""}.`);
+  } else {
+    parts.push("Ainda não há relatos pós-situação registrados — o diário vai ajudar nas próximas decisões.");
   }
-  const text = `Advogado anjo (a defesa — rebate o diabo ponto a ponto): ${rebuttals.map((item) => item.text).join(" ")} ${lawLine}${diaryLine}`;
-  return { rebuttals, text };
+  if (topSituation) parts.push(`A situação que mais aparece nos relatos é ${topSituation.label.toLowerCase()} (${topSituation.count} ${topSituation.count === 1 ? "vez" : "vezes"}).`);
+  if (summary.topTrigger) parts.push(`No diário, "${summary.topTrigger.word}" apareceu ${summary.topTrigger.count} vezes como gatilho — é um padrão, não um dia isolado.`);
+  if (lastVictory && lastVictory.date) parts.push(`A sua última vitória foi em ${tribunalFormatDate(lastVictory.date)}: "${(lastVictory.text || "").slice(0, 120)}"`);
+  if (lastCeded && lastCeded.date) parts.push(`O último registro em que você cedeu foi em ${tribunalFormatDate(lastCeded.date)}: "${(lastCeded.text || "").slice(0, 120)}"`);
+  if (lawLine) parts.push(lawLine);
+  let recommendation = "";
+  if (type === "alcool" && lawLine) recommendation = "Recomendação do Advogado: manter a lei como está e decidir com a cabeça fria — o veredito só sai amanhã.";
+  else if (ceded.length > resisted.length && reports.length) recommendation = "Recomendação do Advogado: redobrar o cuidado nas situações que mais se repetem e, se possível, conversar com alguém de confiança antes de decidir.";
+  else if (resisted.length) recommendation = "Recomendação do Advogado: o histórico mostra que você já resistiu em situações parecidas — leve isso em conta na decisão.";
+  else recommendation = "Recomendação do Advogado: sem padrão claro nos registros, vale decidir com calma e registrar o resultado depois.";
+  parts.push(recommendation);
+  const citations = [...reports].sort(byDateDesc).slice(0, 3).map((entry) => ({ entryId: entry.id, date: entry.date, outcome: entry.outcome, situation: entry.situation || "", text: (entry.text || "").slice(0, 140) }));
+  const text = `Advogado — análise com base nos seus registros. ${parts.join(" ")}`;
+  return { patterns: { reports: reports.length, resisted: resisted.length, ceded: ceded.length, half: half.length, topSituation, topTrigger: summary.topTrigger }, victories: resisted.length, lastVictory: lastVictory ? { date: lastVictory.date, text: lastVictory.text || "" } : null, lastCeded: lastCeded ? { date: lastCeded.date, text: lastCeded.text || "" } : null, lawLine, recommendation, citations, relevantCount: relevant.length, text };
 }
-// Fase 18b — Duelo anjo x diabo: interatividade séria, de adulto. Nada de
-// interação de bichinho de estimação: o toque é o debate. Tocar no diabo
-// faz ele apresentar a tentação (argumento a ser vencido, nunca
-// recomendação), com base no que foi relatado no diário; tocar no anjo
-// faz ele rebater com a defesa. Depois do debate, o usuário escolhe de
-// que lado fica naquele momento — e a escolha move a barra de força do
-// duelo. A barra também se move com os relatos reais (vitórias e casos de
-// álcool negados fortalecem o anjo; deslizes e descumprimentos fortalecem
-// o diabo), então resistir de verdade é o que mais pesa. Tudo fica em
-// tribunalData.duel, na mesma chave meus-estudos-tribunal-v1, sem
-// migração. Sem voz falada.
-const TRIBUNAL_DUEL_GREETINGS = {
-  manha: {
-    anjo: "Bom dia. Hoje é um dia novo — a lei continua valendo e o controle está nas suas mãos.",
-    diabo: "Bom dia... ontem você resistiu, mas hoje é outro dia. Só uma para começar bem?"
-  },
-  tarde: {
-    anjo: "Boa tarde. A vontade passa — o que fica é a decisão que você toma agora.",
-    diabo: "Boa tarde... já é meio do dia e você merece um descanso. Só uma, ninguém vai reparar."
-  },
-  noite: {
-    anjo: "Boa noite. O dia está acabando — fechar o dia no controle vale mais que qualquer vontade.",
-    diabo: "Boa noite... a festa lá fora está só começando. Só uma para fechar a noite?"
-  }
-};
-function tribunalDuelGreeting(hour) {
-  const h = Number.isFinite(hour) ? Math.floor(hour) : new Date().getHours();
-  const period = h < 5 ? "noite" : h < 12 ? "manha" : h < 18 ? "tarde" : "noite";
-  const lines = TRIBUNAL_DUEL_GREETINGS[period];
-  return { period, anjo: lines.anjo, diabo: lines.diabo };
-}
-function tribunalDuelInitial() {
-  return { resisted: 0, ceded: 0, greetedDate: "" };
-}
-function tribunalDuelInputType(text) {
-  const normalized = tribunalNormalizeText(text);
-  if (!normalized) return "outro";
-  if (/\b(beber|bebida|bebidas|cerveja|alcool|vinho|vodka|whisky|uisque|cachaca|gin|dose|gole|bar|festa|churrasco)\b/.test(normalized)) return "alcool";
-  if (/\b(carro|pneu|oficina|manutencao|revisao|oleo|freio|bateria|peca)\b/.test(normalized)) return "carro";
-  if (/\b(dinheiro|gasto|gastos|comprar|compra|conta|parcela|divida|cartao|promocao)\b/.test(normalized)) return "financas";
-  return "outro";
-}
-function tribunalDuelLatestDiary(diary, persona) {
-  const list = Array.isArray(diary) ? diary : [];
-  const isTemptation = (item) => item && typeof item === "object" && (item.persona === "diabo" || item.kind === "vontade" || item.kind === "gatilho");
-  const isVictory = (item) => item && typeof item === "object" && (item.persona === "anjo" || item.kind === "vitoria");
-  const pool = list.filter(persona === "diabo" ? isTemptation : isVictory);
-  const sorted = [...pool].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
-  return sorted[0] || null;
-}
-function tribunalDuelTap(persona, context) {
-  const ctx = context && typeof context === "object" ? context : {};
-  if (persona !== "diabo" && persona !== "anjo") return { ok: false, error: "persona-invalida" };
-  const latest = tribunalDuelLatestDiary(ctx.diary, persona);
-  const description = latest && typeof latest.text === "string" ? latest.text : "";
-  const input = { type: tribunalDuelInputType(description), description };
-  const devil = tribunalDevilsAdvocate(input, ctx);
-  if (persona === "diabo") return { ok: true, persona, role: "tentacao", text: devil.text, basedOnDiary: Boolean(latest) };
-  const angel = tribunalAngelDefense(input, ctx, devil.points);
-  return { ok: true, persona, role: "defesa", text: angel.text, basedOnDiary: Boolean(latest) };
-}
-function tribunalDuelChoose(duel, side) {
-  const safe = duel && typeof duel === "object" ? duel : {};
-  if (side !== "anjo" && side !== "diabo") return { ok: false, error: "lado-invalido" };
-  const clean = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
-  const next = { resisted: clean(safe.resisted), ceded: clean(safe.ceded), greetedDate: typeof safe.greetedDate === "string" ? safe.greetedDate : "" };
-  if (side === "anjo") next.resisted += 1;
-  else next.ceded += 1;
-  return { ok: true, side, duel: next };
-}
-// Força do duelo unificada (Fases 18 + 18b): base 2 x 2 (50%). O anjo
-// cresce com vitórias do diário, relatos de resistência, vereditos com
-// condições e casos de álcool negados pela banca; o diabo cresce com
-// deslizes, relatos de ter cedido, descumprimentos, escolhas de ceder e
-// vereditos negados de outros tipos. Meio-termo não conta para nenhum
-// dos dois — não há punição. O "Nível do Anjo" sobe a cada 3
-// resistências contadas.
-function tribunalDuelStrength(data) {
-  const safe = data && typeof data === "object" ? data : {};
-  const diary = Array.isArray(safe.diary) ? safe.diary : [];
-  const cases = Array.isArray(safe.cases) ? safe.cases : [];
-  const breaches = Array.isArray(safe.breaches) ? safe.breaches : [];
-  const duel = safe.duel && typeof safe.duel === "object" ? safe.duel : {};
-  const victories = diary.filter((item) => item && typeof item === "object" && item.kind === "vitoria").length;
-  const slips = diary.filter((item) => item && typeof item === "object" && item.kind === "deslize").length;
-  const resistedReports = diary.filter((item) => item && typeof item === "object" && item.kind === "relato" && item.outcome === "resisti").length;
-  const cededReports = diary.filter((item) => item && typeof item === "object" && item.kind === "relato" && item.outcome === "cedi").length;
-  const deniedAlcohol = cases.filter((item) => item && typeof item === "object" && item.type === "alcool" && item.verdict === "negado").length;
-  const allowedWithConditions = cases.filter((item) => item && typeof item === "object" && item.verdict === "condicoes").length;
-  const denied = cases.filter((item) => item && typeof item === "object" && item.verdict === "negado").length;
-  const deniedOther = denied - deniedAlcohol;
-  const resisted = victories + resistedReports + (Number.isSafeInteger(duel.resisted) && duel.resisted >= 0 ? duel.resisted : 0);
-  const ceded = slips + cededReports + breaches.length + (Number.isSafeInteger(duel.ceded) && duel.ceded >= 0 ? duel.ceded : 0);
-  const angel = 2 + resisted + deniedAlcohol + allowedWithConditions;
-  const devil = 2 + ceded + deniedOther;
-  const total = angel + devil;
-  const angelPct = Math.round((angel / total) * 100);
-  const angelLevel = 1 + Math.floor(resisted / 3);
-  const levelTitles = { 1: "Aprendiz", 2: "Guardião", 3: "Sentinela", 4: "Campeão" };
-  const angelLevelTitle = levelTitles[angelLevel] || "Lenda";
-  return { angel, devil, total, angelPct, devilPct: 100 - angelPct, resisted, ceded, victories, slips, resistedReports, cededReports, deniedAlcohol, allowedWithConditions, denied, deniedOther, breaches: breaches.length, angelLevel, angelLevelTitle };
-}
+// Fase 20 — Tribunal real: sem jogo e sem personagens. O que era jogo
+// e personagem foi removido; fica só o Advogado, que lê os relatos. Os
+// campos antigos do jogo podem continuar guardados nos dados antigos,
+// mas nunca são usados nem mostrados.
 function tribunalBlindCaseText(input) {
   const safe = input && typeof input === "object" ? input : {};
   const description = typeof safe.description === "string" ? safe.description.trim() : "";
@@ -2500,21 +2356,20 @@ function tribunalHearingDecisionLine(date, hearings) {
   return `⚖️ Audiência decidida: ${title || "um caso seu"} — ${tribunalVerdictLabel(verdict)}.`;
 }
 // Diário do tribunal (Fase 15b): todo dia ele escreve em poucas linhas
-// o que aconteceu e marca com qual persona está falando. O diário viaja
-// junto com o resto do Tribunal na mesma chave
-// meus-estudos-tribunal-v1 e na mesma tabela tribunal_sync da Fase 12 —
-// sem migração nova: a tabela já guarda o estado inteiro em JSON, então
-// o diário sincroniza pelo login dele, com RLS owner-only, e funciona só
-// local quando não há conta, conexão ou migração. Os logs de Bem-estar
-// continuam local-only e nunca entram no diário. As personas usam o
-// diário na hora de julgar: o advogado do diabo cita o que ele mesmo
-// escreveu, o psicólogo aponta os gatilhos que se repetem.
+// o que aconteceu e marca para quem a anotação é. O diário viaja junto
+// com o resto do Tribunal na mesma chave meus-estudos-tribunal-v1 e na
+// mesma tabela tribunal_sync da Fase 12 — sem migração nova: a tabela já
+// guarda o estado inteiro em JSON, então o diário sincroniza pelo login
+// dele, com RLS owner-only, e funciona só local quando não há conta,
+// conexão ou migração. Os logs de Bem-estar continuam local-only e nunca
+// entram no diário. O Advogado usa o diário na hora de julgar: ele cita
+// os relatos, e o psicólogo aponta os gatilhos que se repetem.
 function tribunalDiaryAdd(entries, input, today) {
   const list = Array.isArray(entries) ? entries : [];
   const safe = input && typeof input === "object" ? input : {};
   const text = typeof safe.text === "string" ? safe.text.trim().slice(0, 280) : "";
   if (!text) return { ok: false, error: "texto-vazio" };
-  const personas = ["todas", "diabo", "anjo", "juiz", "psicologo", "consultor"];
+  const personas = ["todas", "juiz", "psicologo", "consultor"];
   const kinds = ["vontade", "gatilho", "vitoria", "deslize", "gasto", "estudo", "outro"];
   const persona = personas.includes(safe.persona) ? safe.persona : "todas";
   const kind = kinds.includes(safe.kind) ? safe.kind : "outro";
@@ -2575,15 +2430,14 @@ function tribunalCaseDateLabel(caseRecord) {
   if (!caseRecord || typeof caseRecord.createdAt !== "string") return "";
   return tribunalFormatDate(caseRecord.createdAt.slice(0, 10));
 }
-// Fase 18 — Relato pós-situação e Tribunal RPG. O relato é um diário
-// do Tribunal (mesma chave meus-estudos-tribunal-v1, mesma tabela
-// tribunal_sync da Fase 12, sem migração): depois que a situação já
-// aconteceu, ele conta em poucos toques o que foi, o que o diabo disse,
-// o que o anjo disse e como terminou. Não é obrigatório, não tira ponto
-// e não é um formulário longo — o texto é opcional. Os registros de
-// Bem-estar continuam local-only e nunca entram aqui. O relato alimenta
-// o RPG: resistir fortalece o anjo, ceder fortalece o diabo, e os dois
-// advogados citam os relatos depois, com as palavras dele.
+// Fase 18 — Relato pós-situação. O relato é um diário do Tribunal
+// (mesma chave meus-estudos-tribunal-v1, mesma tabela tribunal_sync da
+// Fase 12, sem migração): depois que a situação já aconteceu, ele conta
+// em poucos toques o que foi, o que a tentação dizia, o que ele pensou
+// para resistir e como terminou. Não é obrigatório, não tira ponto e
+// não é um formulário longo — o texto é opcional. Os registros de
+// Bem-estar continuam local-only e nunca entram aqui. O Advogado cita
+// os relatos depois, com as palavras dele.
 const TRIBUNAL_REPORT_SITUATION_LABELS = { festa: "Festa / encontro", vontade: "Vontade forte", gasto: "Gasto por impulso", estudo: "Deslize no estudo", outro: "Outro" };
 const TRIBUNAL_REPORT_OUTCOME_LABELS = { resisti: "Resistiu", cedi: "Cedeu", "meio-termo": "Meio-termo" };
 function tribunalReportAdd(entries, input, today) {
@@ -2597,462 +2451,18 @@ function tribunalReportAdd(entries, input, today) {
   if (!outcome) return { ok: false, error: "resultado-obrigatorio" };
   const what = typeof safe.what === "string" ? safe.what.trim().slice(0, 140) : "";
   const where = typeof safe.where === "string" ? safe.where.trim().slice(0, 80) : "";
-  const devilSaid = typeof safe.devilSaid === "string" ? safe.devilSaid.trim().slice(0, 140) : "";
-  const angelSaid = typeof safe.angelSaid === "string" ? safe.angelSaid.trim().slice(0, 140) : "";
+  const temptationSaid = typeof safe.temptationSaid === "string" ? safe.temptationSaid.trim().slice(0, 140) : "";
+  const resolveSaid = typeof safe.resolveSaid === "string" ? safe.resolveSaid.trim().slice(0, 140) : "";
   const caseId = typeof safe.caseId === "string" ? safe.caseId.trim().slice(0, 80) : "";
   const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10));
   const situationLabel = TRIBUNAL_REPORT_SITUATION_LABELS[situation] || "Outro";
   const outcomeLabel = TRIBUNAL_REPORT_OUTCOME_LABELS[outcome] || outcome;
   const text = what ? (where ? `${what} (${where})` : what) : `${situationLabel}${where ? ` em ${where}` : ""} — ${outcomeLabel.toLowerCase()}`;
-  const entry = { id: `relato-${Date.now()}-${Math.random().toString(16).slice(2)}`, date, createdAt: new Date().toISOString(), persona: "todas", kind: "relato", text, postSituation: true, situation, outcome, devilSaid, angelSaid, caseId, where };
+  const entry = { id: `relato-${Date.now()}-${Math.random().toString(16).slice(2)}`, date, createdAt: new Date().toISOString(), persona: "todas", kind: "relato", text, postSituation: true, situation, outcome, temptationSaid, resolveSaid, caseId, where };
   return { ok: true, entry, entries: [...list, entry] };
 }
-// Fase 18 — quem vence o duelo é a maioria da banca (ou do júri, na
-// audiência): o diabo defende fazer o que a vontade pede, o anjo defende
-// a lei e a saúde. Permitido é vitória do diabo; negado ou com condições
-// é vitória do anjo — com condições, o anjo vence segurando a vontade
-// com uma regra. Empate não tem vencedor.
-function tribunalDuelWinner(votes) {
-  const majority = tribunalMajorityVerdict(votes);
-  if (majority.tied) return { winner: "empate", verdict: majority.verdict, counts: majority.counts, tied: true, label: "Empate — a banca não chegou a um vencedor" };
-  if (majority.verdict === "permitido") return { winner: "diabo", verdict: "permitido", counts: majority.counts, tied: false, label: "O diabo venceu o duelo 😈 — a tentação passou" };
-  if (majority.verdict === "negado") return { winner: "anjo", verdict: "negado", counts: majority.counts, tied: false, label: "O anjo venceu o duelo 😇 — a lei ficou de pé" };
-  return { winner: "anjo", verdict: "condicoes", counts: majority.counts, tied: false, label: "O anjo venceu o duelo 😇 — com condições" };
-}
-// Fase 18 — missões pequenas, uma por dia, sem obrigatoriedade e sem
-// perda de ponto: escrever uma linha no diário, relatar uma situação e
-// resistir uma vez. Fez, marca; não fez, fica para amanhã.
-function tribunalRpgMissions(data, today) {
-  const safe = data && typeof data === "object" ? data : {};
-  const diary = Array.isArray(safe.diary) ? safe.diary : [];
-  const day = typeof today === "string" ? today : "";
-  const hasToday = (predicate) => diary.some((item) => item && typeof item === "object" && item.date === day && predicate(item));
-  return [
-    { id: "diario-hoje", text: "Escreva 1 linha no diário hoje", done: hasToday(() => true) },
-    { id: "relato-hoje", text: "Relate 1 situação que já aconteceu", done: hasToday((item) => item.kind === "relato") },
-    { id: "resistir-hoje", text: "Resista 1 vez e conte para o anjo", done: hasToday((item) => item.kind === "relato" && item.outcome === "resisti") }
-  ];
-}
-// Fase 19 — Tribunal vira jogo de verdade: motor Phaser 3 na arena,
-// batalha por turnos, XP, moedas, loja e fases. TODA a lógica do jogo
-// é pura (sem DOM, sem Phaser, sem rede) e vive nestas funções, para
-// poder ser testada no vitest — o Phaser só desenha a arena e chama
-// estas funções. Sem voz falada. Sem perda de ponto por descansar ou
-// pular: perder uma batalha não tira XP, moedas nem fase, e a batalha
-// não decide o caso — o veredito continua saindo só no dia seguinte,
-// com a cabeça fria (regra da Fase 15).
-const TRIBUNAL_BATTLE_PHASER_VERSION = "3.80.1";
-const TRIBUNAL_BATTLE_PHASER_CDN_URL = "https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js";
-const TRIBUNAL_BATTLE_MOVES = {
-  calma: { id: "calma", label: "Argumento da calma", attack: 12, text: "Você respira fundo: a vontade passa, a decisão fica." },
-  lei: { id: "lei", label: "Lembrar a lei", attack: 14, text: "Você lembra a lei do álcool zero — ela continua valendo." },
-  anjo: { id: "anjo", label: "Chamar o anjo", attack: 10, text: "O anjo lembra a sua última vitória e rebate o diabo." }
-};
-const TRIBUNAL_BATTLE_SHOP_ITEMS = {
-  escudo: { id: "escudo", label: "Escudo da calma", price: 30, effect: "escudo", heal: 0, text: "Bloqueia o próximo golpe do diabo." },
-  pocao: { id: "pocao", label: "Poção de foco", price: 20, effect: "cura", heal: 25, text: "Recupera 25 de HP do anjo." }
-};
-const TRIBUNAL_BATTLE_STAGE_NAMES = ["Primeira tentação", "Vontade na festa", "Noite longa", "O mês aperta", "Chefe: a maior tentação"];
-function tribunalBattleGameInitial() {
-  return { coins: 0, xp: 0, stage: 1, inventory: { escudo: 0, pocao: 0 }, missionsClaimed: {}, battlesWon: 0, battlesLost: 0, lastBattle: null };
-}
-function tribunalBattleXpLevel(xp) {
-  const clean = Number.isSafeInteger(xp) && xp >= 0 ? xp : 0;
-  const level = 1 + Math.floor(clean / 100);
-  const titles = { 1: "Aprendiz", 2: "Guardião", 3: "Sentinela", 4: "Campeão" };
-  return { xp: clean, level, title: titles[level] || "Lenda", xpIntoLevel: clean - (level - 1) * 100, xpForNext: 100 };
-}
-function tribunalBattleAngelStats(game) {
-  const safe = game && typeof game === "object" ? game : {};
-  const levelInfo = tribunalBattleXpLevel(safe.xp);
-  const level = levelInfo.level;
-  return { hp: 60 + 10 * (level - 1), attack: 12 + 2 * (level - 1), defense: 3 + (level - 1), level, title: levelInfo.title };
-}
-function tribunalBattleStage(number) {
-  const n = Number.isSafeInteger(number) && number >= 1 ? number : 1;
-  const isBoss = n % 5 === 0;
-  const bossTier = Math.floor(n / 5);
-  const names = TRIBUNAL_BATTLE_STAGE_NAMES;
-  const name = n <= 5 ? names[n - 1] : `Fase ${n} — ${names[(n - 1) % 5]}`;
-  return {
-    stage: n, name, isBoss,
-    devilHp: isBoss ? 120 + 20 * (bossTier - 1) : 40 + 15 * (n - 1),
-    devilAttack: isBoss ? 16 + 2 * (bossTier - 1) : 8 + 2 * (n - 1),
-    devilDefense: isBoss ? 5 : 2 + Math.floor((n - 1) / 2),
-    rewardCoins: isBoss ? 50 : 15 + 5 * n,
-    rewardXp: isBoss ? 50 : 20 + 5 * n
-  };
-}
-function tribunalBattleStrongestTemptation(diary) {
-  const list = Array.isArray(diary) ? diary : [];
-  const counts = {};
-  for (const item of list) {
-    if (!item || typeof item !== "object") continue;
-    const isTemptation = (item.kind === "relato" && item.outcome === "cedi") || item.kind === "vontade" || item.kind === "gatilho";
-    if (!isTemptation) continue;
-    const situation = typeof item.situation === "string" && item.situation ? item.situation : "outro";
-    counts[situation] = (counts[situation] || 0) + 1;
-  }
-  let best = null;
-  let bestCount = 0;
-  for (const situation of Object.keys(counts)) {
-    if (counts[situation] > bestCount) { best = situation; bestCount = counts[situation]; }
-  }
-  if (!best) return null;
-  const label = TRIBUNAL_REPORT_SITUATION_LABELS[best] || "Outra tentação";
-  return { situation: best, count: bestCount, text: `${label} — a sua tentação mais forte até aqui (${bestCount} ${bestCount === 1 ? "vez" : "vezes"} registrada${bestCount === 1 ? "" : "s"})` };
-}
-function tribunalBattleVariance(seed) {
-  const n = Number.isSafeInteger(seed) ? seed : 0;
-  return ((n % 5) + 5) % 5 - 2;
-}
-function tribunalBattleDamage(attack, defense, seed) {
-  const power = Number.isFinite(attack) ? attack : 0;
-  const guard = Number.isFinite(defense) ? defense : 0;
-  return Math.max(1, Math.round(power - guard + tribunalBattleVariance(seed)));
-}
-function tribunalBattleStart(game, diary) {
-  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
-  const stageInfo = tribunalBattleStage(safe.stage);
-  const angel = tribunalBattleAngelStats(safe);
-  const temptation = tribunalBattleStrongestTemptation(diary);
-  const battle = {
-    stage: stageInfo.stage, stageName: stageInfo.name, isBoss: stageInfo.isBoss,
-    angelHp: angel.hp, angelMaxHp: angel.hp, devilHp: stageInfo.devilHp, devilMaxHp: stageInfo.devilHp,
-    angelAttack: angel.attack, angelDefense: angel.defense,
-    devilAttack: stageInfo.devilAttack, devilDefense: stageInfo.devilDefense,
-    turn: "anjo", status: "em-andamento", result: null, movesUsed: 0, shield: false,
-    temptation: temptation ? temptation.text : "",
-    log: [`Fase ${stageInfo.stage} — ${stageInfo.name}. O diabo aparece${temptation ? ` com a sua tentação mais forte: ${temptation.text}` : ""}.`]
-  };
-  return { ok: true, battle };
-}
-function tribunalBattlePlayerMove(battle, moveId, game) {
-  if (!battle || typeof battle !== "object" || battle.status !== "em-andamento") return { ok: false, error: "batalha-encerrada" };
-  const move = TRIBUNAL_BATTLE_MOVES[moveId];
-  if (!move) return { ok: false, error: "golpe-invalido" };
-  const next = { ...battle, log: [...(Array.isArray(battle.log) ? battle.log : [])] };
-  const events = [];
-  const hit = tribunalBattleDamage(move.attack + (next.angelAttack - 12), next.devilDefense, next.movesUsed + next.stage);
-  next.devilHp = Math.max(0, next.devilHp - hit);
-  next.movesUsed += 1;
-  const playerLine = `${move.label}: ${move.text} Dano ${hit} no diabo.`;
-  next.log.push(playerLine);
-  events.push(playerLine);
-  if (next.devilHp <= 0) {
-    next.status = "vitoria";
-    next.result = "vitoria";
-    const winLine = "Vitória do anjo! A tentação perdeu desta vez — sem bronca, só o jogo.";
-    next.log.push(winLine);
-    events.push(winLine);
-    return { ok: true, battle: next, events };
-  }
-  const devilHit = tribunalBattleDamage(next.devilAttack, next.angelDefense, next.movesUsed + 100 + next.stage);
-  if (next.shield) {
-    next.shield = false;
-    const blockLine = "O Escudo da calma bloqueou o golpe do diabo!";
-    next.log.push(blockLine);
-    events.push(blockLine);
-  } else {
-    next.angelHp = Math.max(0, next.angelHp - devilHit);
-    const devilLine = `O diabo contra-ataca com uma tentação. Dano ${devilHit} no anjo.`;
-    next.log.push(devilLine);
-    events.push(devilLine);
-    if (next.angelHp <= 0) {
-      next.status = "derrota";
-      next.result = "derrota";
-      const loseLine = "O diabo venceu esta batalha — nada se perde: sem ponto perdido, sem bronca. Tente de novo quando quiser.";
-      next.log.push(loseLine);
-      events.push(loseLine);
-    }
-  }
-  return { ok: true, battle: next, events };
-}
-function tribunalBattleUseItem(battle, game, itemId) {
-  if (!battle || typeof battle !== "object" || battle.status !== "em-andamento") return { ok: false, error: "batalha-encerrada" };
-  const item = TRIBUNAL_BATTLE_SHOP_ITEMS[itemId];
-  if (!item) return { ok: false, error: "item-invalido" };
-  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
-  const inventory = safe.inventory && typeof safe.inventory === "object" ? safe.inventory : { escudo: 0, pocao: 0 };
-  const count = Number.isSafeInteger(inventory[itemId]) && inventory[itemId] > 0 ? inventory[itemId] : 0;
-  if (count <= 0) return { ok: false, error: "sem-item" };
-  const nextBattle = { ...battle, log: [...(Array.isArray(battle.log) ? battle.log : [])] };
-  const nextGame = { ...safe, inventory: { ...inventory, [itemId]: count - 1 } };
-  if (item.effect === "escudo") {
-    if (nextBattle.shield) return { ok: false, error: "escudo-ativo" };
-    nextBattle.shield = true;
-    nextBattle.log.push("Escudo da calma ativado — o próximo golpe do diabo será bloqueado.");
-    return { ok: true, battle: nextBattle, game: nextGame, events: ["Escudo da calma ativado — o próximo golpe do diabo será bloqueado."] };
-  }
-  if (nextBattle.angelHp >= nextBattle.angelMaxHp) return { ok: false, error: "hp-cheio" };
-  nextBattle.angelHp = Math.min(nextBattle.angelMaxHp, nextBattle.angelHp + item.heal);
-  nextBattle.log.push(`Poção de foco: o anjo recuperou ${item.heal} de HP.`);
-  return { ok: true, battle: nextBattle, game: nextGame, events: [`Poção de foco: o anjo recuperou ${item.heal} de HP.`] };
-}
-function tribunalBattleFinish(battle, game, today) {
-  if (!battle || typeof battle !== "object" || battle.status === "em-andamento") return { ok: false, error: "batalha-em-andamento" };
-  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
-  const stageInfo = tribunalBattleStage(battle.stage);
-  const won = battle.result === "vitoria";
-  const rewards = won ? { coins: stageInfo.rewardCoins, xp: stageInfo.rewardXp } : { coins: 0, xp: 0 };
-  const day = typeof today === "string" ? today : "";
-  const cleanCount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
-  const next = {
-    ...safe,
-    coins: cleanCount(safe.coins) + rewards.coins,
-    xp: cleanCount(safe.xp) + rewards.xp,
-    stage: won ? stageInfo.stage + 1 : stageInfo.stage,
-    battlesWon: cleanCount(safe.battlesWon) + (won ? 1 : 0),
-    battlesLost: cleanCount(safe.battlesLost) + (won ? 0 : 1),
-    lastBattle: { stage: stageInfo.stage, result: battle.result, date: day, rewardCoins: rewards.coins, rewardXp: rewards.xp }
-  };
-  return { ok: true, game: next, rewards, won };
-}
-function tribunalBattleShopBuy(game, itemId) {
-  const item = TRIBUNAL_BATTLE_SHOP_ITEMS[itemId];
-  if (!item) return { ok: false, error: "item-invalido" };
-  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
-  const coins = Number.isSafeInteger(safe.coins) && safe.coins >= 0 ? safe.coins : 0;
-  if (coins < item.price) return { ok: false, error: "sem-moedas" };
-  const inventory = safe.inventory && typeof safe.inventory === "object" ? safe.inventory : { escudo: 0, pocao: 0 };
-  const count = Number.isSafeInteger(inventory[itemId]) && inventory[itemId] >= 0 ? inventory[itemId] : 0;
-  const next = { ...safe, coins: coins - item.price, inventory: { ...inventory, [itemId]: count + 1 } };
-  return { ok: true, game: next, item };
-}
-function tribunalBattleMissions(game, data, today) {
-  const safeGame = game && typeof game === "object" ? game : tribunalBattleGameInitial();
-  const safe = data && typeof data === "object" ? data : {};
-  const diary = Array.isArray(safe.diary) ? safe.diary : [];
-  const day = typeof today === "string" ? today : "";
-  const hasToday = (predicate) => diary.some((item) => item && typeof item === "object" && item.date === day && predicate(item));
-  const lastBattle = safeGame.lastBattle && typeof safeGame.lastBattle === "object" ? safeGame.lastBattle : null;
-  return [
-    { id: "batalha-hoje", text: "Vença 1 batalha na arena hoje", rewardCoins: 10, rewardXp: 10, done: Boolean(lastBattle && lastBattle.date === day && lastBattle.result === "vitoria") },
-    { id: "relato-hoje", text: "Relate 1 situação que já aconteceu", rewardCoins: 10, rewardXp: 10, done: hasToday((item) => item.kind === "relato") },
-    { id: "resistir-hoje", text: "Resista 1 vez e conte para o anjo", rewardCoins: 15, rewardXp: 15, done: hasToday((item) => item.kind === "relato" && item.outcome === "resisti") }
-  ];
-}
-function tribunalBattleClaimMission(game, missionId, data, today) {
-  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
-  const day = typeof today === "string" ? today : "";
-  const missions = tribunalBattleMissions(safe, data, day);
-  const mission = missions.find((item) => item.id === missionId);
-  if (!mission) return { ok: false, error: "missao-invalida" };
-  if (!mission.done) return { ok: false, error: "missao-incompleta" };
-  const claimed = safe.missionsClaimed && typeof safe.missionsClaimed === "object" ? safe.missionsClaimed : {};
-  const key = `${day}:${missionId}`;
-  if (claimed[key]) return { ok: false, error: "ja-resgatada" };
-  const next = {
-    ...safe,
-    coins: (Number.isSafeInteger(safe.coins) && safe.coins >= 0 ? safe.coins : 0) + mission.rewardCoins,
-    xp: (Number.isSafeInteger(safe.xp) && safe.xp >= 0 ? safe.xp : 0) + mission.rewardXp,
-    missionsClaimed: { ...claimed, [key]: true }
-  };
-  return { ok: true, game: next, rewards: { coins: mission.rewardCoins, xp: mission.rewardXp }, mission };
-}
-function tribunalBattleShouldUsePhaser(env) {
-  const safe = env && typeof env === "object" ? env : {};
-  const reducedMotion = safe.reducedMotion === true;
-  if (safe.hasPhaser !== true) return { usePhaser: false, reason: "phaser-indisponivel", fallback: "dom", reducedMotion };
-  return { usePhaser: true, reason: "phaser-disponivel", fallback: null, reducedMotion };
-}
-// Fase 19 — cola fina entre a lógica pura e o Phaser/DOM. O Phaser
-// só desenha: os botões do DOM é que jogam, chamando as funções
-// puras acima. Se o Phaser não carregar (offline, CDN fora do ar), a
-// batalha continua nos botões — nunca fica tela em branco. O jogo só
-// é carregado quando o Tribunal abre (lazy), para o resto do site
-// continuar leve. Sem voz falada.
-let tribunalBattlePhaserGame = null;
-let tribunalBattlePhaserLoading = null;
-let tribunalBattleCurrent = null;
-function tribunalBattleLoadPhaser() {
-  if (typeof window !== "undefined" && window.Phaser) return Promise.resolve(true);
-  if (tribunalBattlePhaserLoading) return tribunalBattlePhaserLoading;
-  tribunalBattlePhaserLoading = new Promise((resolve) => {
-    const script = document.createElement("script");
-    script.src = TRIBUNAL_BATTLE_PHASER_CDN_URL;
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Phaser));
-    script.onerror = () => resolve(false);
-    document.head.appendChild(script);
-  });
-  return tribunalBattlePhaserLoading;
-}
-function tribunalBattleCreateGame(containerId) {
-  if (typeof Phaser === "undefined") return { ok: false, error: "phaser-indisponivel" };
-  const container = byId(containerId);
-  if (!container) return { ok: false, error: "sem-container" };
-  if (tribunalBattlePhaserGame) return { ok: true, reused: true };
-  const reduced = tribunalDuelPrefersReducedMotion();
-  const config = {
-    type: Phaser.AUTO,
-    parent: containerId,
-    width: 360,
-    height: 240,
-    backgroundColor: "#1d2b53",
-    scene: {
-      key: "ArenaScene",
-      create: function () {
-        this.add.rectangle(180, 120, 360, 240, 0x1d2b53);
-        this.add.text(180, 20, "Arena do Tribunal", { fontSize: "18px", color: "#ffffff" }).setOrigin(0.5, 0.5);
-        this.devilText = this.add.text(80, 115, "😈", { fontSize: "64px" }).setOrigin(0.5, 0.5);
-        this.angelText = this.add.text(280, 115, "😇", { fontSize: "64px" }).setOrigin(0.5, 0.5);
-        this.add.text(80, 175, "Diabo", { fontSize: "14px", color: "#ffb3b3" }).setOrigin(0.5, 0.5);
-        this.add.text(280, 175, "Anjo", { fontSize: "14px", color: "#b3ffd9" }).setOrigin(0.5, 0.5);
-        this.devilHpBar = this.add.graphics();
-        this.angelHpBar = this.add.graphics();
-        this.battleText = this.add.text(180, 215, "", { fontSize: "13px", color: "#ffffff" }).setOrigin(0.5, 0.5);
-        if (!reduced) {
-          this.tweens.add({ targets: this.devilText, y: 105, duration: 1200, yoyo: true, repeat: -1, ease: "Sine.inOut" });
-          this.tweens.add({ targets: this.angelText, y: 105, duration: 1200, yoyo: true, repeat: -1, ease: "Sine.inOut", delay: 600 });
-        }
-      },
-      update: function () {
-        const battle = tribunalBattleCurrent;
-        if (!battle || !this.devilHpBar || !this.angelHpBar) return;
-        const drawBar = (graphics, x, hp, maxHp, color) => {
-          graphics.clear();
-          graphics.fillStyle(0x000000, 0.5);
-          graphics.fillRect(x, 190, 120, 10);
-          graphics.fillStyle(color, 1);
-          graphics.fillRect(x, 190, Math.max(0, Math.round((120 * hp) / Math.max(1, maxHp))), 10);
-        };
-        drawBar(this.devilHpBar, 20, battle.devilHp, battle.devilMaxHp, 0xff5555);
-        drawBar(this.angelHpBar, 220, battle.angelHp, battle.angelMaxHp, 0x55ff88);
-        if (this.battleText) this.battleText.setText(battle.status === "em-andamento" ? `Fase ${battle.stage} — sua vez` : battle.status === "vitoria" ? "Vitória do anjo! 😇" : "O diabo venceu desta vez 😈");
-      }
-    }
-  };
-  tribunalBattlePhaserGame = new Phaser.Game(config);
-  return { ok: true, game: tribunalBattlePhaserGame };
-}
-function tribunalBattleInitArena() {
-  const container = byId("tribunal-battle-canvas");
-  if (!container) return;
-  if (tribunalBattlePhaserGame || tribunalBattlePhaserLoading) return;
-  tribunalBattlePhaserLoading = tribunalBattleLoadPhaser().then((loaded) => {
-    const fallback = byId("tribunal-battle-fallback");
-    if (!loaded) {
-      if (fallback) fallback.textContent = "O motor do jogo (Phaser) não carregou — sem internet, talvez. A batalha continua nos botões abaixo, do mesmo jeito.";
-      return false;
-    }
-    if (fallback) fallback.remove();
-    const created = tribunalBattleCreateGame("tribunal-battle-canvas");
-    return created.ok;
-  });
-}
-function tribunalBattleRender() {
-  const game = tribunalData.game || tribunalBattleGameInitial();
-  const levelInfo = tribunalBattleXpLevel(game.xp);
-  const wallet = byId("tribunal-battle-wallet");
-  if (wallet) wallet.textContent = `🪙 ${game.coins} moedas · ✨ ${game.xp} XP · Nível do Anjo ${levelInfo.level} · ${levelInfo.title} · Fase ${game.stage} · 🏆 ${game.battlesWon} ${game.battlesWon === 1 ? "vitória" : "vitórias"}`;
-  const status = byId("tribunal-battle-status");
-  const hp = byId("tribunal-battle-hp");
-  const battle = tribunalBattleCurrent;
-  if (battle) {
-    if (hp) hp.textContent = `😇 Anjo ${battle.angelHp}/${battle.angelMaxHp} HP · 😈 Diabo ${battle.devilHp}/${battle.devilMaxHp} HP — Fase ${battle.stage}: ${battle.stageName}`;
-    if (status) status.textContent = battle.log[battle.log.length - 1] || "";
-  } else {
-    if (hp) hp.textContent = "Nenhuma batalha em andamento — comece uma quando quiser. Não é obrigatório.";
-    if (status) status.textContent = "";
-  }
-  const startBtn = byId("tribunal-battle-start");
-  if (startBtn) startBtn.disabled = Boolean(battle && battle.status === "em-andamento");
-  for (const moveId of Object.keys(TRIBUNAL_BATTLE_MOVES)) {
-    const btn = byId(`tribunal-battle-move-${moveId}`);
-    if (btn) btn.disabled = !battle || battle.status !== "em-andamento";
-  }
-  for (const itemId of Object.keys(TRIBUNAL_BATTLE_SHOP_ITEMS)) {
-    const count = byId(`tribunal-battle-count-${itemId}`);
-    if (count) count.textContent = String((game.inventory && game.inventory[itemId]) || 0);
-    const useBtn = byId(`tribunal-battle-item-${itemId}`);
-    if (useBtn) useBtn.disabled = !battle || battle.status !== "em-andamento" || ((game.inventory && game.inventory[itemId]) || 0) <= 0;
-    const buyBtn = byId(`tribunal-battle-buy-${itemId}`);
-    if (buyBtn) {
-      buyBtn.disabled = game.coins < TRIBUNAL_BATTLE_SHOP_ITEMS[itemId].price;
-      buyBtn.textContent = `Comprar ${TRIBUNAL_BATTLE_SHOP_ITEMS[itemId].label} — ${TRIBUNAL_BATTLE_SHOP_ITEMS[itemId].price} 🪙`;
-    }
-  }
-  const missionsList = byId("tribunal-battle-missions");
-  if (missionsList) {
-    missionsList.replaceChildren();
-    const today = studyDateValue();
-    for (const mission of tribunalBattleMissions(game, tribunalData, today)) {
-      const item = document.createElement("li");
-      item.className = `tribunal-rpg-mission${mission.done ? " is-done" : ""}`;
-      const claimed = Boolean(game.missionsClaimed && game.missionsClaimed[`${today}:${mission.id}`]);
-      item.textContent = `${mission.done ? "✅" : "○"} ${mission.text} — recompensa: ${mission.rewardCoins} 🪙 + ${mission.rewardXp} ✨${claimed ? " (resgatada)" : ""}`;
-      if (mission.done && !claimed) {
-        const claim = document.createElement("button");
-        claim.type = "button";
-        claim.className = "subtle-button";
-        claim.textContent = "Resgatar";
-        claim.addEventListener("click", () => tribunalBattleClaimClick(mission.id));
-        item.append(" ", claim);
-      }
-      missionsList.append(item);
-    }
-  }
-}
-function tribunalBattleStartClick() {
-  const started = tribunalBattleStart(tribunalData.game, tribunalData.diary);
-  if (!started.ok) return;
-  tribunalBattleCurrent = started.battle;
-  tribunalBattleRender();
-}
-function tribunalBattleApplyFinish() {
-  if (!tribunalBattleCurrent) return;
-  const today = studyDateValue();
-  const finished = tribunalBattleFinish(tribunalBattleCurrent, tribunalData.game, today);
-  if (!finished.ok) return;
-  tribunalData.game = finished.game;
-  if (finished.won) tribunalData.duel = tribunalDuelChoose(tribunalData.duel, "anjo").duel;
-  saveTribunalData();
-  renderTribunal();
-}
-function tribunalBattleMoveClick(moveId) {
-  if (!tribunalBattleCurrent) return;
-  const result = tribunalBattlePlayerMove(tribunalBattleCurrent, moveId, tribunalData.game);
-  if (!result.ok) return;
-  tribunalBattleCurrent = result.battle;
-  if (result.battle.status !== "em-andamento") { tribunalBattleApplyFinish(); return; }
-  tribunalBattleRender();
-}
-function tribunalBattleItemClick(itemId) {
-  if (!tribunalBattleCurrent) return;
-  const result = tribunalBattleUseItem(tribunalBattleCurrent, tribunalData.game, itemId);
-  const status = byId("tribunal-battle-status");
-  if (!result.ok) {
-    if (status) status.textContent = result.error === "sem-item" ? "Você não tem esse item — compre na loja com as moedas." : result.error === "hp-cheio" ? "O anjo já está com o HP cheio." : "O escudo já está ativado.";
-    return;
-  }
-  tribunalBattleCurrent = result.battle;
-  tribunalData.game = result.game;
-  saveTribunalData();
-  tribunalBattleRender();
-}
-function tribunalBattleBuyClick(itemId) {
-  const result = tribunalBattleShopBuy(tribunalData.game, itemId);
-  const status = byId("tribunal-battle-status");
-  if (!result.ok) {
-    if (status) status.textContent = result.error === "sem-moedas" ? "Faltam moedas — vença batalhas e resgate missões para ganhar mais." : "Item desconhecido.";
-    return;
-  }
-  tribunalData.game = result.game;
-  saveTribunalData();
-  if (status) status.textContent = `${result.item.label} comprado — está no seu inventário.`;
-  tribunalBattleRender();
-}
-function tribunalBattleClaimClick(missionId) {
-  const today = studyDateValue();
-  const result = tribunalBattleClaimMission(tribunalData.game, missionId, tribunalData, today);
-  if (!result.ok) return;
-  tribunalData.game = result.game;
-  saveTribunalData();
-  renderTribunal();
-}
 function initialTribunalData() {
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], duel: tribunalDuelInitial(), game: tribunalBattleGameInitial() };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [] };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -3075,8 +2485,7 @@ function normalizeTribunalData(value) {
     criteriaTotal: Number.isSafeInteger(item.criteriaTotal) ? item.criteriaTotal : tribunalCriteriaScore(item.criteria).total,
     votes: Array.isArray(item.votes) ? item.votes.filter((vote) => vote && typeof vote === "object" && ["permitido", "negado", "condicoes"].includes(vote.vote)).map((vote) => ({ member: typeof vote.member === "string" ? vote.member.slice(0, 40) : "", vote: vote.vote, reason: cleanText(vote.reason, 400) })) : [],
     criteriaInfluence: cleanText(item.criteriaInfluence, 280),
-    devilTemptation: cleanText(item.devilTemptation, 400) || cleanText(item.devilsAdvocate, 400),
-    angelDefense: cleanText(item.angelDefense, 400),
+    advogadoAnalise: item.advogadoAnalise && typeof item.advogadoAnalise === "object" ? { text: cleanText(item.advogadoAnalise.text, 900), recommendation: cleanText(item.advogadoAnalise.recommendation, 280), citations: Array.isArray(item.advogadoAnalise.citations) ? item.advogadoAnalise.citations.filter((entry) => entry && typeof entry === "object").map((entry) => ({ entryId: typeof entry.entryId === "string" ? entry.entryId.slice(0, 80) : "", date: isDate(entry.date) ? entry.date : "", outcome: ["resisti", "cedi", "meio-termo"].includes(entry.outcome) ? entry.outcome : "", situation: typeof entry.situation === "string" ? entry.situation.slice(0, 40) : "", text: cleanText(entry.text, 140) })) : [] } : null,
     blindMode: item.blindMode === true,
     blindVerdict: ["permitido", "negado", "condicoes"].includes(item.blindVerdict) ? item.blindVerdict : null,
     trustedPerson: cleanText(item.trustedPerson, 80),
@@ -3127,7 +2536,9 @@ function normalizeTribunalData(value) {
   const cleanDiary = Array.isArray(value.diary) ? value.diary.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
     id: cleanId(item), date: isDate(item.date) ? item.date : "",
     createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "",
-    persona: ["todas", "diabo", "anjo", "juiz", "psicologo", "consultor"].includes(item.persona) ? item.persona : "todas",
+    // Fase 20 — as duas vozes antigas não existem mais: anotações antigas
+    // endereçadas a elas passam a ser do Tribunal, sem perder o texto.
+    persona: ["todas", "juiz", "psicologo", "consultor"].includes(item.persona) ? item.persona : "todas",
     kind: ["vontade", "gatilho", "vitoria", "deslize", "gasto", "estudo", "relato", "outro"].includes(item.kind) ? item.kind : "outro",
     text: cleanText(item.text, 280),
     // Fase 18 — relato pós-situação: os campos extras viajam junto com o
@@ -3135,39 +2546,14 @@ function normalizeTribunalData(value) {
     postSituation: item.postSituation === true,
     situation: ["festa", "vontade", "gasto", "estudo", "outro"].includes(item.situation) ? item.situation : "",
     outcome: ["resisti", "cedi", "meio-termo"].includes(item.outcome) ? item.outcome : "",
-    devilSaid: cleanText(item.devilSaid, 140),
-    angelSaid: cleanText(item.angelSaid, 140),
+    // Fase 20 — os dois campos antigos do relato mudaram de nome; os
+    // valores antigos continuam valendo e viram os campos novos.
+    temptationSaid: cleanText(item.temptationSaid ?? item.devilSaid, 140),
+    resolveSaid: cleanText(item.resolveSaid ?? item.angelSaid, 140),
     caseId: typeof item.caseId === "string" ? item.caseId.slice(0, 80) : "",
     where: cleanText(item.where, 80)
   })) : [];
-  // Fase 18b — duelo anjo x diabo: escolhas registradas e data da última
-  // saudação. Dados antigos sem o campo ganham o padrão, sem quebrar.
-  const cleanDuel = value.duel && typeof value.duel === "object" ? {
-    resisted: Number.isSafeInteger(value.duel.resisted) && value.duel.resisted >= 0 ? value.duel.resisted : 0,
-    ceded: Number.isSafeInteger(value.duel.ceded) && value.duel.ceded >= 0 ? value.duel.ceded : 0,
-    greetedDate: isDate(value.duel.greetedDate) ? value.duel.greetedDate : ""
-  } : tribunalDuelInitial();
-  // Fase 19 — estado do jogo (moedas, XP, fase, inventário, missões
-  // resgatadas, batalhas): vive dentro do mesmo objeto do Tribunal, na
-  // mesma chave meus-estudos-tribunal-v1 e na mesma tabela tribunal_sync,
-  // sem migração. Dados antigos sem o campo ganham o padrão.
-  const rawGame = value.game && typeof value.game === "object" ? value.game : {};
-  const rawInventory = rawGame.inventory && typeof rawGame.inventory === "object" ? rawGame.inventory : {};
-  const cleanCount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
-  const rawClaimed = rawGame.missionsClaimed && typeof rawGame.missionsClaimed === "object" ? rawGame.missionsClaimed : {};
-  const missionsClaimed = {};
-  for (const key of Object.keys(rawClaimed)) if (rawClaimed[key] === true) missionsClaimed[key.slice(0, 40)] = true;
-  const cleanGame = {
-    coins: cleanCount(rawGame.coins),
-    xp: cleanCount(rawGame.xp),
-    stage: Number.isSafeInteger(rawGame.stage) && rawGame.stage >= 1 ? rawGame.stage : 1,
-    inventory: { escudo: cleanCount(rawInventory.escudo), pocao: cleanCount(rawInventory.pocao) },
-    missionsClaimed,
-    battlesWon: cleanCount(rawGame.battlesWon),
-    battlesLost: cleanCount(rawGame.battlesLost),
-    lastBattle: rawGame.lastBattle && typeof rawGame.lastBattle === "object" && Number.isSafeInteger(rawGame.lastBattle.stage) && ["vitoria", "derrota"].includes(rawGame.lastBattle.result) ? { stage: rawGame.lastBattle.stage, result: rawGame.lastBattle.result, date: isDate(rawGame.lastBattle.date) ? rawGame.lastBattle.date : "", rewardCoins: cleanCount(rawGame.lastBattle.rewardCoins), rewardXp: cleanCount(rawGame.lastBattle.rewardXp) } : null
-  };
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, duel: cleanDuel, game: cleanGame };
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary };
 }
 function loadTribunalData() {
   try {
@@ -6165,33 +5551,18 @@ function tribunalJuryVotesElement(votes) {
 }
 function renderTribunal() {
   renderTribunalSyncStatus();
-  tribunalDuelRender();
-  tribunalDuelGreetOnce();
   const today = studyDateValue();
   byId("central-tribunal-summary").textContent = "O juiz está de plantão";
-  // Fase 18 — Arena do Tribunal RPG: a força do anjo e do diabo, o nível
-  // do anjo e as missões de hoje, tudo calculado do que já existe.
-  const strength = tribunalDuelStrength(tribunalData);
-  const angelBar = byId("tribunal-rpg-angel-bar");
-  const devilBar = byId("tribunal-rpg-devil-bar");
-  if (angelBar) angelBar.style.width = `${strength.angelPct}%`;
-  if (devilBar) devilBar.style.width = `${strength.devilPct}%`;
-  const scoreLine = byId("tribunal-rpg-score");
-  if (scoreLine) scoreLine.textContent = `😇 Anjo ${strength.angel} × ${strength.devil} Diabo 😈 — ${strength.angelPct}% para o anjo`;
-  const levelLine = byId("tribunal-rpg-level");
-  if (levelLine) levelLine.textContent = `Nível do Anjo ${strength.angelLevel} · ${strength.angelLevelTitle} — ${strength.resisted} ${strength.resisted === 1 ? "resistência" : "resistências"} contadas`;
-  const missionsList = byId("tribunal-rpg-missions");
-  if (missionsList) {
-    missionsList.replaceChildren();
-    for (const mission of tribunalRpgMissions(tribunalData, today)) {
-      const missionItem = document.createElement("li");
-      missionItem.className = `tribunal-rpg-mission${mission.done ? " is-done" : ""}`;
-      missionItem.textContent = `${mission.done ? "✅" : "○"} ${mission.text}`;
-      missionsList.append(missionItem);
-    }
+  // Fase 20 — o Advogado lê o diário e os relatos e apresenta a análise
+  // geral do Tribunal, sempre atualizada com os registros.
+  const advogadoPanel = byId("tribunal-advogado-analysis");
+  if (advogadoPanel) {
+    const general = tribunalAdvogadoAnalise({}, { diary: tribunalData.diary, laws: tribunalData.laws, today });
+    advogadoPanel.replaceChildren();
+    const analysisText = document.createElement("p");
+    analysisText.textContent = general.text;
+    advogadoPanel.append(analysisText);
   }
-  tribunalBattleRender();
-  tribunalBattleInitArena();
   const lawsList = byId("tribunal-laws-list");
   lawsList.replaceChildren();
   for (const law of tribunalData.laws) {
@@ -6247,27 +5618,14 @@ function renderTribunal() {
       sides.textContent = `A favor: ${caseRecord.argFor || "—"} · Contra: ${caseRecord.argAgainst || "—"}`;
       item.append(sides);
     }
-    if (caseRecord.devilTemptation) {
-      const devil = document.createElement("p");
-      devil.className = "tribunal-devil";
-      devil.textContent = caseRecord.devilTemptation;
-      item.append(devil);
-    }
-    if (caseRecord.angelDefense) {
-      const angel = document.createElement("p");
-      angel.className = "tribunal-angel";
-      angel.textContent = caseRecord.angelDefense;
-      item.append(angel);
+    if (caseRecord.advogadoAnalise && caseRecord.advogadoAnalise.text) {
+      const advogado = document.createElement("p");
+      advogado.className = "tribunal-advogado";
+      advogado.textContent = caseRecord.advogadoAnalise.text;
+      item.append(advogado);
     }
     if (display.revealed && Array.isArray(caseRecord.votes) && caseRecord.votes.length) {
       item.append(tribunalBenchVotesElement(caseRecord.votes));
-      // Fase 18 — o vencedor do duelo aparece junto com o veredito, no dia
-      // seguinte, com a cabeça fria (não na hora do julgamento).
-      const duel = tribunalDuelWinner(caseRecord.votes);
-      const winnerLine = document.createElement("p");
-      winnerLine.className = `tribunal-duel-winner${duel.winner === "diabo" ? " is-devil" : duel.winner === "anjo" ? " is-angel" : " is-tie"}`;
-      winnerLine.textContent = `🏆 ${duel.label}`;
-      item.append(winnerLine);
     }
     if (display.revealed && caseRecord.criteria) {
       const criteriaLine = document.createElement("p");
@@ -6479,16 +5837,16 @@ function renderTribunal() {
     if (!entries.length) {
       const empty = document.createElement("p");
       empty.className = "tribunal-empty";
-      empty.textContent = tribunalDiarySearchQuery ? "Nenhuma anotação com essa busca." : "Nenhuma anotação ainda. Escreva hoje o que aconteceu — as personas guardam para julgar com você.";
+      empty.textContent = tribunalDiarySearchQuery ? "Nenhuma anotação com essa busca." : "Nenhuma anotação ainda. Escreva hoje o que aconteceu — o Tribunal guarda para julgar com você.";
       diaryList.append(empty);
     }
-    const personaLabels = { todas: "Todas as personas", diabo: "Advogado do diabo", anjo: "Advogado anjo", juiz: "Juiz", psicologo: "Psicólogo", consultor: "Consultor de Finanças" };
+    const personaLabels = { todas: "Para o Tribunal", juiz: "Juiz", psicologo: "Psicólogo", consultor: "Consultor de Finanças" };
     const kindLabels = { vontade: "Vontade", gatilho: "Gatilho", vitoria: "Vitória", deslize: "Deslize", gasto: "Gasto", estudo: "Estudo", relato: "Relato pós-situação", outro: "Outro" };
     for (const entry of entries) {
       const item = document.createElement("li");
       item.className = "tribunal-case";
       const head = document.createElement("strong");
-      head.textContent = `${tribunalFormatDate(entry.date)} · ${kindLabels[entry.kind] || "Outro"} · para ${personaLabels[entry.persona] || "Todas as personas"}`;
+      head.textContent = `${tribunalFormatDate(entry.date)} · ${kindLabels[entry.kind] || "Outro"} · para ${personaLabels[entry.persona] || "o Tribunal"}`;
       const text = document.createElement("p");
       text.textContent = entry.text;
       item.append(head, text);
@@ -6497,7 +5855,7 @@ function renderTribunal() {
   }
   // Fase 18 — Relato pós-situação: o formulário liga o relato a um caso
   // já julgado (opcional) e a lista mostra os relatos mais recentes, com
-  // o que o diabo e o anjo disseram na hora.
+  // o que a tentação dizia e o que ele pensou para resistir.
   if (!byId("tribunal-report-date").value) byId("tribunal-report-date").value = today;
   const reportCaseSelect = byId("tribunal-report-case");
   if (reportCaseSelect) {
@@ -6531,17 +5889,17 @@ function renderTribunal() {
       const text = document.createElement("p");
       text.textContent = report.text;
       item.append(head, text);
-      if (report.devilSaid) {
-        const devil = document.createElement("p");
-        devil.className = "tribunal-devil";
-        devil.textContent = `😈 Diabo disse: "${report.devilSaid}"`;
-        item.append(devil);
+      if (report.temptationSaid) {
+        const temptation = document.createElement("p");
+        temptation.className = "tribunal-temptation";
+        temptation.textContent = `A tentação dizia: "${report.temptationSaid}"`;
+        item.append(temptation);
       }
-      if (report.angelSaid) {
-        const angel = document.createElement("p");
-        angel.className = "tribunal-angel";
-        angel.textContent = `😇 Anjo disse: "${report.angelSaid}"`;
-        item.append(angel);
+      if (report.resolveSaid) {
+        const resolve = document.createElement("p");
+        resolve.className = "tribunal-resolve";
+        resolve.textContent = `Você pensou para resistir: "${report.resolveSaid}"`;
+        item.append(resolve);
       }
       if (report.caseId) {
         const linked = tribunalData.cases.find((caseRecord) => caseRecord.id === report.caseId);
@@ -6555,76 +5913,6 @@ function renderTribunal() {
       reportsList.append(item);
     }
   }
-}
-// Fase 18b — interface do duelo: toque, escolha, barra e saudação. As
-// animações (pulo do personagem e "+1" subindo) são só CSS; com
-// prefers-reduced-motion elas não acontecem, mas o texto e a barra
-// continuam mostrando o resultado. Sons reutilizados das Fases 4/10
-// (toque, recompensa e sino calmo), sem arquivos novos e sem voz falada.
-function tribunalDuelPrefersReducedMotion() {
-  try { return Boolean(window.matchMedia) && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
-  catch (error) { return false; }
-}
-function tribunalDuelRender() {
-  const strength = tribunalDuelStrength(tribunalData);
-  const bar = byId("tribunal-duel-bar-angel");
-  if (bar) bar.style.width = `${strength.angelPct}%`;
-  const score = byId("tribunal-duel-score");
-  if (score) score.textContent = `😇 Anjo ${strength.angel} × ${strength.devil} Diabo 😈 — ${strength.angelPct}% para o anjo`;
-  const level = byId("tribunal-duel-level");
-  if (level) level.textContent = `Nível do Anjo ${strength.angelLevel} · ${strength.angelLevelTitle} — ${strength.resisted} ${strength.resisted === 1 ? "resistência" : "resistências"} registradas`;
-}
-function tribunalDuelBounce(persona) {
-  if (tribunalDuelPrefersReducedMotion()) return;
-  const button = byId(persona === "anjo" ? "tribunal-duel-angel" : "tribunal-duel-devil");
-  if (!button) return;
-  button.classList.remove("is-bouncing");
-  void button.offsetWidth;
-  button.classList.add("is-bouncing");
-  window.setTimeout(() => button.classList.remove("is-bouncing"), 700);
-}
-function tribunalDuelFloat(persona, text) {
-  const card = byId(persona === "anjo" ? "tribunal-duel-angel-card" : "tribunal-duel-devil-card");
-  if (!card) return;
-  const float = document.createElement("span");
-  float.className = "tribunal-duel-float";
-  float.textContent = text;
-  card.append(float);
-  window.setTimeout(() => float.remove(), 1100);
-}
-function tribunalDuelTapPersona(persona) {
-  const result = tribunalDuelTap(persona, { pastCases: tribunalData.cases, breaches: tribunalData.breaches, diary: tribunalData.diary, laws: tribunalData.laws, today: studyDateValue() });
-  if (!result.ok) return;
-  const bubble = byId(persona === "anjo" ? "tribunal-duel-angel-bubble" : "tribunal-duel-devil-bubble");
-  if (bubble) bubble.textContent = result.text;
-  tribunalDuelBounce(persona);
-  playFeedback("tap");
-}
-function tribunalDuelChoosePersona(side) {
-  const result = tribunalDuelChoose(tribunalData.duel, side);
-  if (!result.ok) return;
-  tribunalData.duel = result.duel;
-  saveTribunalData();
-  tribunalDuelRender();
-  tribunalDuelFloat(side, side === "anjo" ? "+1 😇" : "+1 😈");
-  tribunalDuelBounce(side);
-  const status = byId("tribunal-duel-status");
-  if (status) status.textContent = side === "anjo" ? "Resistência registrada — o anjo ficou mais forte." : "Anotado, sem bronca — amanhã é outro round.";
-  playFeedback(side === "anjo" ? "reward" : "tap");
-}
-function tribunalDuelGreetOnce() {
-  const today = studyDateValue();
-  if (!tribunalData.duel || tribunalData.duel.greetedDate === today) return;
-  tribunalData.duel.greetedDate = today;
-  saveTribunalData();
-  const greeting = tribunalDuelGreeting(new Date().getHours());
-  const angelBubble = byId("tribunal-duel-angel-bubble");
-  if (angelBubble) angelBubble.textContent = greeting.anjo;
-  const devilBubble = byId("tribunal-duel-devil-bubble");
-  if (devilBubble) devilBubble.textContent = greeting.diabo;
-  tribunalDuelBounce("anjo");
-  tribunalDuelBounce("diabo");
-  playFeedback("calmchime");
 }
 function submitTribunalAsk(event) {
   event.preventDefault();
@@ -6654,31 +5942,17 @@ function submitTribunalAsk(event) {
   };
   if (result.matched) playFeedback("siren", [40, 60, 40]);
 }
-function tribunalShowDuel(winnerText) {
-  const duel = byId("tribunal-duel");
-  if (!duel) return;
-  duel.classList.remove("hidden");
-  duel.classList.remove("is-dueling");
-  void duel.offsetWidth;
-  duel.classList.add("is-dueling");
-  const winner = byId("tribunal-duel-winner");
-  if (winner) winner.textContent = winnerText;
-}
-function showTribunalAdvogados() {
+function showTribunalAdvogado() {
   const type = byId("tribunal-case-type").value;
   const description = byId("tribunal-case-description").value.trim();
-  if (!description) { showToast("Descreva o caso primeiro, para os advogados responderem."); return; }
-  const devil = tribunalDevilsAdvocate({ type, description }, { pastCases: tribunalData.cases, breaches: tribunalData.breaches, diary: tribunalData.diary });
-  const angel = tribunalAngelDefense({ type, description }, { laws: tribunalData.laws, today: studyDateValue(), diary: tribunalData.diary }, devil.points);
+  if (!description) { showToast("Descreva o caso primeiro, para o Advogado responder."); return; }
+  const analysis = tribunalAdvogadoAnalise({ type, description }, { diary: tribunalData.diary, laws: tribunalData.laws, today: studyDateValue() });
   const verdictBox = byId("tribunal-verdict");
   verdictBox.classList.remove("hidden");
-  byId("tribunal-verdict-title").textContent = "Os dois advogados";
-  byId("tribunal-verdict-reason").textContent = "Primeiro o diabo tenta, depois o anjo defende — a banca decide ouvindo os dois.";
-  const devilBox = byId("tribunal-verdict-devil");
-  if (devilBox) { devilBox.classList.remove("hidden"); devilBox.textContent = devil.text; }
-  const angelBox = byId("tribunal-verdict-angel");
-  if (angelBox) { angelBox.classList.remove("hidden"); angelBox.textContent = angel.text; }
-  tribunalShowDuel("O duelo está lançado — o diabo tenta, o anjo defende, e a banca decide ouvindo os dois.");
+  byId("tribunal-verdict-title").textContent = "Análise do Advogado";
+  byId("tribunal-verdict-reason").textContent = "O Advogado leu o seu diário e os relatos — a banca decide ouvindo a análise, e o veredito só aparece amanhã.";
+  const advogadoBox = byId("tribunal-verdict-advogado");
+  if (advogadoBox) { advogadoBox.classList.remove("hidden"); advogadoBox.textContent = analysis.text; }
 }
 function submitTribunalCase(event) {
   event.preventDefault();
@@ -6708,24 +5982,17 @@ function submitTribunalCase(event) {
   const blindMode = byId("tribunal-case-blind").checked;
   const blindVerdict = blindMode ? byId("tribunal-case-blind-verdict").value : null;
   if (blindMode && !["permitido", "negado", "condicoes"].includes(blindVerdict)) { showToast("No modo às cegas, registre primeiro o seu veredito sem saber que o caso é seu."); return; }
-  const devil = tribunalDevilsAdvocate({ type, description }, context);
-  const angel = tribunalAngelDefense({ type, description }, context, devil.points);
+  const analysis = tribunalAdvogadoAnalise({ type, description }, context);
   const diaryCitations = tribunalDiaryFindRelevant(tribunalData.diary, { type, description }).slice(0, 3).map((entry) => ({ entryId: entry.id, date: entry.date, text: entry.text }));
-  const caseRecord = { id: tribunalUid(), type, description, amountCents: Number.isSafeInteger(amountCents) ? amountCents : null, createdAt: new Date().toISOString(), verdict: judged.verdict, reason: judged.reason, lawId: judged.lawId, argFor: sides.argFor, argAgainst: sides.argAgainst, criteria: criteria.per, criteriaTotal: criteria.total, votes: judged.votes, criteriaInfluence: judged.criteriaInfluence, devilTemptation: devil.text, angelDefense: angel.text, blindMode, blindVerdict, trustedPerson: byId("tribunal-case-trusted").value.trim().slice(0, 80), voteDate: today, coherenceJustification: coherenceJustification.slice(0, 280), coherenceNote: coherence.note, diaryCitations, appeal: null };
+  const caseRecord = { id: tribunalUid(), type, description, amountCents: Number.isSafeInteger(amountCents) ? amountCents : null, createdAt: new Date().toISOString(), verdict: judged.verdict, reason: judged.reason, lawId: judged.lawId, argFor: sides.argFor, argAgainst: sides.argAgainst, criteria: criteria.per, criteriaTotal: criteria.total, votes: judged.votes, criteriaInfluence: judged.criteriaInfluence, advogadoAnalise: { text: analysis.text, recommendation: analysis.recommendation, citations: analysis.citations }, blindMode, blindVerdict, trustedPerson: byId("tribunal-case-trusted").value.trim().slice(0, 80), voteDate: today, coherenceJustification: coherenceJustification.slice(0, 280), coherenceNote: coherence.note, diaryCitations, appeal: null };
   tribunalData.cases.push(caseRecord);
   saveTribunalData();
   const verdictBox = byId("tribunal-verdict");
   verdictBox.classList.remove("hidden");
   byId("tribunal-verdict-title").textContent = "⏳ Veredito sai amanhã";
   byId("tribunal-verdict-reason").textContent = "A banca já votou — com a cabeça fria, o veredito aparece aqui amanhã. Volte amanhã para conferir.";
-  const devilBox = byId("tribunal-verdict-devil");
-  if (devilBox) { devilBox.classList.remove("hidden"); devilBox.textContent = devil.text; }
-  const angelBox = byId("tribunal-verdict-angel");
-  if (angelBox) { angelBox.classList.remove("hidden"); angelBox.textContent = angel.text; }
-  // Fase 18 — o duelo: os dois advogados se enfrentam e a banca vota.
-  // O vencedor só aparece amanhã, junto com o veredito, com a cabeça
-  // fria — mostrar na hora entregaria o veredito antes da hora.
-  tribunalShowDuel("O duelo aconteceu — o vencedor aparece amanhã, junto com o veredito, com a cabeça fria.");
+  const advogadoBox = byId("tribunal-verdict-advogado");
+  if (advogadoBox) { advogadoBox.classList.remove("hidden"); advogadoBox.textContent = analysis.text; }
   playSituationSound("tribunal");
   const blindBox = byId("tribunal-verdict-blind");
   if (blindBox && blindMode) {
@@ -6751,11 +6018,11 @@ function submitTribunalDiary(event) {
   saveTribunalData();
   byId("tribunal-diary-form").reset();
   renderTribunal();
-  showToast("Anotado no diário — as personas vão lembrar disso na hora de julgar.", "success");
+  showToast("Anotado no diário — o Tribunal vai lembrar disso na hora de julgar.", "success");
 }
 // Fase 18 — Relato pós-situação: poucos toques e texto opcional. O relato
-// entra no diário do Tribunal (sincroniza como o resto, sem migração) e
-// fortalece o anjo quando termina em resistência — sem bronca quando não.
+// entra no diário do Tribunal (sincroniza como o resto, sem migração),
+// sem bronca e sem perda de ponto, qualquer que seja o resultado.
 function tribunalReportOutcomeChip(event) {
   const button = event.currentTarget;
   byId("tribunal-report-outcome").value = button.dataset.outcome;
@@ -6768,8 +6035,8 @@ function submitTribunalReport(event) {
     outcome: byId("tribunal-report-outcome").value,
     what: byId("tribunal-report-what").value,
     where: byId("tribunal-report-where").value,
-    devilSaid: byId("tribunal-report-devil").value,
-    angelSaid: byId("tribunal-report-angel").value,
+    temptationSaid: byId("tribunal-report-temptation").value,
+    resolveSaid: byId("tribunal-report-resolve").value,
     caseId: byId("tribunal-report-case").value,
     date: byId("tribunal-report-date").value
   }, studyDateValue());
@@ -6783,7 +6050,7 @@ function submitTribunalReport(event) {
   byId("tribunal-report-outcome").value = "";
   for (const chip of document.querySelectorAll(".tribunal-report-chip")) chip.setAttribute("aria-pressed", "false");
   const status = byId("tribunal-report-status");
-  if (status) status.textContent = result.entry.outcome === "resisti" ? "Relato salvo — o anjo ficou mais forte. 💪" : result.entry.outcome === "cedi" ? "Relato salvo — sem bronca, só registro. O anjo já está se preparando para a próxima. 😇" : "Relato salvo — meio-termo também conta como aprendizado. 🤝";
+  if (status) status.textContent = result.entry.outcome === "resisti" ? "Relato salvo — resistência registrada. Um passo de cada vez." : result.entry.outcome === "cedi" ? "Relato salvo — sem bronca, só registro." : "Relato salvo — meio-termo também conta como aprendizado.";
   if (result.entry.outcome === "resisti") playSituationSound("bemestar");
   renderTribunal();
   showToast("Relato salvo no diário do Tribunal.", "success");
@@ -7782,31 +7049,19 @@ byId("tribunal-case-form").addEventListener("submit", submitTribunalCase);
 byId("tribunal-diary-form").addEventListener("submit", submitTribunalDiary);
 byId("tribunal-report-form").addEventListener("submit", submitTribunalReport);
 for (const chip of document.querySelectorAll(".tribunal-report-chip")) chip.addEventListener("click", tribunalReportOutcomeChip);
-byId("tribunal-rpg-report-button").addEventListener("click", () => {
+byId("tribunal-advogado-report-button").addEventListener("click", () => {
   byId("tribunal-report-form").scrollIntoView({ behavior: "smooth", block: "start" });
   byId("tribunal-report-type").focus();
 });
-byId("tribunal-rpg-case-button").addEventListener("click", () => {
+byId("tribunal-advogado-case-button").addEventListener("click", () => {
   byId("tribunal-case-form").scrollIntoView({ behavior: "smooth", block: "start" });
   byId("tribunal-case-description").focus();
 });
-byId("tribunal-battle-start").addEventListener("click", tribunalBattleStartClick);
-byId("tribunal-battle-move-calma").addEventListener("click", () => tribunalBattleMoveClick("calma"));
-byId("tribunal-battle-move-lei").addEventListener("click", () => tribunalBattleMoveClick("lei"));
-byId("tribunal-battle-move-anjo").addEventListener("click", () => tribunalBattleMoveClick("anjo"));
-byId("tribunal-battle-item-escudo").addEventListener("click", () => tribunalBattleItemClick("escudo"));
-byId("tribunal-battle-item-pocao").addEventListener("click", () => tribunalBattleItemClick("pocao"));
-byId("tribunal-battle-buy-escudo").addEventListener("click", () => tribunalBattleBuyClick("escudo"));
-byId("tribunal-battle-buy-pocao").addEventListener("click", () => tribunalBattleBuyClick("pocao"));
 byId("tribunal-diary-search-button").addEventListener("click", () => {
   tribunalDiarySearchQuery = byId("tribunal-diary-search").value.trim();
   renderTribunal();
 });
-byId("tribunal-advogados").addEventListener("click", showTribunalAdvogados);
-byId("tribunal-duel-devil").addEventListener("click", () => tribunalDuelTapPersona("diabo"));
-byId("tribunal-duel-angel").addEventListener("click", () => tribunalDuelTapPersona("anjo"));
-byId("tribunal-duel-choose-angel").addEventListener("click", () => tribunalDuelChoosePersona("anjo"));
-byId("tribunal-duel-choose-devil").addEventListener("click", () => tribunalDuelChoosePersona("diabo"));
+byId("tribunal-advogado").addEventListener("click", showTribunalAdvogado);
 byId("tribunal-breach-form").addEventListener("submit", submitTribunalBreach);
 byId("tribunal-appeal-form").addEventListener("submit", submitTribunalAppeal);
 byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);

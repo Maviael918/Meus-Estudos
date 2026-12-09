@@ -145,12 +145,31 @@
   color: #879188 !important;
 }
 
-.tribunal-devil {
-  color: #7a3b3b !important;
+.tribunal-advogado {
+  color: #314438 !important;
+}
+
+.tribunal-advogado-analysis {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid #e5ede3;
+  border-radius: 9px;
+  background: #fbfcfa;
+}
+
+.tribunal-advogado-analysis p {
+  margin: 0;
+  color: #47594a;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.tribunal-temptation {
+  color: #66736a !important;
   font-style: italic;
 }
 
-.tribunal-angel {
+.tribunal-resolve {
   color: #4f8057 !important;
 }
 
@@ -181,7 +200,7 @@
   color: #8a6d2b !important;
 }
 
-#tribunal-advogados {
+#tribunal-advogado {
   min-height: 48px;
 }
 
@@ -249,170 +268,6 @@
   }
 }
 
-/* Fase 18 — Tribunal RPG: arena, barra de força, missões, duelo e relato
-   pós-situação. Só emojis que o app já usa, nenhuma imagem nova. As
-   animações respeitam prefers-reduced-motion. */
-.tribunal-rpg-duelists {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 18px;
-  margin: 6px 0 12px;
-}
-
-.tribunal-rpg-char {
-  font-size: 56px;
-  line-height: 1;
-  animation: tribunal-rpg-float 3s ease-in-out infinite;
-}
-
-.tribunal-rpg-devil {
-  animation-delay: 0.4s;
-}
-
-.tribunal-rpg-vs {
-  font-size: 28px;
-  line-height: 1;
-}
-
-@keyframes tribunal-rpg-float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-}
-
-.tribunal-rpg-bar {
-  display: flex;
-  height: 14px;
-  overflow: hidden;
-  border: 1px solid #e0e6df;
-  border-radius: 999px;
-  background: #f3f5f1;
-}
-
-.tribunal-rpg-bar-angel {
-  width: 50%;
-  background: linear-gradient(90deg, #4f925f, #82bc68);
-  transition: width 0.6s ease;
-}
-
-.tribunal-rpg-bar-devil {
-  flex: 1;
-  background: linear-gradient(90deg, #b05252, #d97b7b);
-  transition: width 0.6s ease;
-}
-
-.tribunal-rpg-score {
-  margin: 8px 0 0;
-  color: #435248;
-  font-size: 11px;
-  line-height: 1.55;
-  text-align: center;
-}
-
-.tribunal-rpg-level {
-  margin: 8px 0 0;
-  color: #356d40;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.5;
-  text-align: center;
-}
-
-.tribunal-rpg-missions {
-  display: grid;
-  gap: 6px;
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-}
-
-.tribunal-rpg-mission {
-  padding: 8px 10px;
-  border: 1px solid #e5ede3;
-  border-radius: 7px;
-  background: #fbfcfa;
-  color: #66736a;
-  font-size: 11px;
-  line-height: 1.55;
-}
-
-.tribunal-rpg-mission.is-done {
-  border-color: #b9d1bb;
-  background: #edf5eb;
-  color: #3e8050;
-}
-
-.tribunal-duel {
-  margin: 10px 0 4px;
-  padding: 10px;
-  border: 1px solid #e3ddc8;
-  border-radius: 9px;
-  background: #fbf9f1;
-}
-
-.tribunal-duel.hidden {
-  display: none;
-}
-
-.tribunal-duelists {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-}
-
-.tribunal-duelist {
-  font-size: 44px;
-  line-height: 1;
-  animation: tribunal-rpg-float 3s ease-in-out infinite;
-}
-
-.tribunal-duelist-devil {
-  animation-delay: 0.4s;
-}
-
-.tribunal-duel-vs {
-  font-size: 24px;
-  line-height: 1;
-}
-
-.tribunal-duel.is-dueling .tribunal-duelist {
-  animation: tribunal-rpg-shake 0.5s ease-in-out 3;
-}
-
-@keyframes tribunal-rpg-shake {
-  0%, 100% { transform: translateX(0) rotate(0deg); }
-  25% { transform: translateX(-4px) rotate(-4deg); }
-  75% { transform: translateX(4px) rotate(4deg); }
-}
-
-.tribunal-duel-winner-line {
-  margin: 8px 0 0 !important;
-  color: #435248 !important;
-  font-size: 11px !important;
-  text-align: center;
-}
-
-.tribunal-duel-winner {
-  color: #356d40 !important;
-  font-weight: 700;
-  animation: tribunal-rpg-winner-pop 0.6s ease;
-}
-
-.tribunal-duel-winner.is-devil {
-  color: #7a3b3b !important;
-}
-
-.tribunal-duel-winner.is-tie {
-  color: #66736a !important;
-}
-
-@keyframes tribunal-rpg-winner-pop {
-  0% { transform: scale(0.85); opacity: 0; }
-  60% { transform: scale(1.06); }
-  100% { transform: scale(1); opacity: 1; }
-}
-
 .tribunal-report-outcomes {
   display: flex;
   flex-wrap: wrap;
@@ -447,203 +302,4 @@
   background: #edf5eb;
   color: #356d40;
   font-weight: 700;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tribunal-rpg-char,
-  .tribunal-duelist,
-  .tribunal-duel-winner {
-    animation: none;
-  }
-  .tribunal-rpg-bar-angel,
-  .tribunal-rpg-bar-devil {
-    transition: none;
-  }
-/* Fase 18b — Duelo anjo x diabo: interatividade séria, sem interação de
-   bichinho de estimação. O toque é o debate, a escolha move a barra e o
-   nível sobe com resistência real. Animações respeitam
-   prefers-reduced-motion: sem movimento, o texto e a barra continuam
-   mostrando o resultado. */
-.tribunal-duel {
-  margin: 0 0 14px;
-}
-
-.tribunal-duel-bar {
-  height: 14px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #d98f8f;
-}
-
-.tribunal-duel-bar-angel {
-  height: 100%;
-  border-radius: 999px;
-  background: #4f8057;
-  transition: width 0.6s ease;
-}
-
-.tribunal-duel-score,
-.tribunal-duel-level {
-  margin: 8px 0 0;
-  color: #4c4a33;
-  font-size: 12px;
-  line-height: 1.55;
-}
-
-.tribunal-duel-characters {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.tribunal-duel-character {
-  position: relative;
-  padding: 12px;
-  border: 1px solid #e5ede3;
-  border-radius: 10px;
-  background: #fbfcfa;
-}
-
-.tribunal-duel-mascot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  width: 100%;
-  min-height: 88px;
-  border: none;
-  border-radius: 9px;
-  background: transparent;
-  cursor: pointer;
-  font-size: 44px;
-  line-height: 1;
-}
-
-.tribunal-duel-mascot span:last-child {
-  font-size: 12px;
-  font-weight: 700;
-  color: #314438;
-}
-
-.tribunal-duel-mascot:focus-visible {
-  outline: 2px solid #4f8057;
-  outline-offset: 2px;
-}
-
-.tribunal-duel-mascot.is-bouncing {
-  animation: tribunal-duel-bounce 0.6s ease;
-}
-
-@keyframes tribunal-duel-bounce {
-  0% { transform: translateY(0); }
-  30% { transform: translateY(-14px) scale(1.06); }
-  55% { transform: translateY(0); }
-  75% { transform: translateY(-6px); }
-  100% { transform: translateY(0); }
-}
-
-.tribunal-duel-bubble {
-  min-height: 54px;
-  margin: 10px 0 0;
-  padding: 10px;
-  border-radius: 9px;
-  background: #f3faf1;
-  color: #47594a;
-  font-size: 11px;
-  line-height: 1.55;
-}
-
-.tribunal-duel-bubble.tribunal-devil {
-  background: #fdf1f1;
-}
-
-.tribunal-duel-choices {
-  margin-top: 12px;
-}
-
-.tribunal-duel-choices .primary-button,
-.tribunal-duel-choices .subtle-button {
-  min-height: 48px;
-}
-
-.tribunal-duel-float {
-  position: absolute;
-  top: 8px;
-  right: 12px;
-  font-size: 14px;
-  font-weight: 700;
-  color: #356d40;
-  animation: tribunal-duel-float 1s ease-out forwards;
-  pointer-events: none;
-}
-
-@keyframes tribunal-duel-float {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(-28px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tribunal-duel-bar-angel {
-    transition: none;
-  }
-
-  .tribunal-duel-mascot.is-bouncing {
-    animation: none;
-  }
-
-  .tribunal-duel-float {
-    animation: none;
-  }
-}
-
-/* Fase 19 — batalha da arena com motor Phaser: o canvas é só o palco;
-   os botões do DOM é que jogam, então sem Phaser a batalha continua. */
-.tribunal-battle {
-  margin-top: 16px;
-  border-top: 1px solid rgba(0, 0, 0, 0.12);
-  padding-top: 12px;
-}
-
-.tribunal-battle-wallet {
-  font-weight: 700;
-  margin: 8px 0;
-}
-
-.tribunal-battle-canvas {
-  min-height: 240px;
-  background: #1d2b53;
-  border-radius: 12px;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.tribunal-battle-canvas canvas {
-  max-width: 100%;
-  height: auto;
-  display: block;
-}
-
-.tribunal-battle-fallback {
-  color: #ffffff;
-  padding: 16px;
-  text-align: center;
-  margin: 0;
-}
-
-.tribunal-battle-hp {
-  font-weight: 600;
-  margin: 10px 0 4px;
-}
-
-.tribunal-battle-actions {
-  flex-wrap: wrap;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tribunal-battle-canvas {
-    background: #1d2b53;
-  }
 }

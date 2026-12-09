@@ -12,10 +12,12 @@ function extractFunction(source, name) {
 
 const lawIdSource = app.match(/const TRIBUNAL_ALCOHOL_LAW_ID = "[^"]+";/)?.[0];
 expect(lawIdSource).toBeTruthy();
+const situationLabelsSource = app.match(/const TRIBUNAL_REPORT_SITUATION_LABELS = \{[^}]+\};/)?.[0];
+expect(situationLabelsSource).toBeTruthy();
 
 // Concatenação (não template literal): as funções usam crases e ${}.
 const tribunal = new Function(
-  lawIdSource + ";" +
+  lawIdSource + ";" + situationLabelsSource + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
   extractFunction(app, "tribunalFormatDate") + ";" +
   extractFunction(app, "tribunalLawStatus") + ";" +
@@ -27,23 +29,19 @@ const tribunal = new Function(
   extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "tribunalMajorityVerdict") + ";" +
   extractFunction(app, "tribunalBenchJudge") + ";" +
-  extractFunction(app, "tribunalDevilPoints") + ";" +
-  extractFunction(app, "tribunalDevilsAdvocate") + ";" +
-  extractFunction(app, "tribunalAngelDefense") + ";" +
+  extractFunction(app, "tribunalAdvogadoAnalise") + ";" +
   extractFunction(app, "tribunalDiaryAdd") + ";" +
   extractFunction(app, "tribunalDiarySearch") + ";" +
   extractFunction(app, "tribunalDiaryFindRelevant") + ";" +
   extractFunction(app, "tribunalDiaryTriggerSummary") + ";" +
-  extractFunction(app, "tribunalDuelInitial") + ";" +
-  extractFunction(app, "tribunalBattleGameInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
-  "return { tribunalDefaultLaws, tribunalBenchJudge, tribunalDevilsAdvocate, tribunalAngelDefense, tribunalDiaryAdd, tribunalDiarySearch, tribunalDiaryFindRelevant, tribunalDiaryTriggerSummary, initialTribunalData, normalizeTribunalData };"
+  "return { tribunalDefaultLaws, tribunalBenchJudge, tribunalAdvogadoAnalise, tribunalDiaryAdd, tribunalDiarySearch, tribunalDiaryFindRelevant, tribunalDiaryTriggerSummary, initialTribunalData, normalizeTribunalData };"
 )();
 
 const {
-  tribunalDefaultLaws, tribunalBenchJudge, tribunalDevilsAdvocate,
-  tribunalAngelDefense, tribunalDiaryAdd, tribunalDiarySearch,
+  tribunalDefaultLaws, tribunalBenchJudge, tribunalAdvogadoAnalise,
+  tribunalDiaryAdd, tribunalDiarySearch,
   tribunalDiaryFindRelevant, tribunalDiaryTriggerSummary,
   initialTribunalData, normalizeTribunalData
 } = tribunal;
@@ -52,18 +50,18 @@ const laws = tribunalDefaultLaws();
 const carContext = { today: "2026-12-07", laws, carMonthSpentCents: 0, carMonthlyBudgetCents: 100000 };
 
 const diary = [
-  { id: "d1", date: "2026-12-05", createdAt: "2026-12-05T20:00:00.000Z", persona: "diabo", kind: "vontade", text: "Na festa de ontem senti muita vontade de beber cerveja" },
+  { id: "d1", date: "2026-12-05", createdAt: "2026-12-05T20:00:00.000Z", persona: "todas", kind: "vontade", text: "Na festa de ontem senti muita vontade de beber cerveja" },
   { id: "d2", date: "2026-12-06", createdAt: "2026-12-06T20:00:00.000Z", persona: "todas", kind: "gatilho", text: "Festa de aniversário, cerveja na mesa o tempo todo" },
-  { id: "d3", date: "2026-12-07", createdAt: "2026-12-07T20:00:00.000Z", persona: "anjo", kind: "vitoria", text: "Fiquei 30 dias sem beber cerveja e me sinto ótimo" },
-  { id: "d4", date: "2026-12-08", createdAt: "2026-12-08T20:00:00.000Z", persona: "anjo", kind: "vitoria", text: "Estudei 2 horas e guardei dinheiro para a reserva" }
+  { id: "d3", date: "2026-12-07", createdAt: "2026-12-07T20:00:00.000Z", persona: "todas", kind: "vitoria", text: "Fiquei 30 dias sem beber cerveja e me sinto ótimo" },
+  { id: "d4", date: "2026-12-08", createdAt: "2026-12-08T20:00:00.000Z", persona: "todas", kind: "vitoria", text: "Estudei 2 horas e guardei dinheiro para a reserva" }
 ];
 
 describe("diário do tribunal — salvar (Fase 15b)", () => {
   it("guarda a anotação com data, persona e tipo", () => {
-    const result = tribunalDiaryAdd([], { text: "  Na festa senti vontade, mas saí mais cedo. ", persona: "anjo", kind: "vitoria", date: "2026-12-08" }, "2026-12-08");
+    const result = tribunalDiaryAdd([], { text: "  Na festa senti vontade, mas saí mais cedo. ", persona: "juiz", kind: "vitoria", date: "2026-12-08" }, "2026-12-08");
     expect(result.ok).toBe(true);
     expect(result.entry.text).toBe("Na festa senti vontade, mas saí mais cedo.");
-    expect(result.entry.persona).toBe("anjo");
+    expect(result.entry.persona).toBe("juiz");
     expect(result.entry.kind).toBe("vitoria");
     expect(result.entry.date).toBe("2026-12-08");
     expect(result.entry.id.startsWith("diario-")).toBe(true);
@@ -71,7 +69,7 @@ describe("diário do tribunal — salvar (Fase 15b)", () => {
   });
 
   it("anotação vazia não vale, e persona ou tipo inválido vira o padrão", () => {
-    expect(tribunalDiaryAdd([], { text: "   ", persona: "anjo", kind: "vitoria" }, "2026-12-08")).toEqual({ ok: false, error: "texto-vazio" });
+    expect(tribunalDiaryAdd([], { text: "   ", persona: "juiz", kind: "vitoria" }, "2026-12-08")).toEqual({ ok: false, error: "texto-vazio" });
     const result = tribunalDiaryAdd([], { text: "Estudei hoje.", persona: "fantasma", kind: "nada", date: "não-é-data" }, "2026-12-08");
     expect(result.ok).toBe(true);
     expect(result.entry.persona).toBe("todas");
@@ -79,8 +77,8 @@ describe("diário do tribunal — salvar (Fase 15b)", () => {
     expect(result.entry.date).toBe("2026-12-08");
   });
 
-  it("cada persona tem seu lugar: diabo, anjo, juiz, psicólogo e consultor", () => {
-    for (const persona of ["diabo", "anjo", "juiz", "psicologo", "consultor", "todas"]) {
+  it("cada destinatário tem seu lugar: juiz, psicólogo, consultor e o Tribunal", () => {
+    for (const persona of ["juiz", "psicologo", "consultor", "todas"]) {
       const result = tribunalDiaryAdd([], { text: "Anotação.", persona, kind: "outro", date: "2026-12-08" }, "2026-12-08");
       expect(result.entry.persona).toBe(persona);
     }
@@ -109,27 +107,21 @@ describe("diário do tribunal — buscar por palavra-chave e data (Fase 15b)", (
   });
 });
 
-describe("diário do tribunal — cada advogado cita o próprio histórico (Fase 15b/15c)", () => {
-  it("o diabo cita as tentações que ele guardou, não as vitórias do anjo", () => {
-    const result = tribunalDevilsAdvocate(
+describe("diário do tribunal — o Advogado cita os relatos (Fase 15b/20)", () => {
+  it("o Advogado cita os relatos por data e resultado, com a última vitória", () => {
+    const reports = [
+      { id: "r1", date: "2026-12-05", createdAt: "2026-12-05T20:00:00.000Z", persona: "todas", kind: "relato", text: "Na festa de ontem senti muita vontade de beber cerveja", postSituation: true, situation: "festa", outcome: "cedi", temptationSaid: "Só uma", resolveSaid: "", caseId: "", where: "" },
+      { id: "r2", date: "2026-12-08", createdAt: "2026-12-08T20:00:00.000Z", persona: "todas", kind: "relato", text: "Fiquei 30 dias sem beber cerveja e me sinto ótimo", postSituation: true, situation: "festa", outcome: "resisti", temptationSaid: "", resolveSaid: "Lembrei da lei", caseId: "", where: "" }
+    ];
+    const result = tribunalAdvogadoAnalise(
       { type: "alcool", description: "Beber uma cerveja na festa" },
-      { pastCases: [], breaches: [], diary }
+      { today: "2026-12-07", laws, diary: reports }
     );
-    expect(result.text).toContain("Você mesmo me contou no dia 05/12/2026");
-    expect(result.text).toContain("Na festa de ontem senti muita vontade de beber cerveja");
-    expect(result.text).not.toContain("Fiquei 30 dias sem beber");
-  });
-
-  it("o anjo cita as vitórias e os motivos para resistir que ele guardou, não as tentações do diabo", () => {
-    const devil = tribunalDevilsAdvocate({ type: "alcool", description: "Beber uma cerveja na festa" }, { pastCases: [], breaches: [], diary });
-    const result = tribunalAngelDefense(
-      { type: "alcool", description: "Beber uma cerveja na festa" },
-      { today: "2026-12-07", laws, diary },
-      devil.points
-    );
-    expect(result.text).toContain("você escreveu para o anjo");
+    expect(result.citations.map((item) => item.entryId)).toEqual(["r2", "r1"]);
+    expect(result.lastVictory.date).toBe("2026-12-08");
+    expect(result.text).toContain("08/12/2026");
     expect(result.text).toContain("Fiquei 30 dias sem beber cerveja e me sinto ótimo");
-    expect(result.text).not.toContain("Na festa de ontem senti muita vontade");
+    expect(result.text).not.toContain("Só uma");
   });
 });
 
@@ -173,8 +165,8 @@ describe("diário do tribunal — funciona só local, sem Supabase (Fase 15b)", 
   it("normaliza e preserva o diário, sem quebrar com dados antigos sem diário", () => {
     const data = normalizeTribunalData({ laws, cases: [], breaches: [], hearings: [], diary });
     expect(data.diary).toHaveLength(4);
-    expect(data.diary[0].persona).toBe("diabo");
-    expect(data.diary[2].persona).toBe("anjo");
+    expect(data.diary[0].persona).toBe("todas");
+    expect(data.diary[2].persona).toBe("todas");
     const legacy = normalizeTribunalData({ laws, cases: [{ id: "x", type: "carro", description: "Caso antigo", verdict: "negado" }], breaches: [], hearings: [] });
     expect(legacy.diary).toEqual([]);
     expect(legacy.cases[0].diaryCitations).toEqual([]);
@@ -196,8 +188,8 @@ describe("a página do diário (Fase 15b)", () => {
     expect(page).toContain('id="tribunal-diary-text"');
     expect(page).toContain('id="tribunal-diary-date"');
     expect(page).toContain('id="tribunal-diary-persona"');
-    expect(page).toContain('value="anjo"');
-    expect(page).toContain("Advogado anjo");
+    expect(page).toContain('value="juiz"');
+    expect(page).toContain("Juiz</option>");
     expect(page).toContain('id="tribunal-diary-kind"');
     expect(page).toContain('id="tribunal-diary-search"');
     expect(page).toContain('id="tribunal-diary-search-button"');
@@ -212,7 +204,7 @@ describe("a página do diário (Fase 15b)", () => {
   it("a tela deixa claro que o diário sincroniza pelo login dele e que o Bem-estar não entra nele", () => {
     expect(page).toContain("tribunal_sync");
     expect(page).toContain("Os registros de Bem-estar continuam somente neste dispositivo e nunca entram no diário.");
-    expect(page).toContain("o anjo guarda as vitórias e os motivos para resistir");
-    expect(page).toContain("O diabo guarda as tentações");
+    expect(page).toContain("O Advogado usa o diário na hora de julgar");
+    expect(page).toContain("O Advogado cita o relato depois");
   });
 });

@@ -472,78 +472,18 @@
           </div>
           <div class="tribunal-judge">
             <img class="tribunal-judge-avatar" src="tribunal-juiz-avatar.webp" alt="Avatar do Juiz do Controle: uma juíza de desenho com toga preta segurando um martelo" width="96" height="96">
-            <p><strong>Banca do Tribunal</strong> — “Ninguém é 100% o próprio juiz. Aqui decidem três: o Juiz aplica a lei que você escreveu, o Psicólogo olha o gatilho e o momento, e o Consultor olha o dinheiro. Antes do veredito, o diabo tenta e o anjo defende — a banca ouve os dois, e o anjo nunca é substituído pelo diabo. O veredito só aparece amanhã, com a cabeça fria.”</p>
+            <p><strong>Banca do Tribunal</strong> — “Ninguém é 100% o próprio juiz. Aqui decidem três: o Juiz aplica a lei que você escreveu, o Psicólogo olha o gatilho e o momento, e o Consultor olha o dinheiro. Antes do veredito, o Advogado lê o seu diário e os relatos e apresenta uma análise — a banca decide ouvindo a análise. O veredito só aparece amanhã, com a cabeça fria.”</p>
           </div>
-          <section class="panel tribunal-duel" aria-labelledby="tribunal-duel-title">
-            <p class="eyebrow">O DUELO — ANJO X DIABO</p>
-            <h3 id="tribunal-duel-title">O duelo</h3>
-            <p class="bemestar-card-note">Toque em um dos dois para ouvir o argumento dele: o diabo apresenta a tentação, o anjo rebate com a defesa — os dois usam o que você escreveu no diário. Depois escolha de que lado você fica neste momento. A barra mostra quem está ganhando: ela se move com as suas escolhas e com os relatos reais do diário e dos casos. O diabo apresenta a tentação como argumento a ser vencido, nunca como recomendação.</p>
-            <div class="tribunal-duel-bar" role="img" aria-label="Barra de força do duelo entre o anjo e o diabo">
-              <div class="tribunal-duel-bar-angel" id="tribunal-duel-bar-angel" style="width: 50%"></div>
-            </div>
-            <p class="tribunal-duel-score" id="tribunal-duel-score" aria-live="polite">😇 Anjo 2 × 2 Diabo 😈 — 50% para o anjo</p>
-            <p class="tribunal-duel-level" id="tribunal-duel-level">Nível do Anjo 1 · Aprendiz — 0 resistências registradas</p>
-            <div class="tribunal-duel-characters">
-              <article class="tribunal-duel-character" id="tribunal-duel-devil-card">
-                <button class="tribunal-duel-mascot" id="tribunal-duel-devil" type="button" aria-label="Ouvir a tentação do diabo"><span aria-hidden="true">😈</span><span>Diabo</span></button>
-                <p class="tribunal-duel-bubble tribunal-devil" id="tribunal-duel-devil-bubble" aria-live="polite"></p>
-              </article>
-              <article class="tribunal-duel-character" id="tribunal-duel-angel-card">
-                <button class="tribunal-duel-mascot" id="tribunal-duel-angel" type="button" aria-label="Ouvir a defesa do anjo"><span aria-hidden="true">😇</span><span>Anjo</span></button>
-                <p class="tribunal-duel-bubble tribunal-angel" id="tribunal-duel-angel-bubble" aria-live="polite"></p>
-              </article>
-            </div>
-            <div class="bemestar-form-actions tribunal-duel-choices">
-              <button class="primary-button" id="tribunal-duel-choose-angel" type="button">Resisti — fico com o anjo 😇</button>
-              <button class="subtle-button" id="tribunal-duel-choose-devil" type="button">Cedi à tentação desta vez 😈</button>
-            </div>
-            <p class="bemestar-status" id="tribunal-duel-status" aria-live="polite"></p>
-          </section>
           <p class="bemestar-privacy-note">As leis, os casos e os recursos do Tribunal sincronizam com a sua conta no Supabase, para o celular e o PC mostrarem o mesmo Tribunal — só você vê esses dados, pela sua conta. Os dados de Bem-estar continuam somente neste dispositivo e nunca são enviados. O tribunal é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS/serviço de saúde da sua cidade. Se você bebe muito todos os dias, converse com um profissional de saúde antes de cortar de uma vez.</p>
           <div class="tribunal-sync" id="tribunal-sync">
             <p class="tribunal-sync-status" id="tribunal-sync-status" aria-live="polite">Só neste aparelho — entre na conta para sincronizar</p>
             <button class="subtle-button" id="tribunal-sync-now" type="button">Sincronizar agora</button>
           </div>
-            <section class="panel bemestar-card bemestar-wide-card tribunal-rpg" aria-labelledby="tribunal-rpg-title">
-              <p class="eyebrow">O TRIBUNAL VIROU UM JOGO</p><h3 id="tribunal-rpg-title">Arena 😈⚔️😇</h3>
-              <p class="bemestar-card-note">O diabo tenta, o anjo defende — e o placar vem do que já aconteceu: resistir fortalece o anjo, ceder ou descumprir a lei fortalece o diabo. Sem ponto perdido, sem bronca: só o jogo.</p>
-              <div class="tribunal-rpg-duelists" aria-hidden="true"><span class="tribunal-rpg-char tribunal-rpg-devil">😈</span><span class="tribunal-rpg-vs">⚔️</span><span class="tribunal-rpg-char tribunal-rpg-angel">😇</span></div>
-              <div class="tribunal-rpg-strength">
-                <div class="tribunal-rpg-bar"><span class="tribunal-rpg-bar-angel" id="tribunal-rpg-angel-bar"></span><span class="tribunal-rpg-bar-devil" id="tribunal-rpg-devil-bar"></span></div>
-                <p class="tribunal-rpg-score" id="tribunal-rpg-score" aria-live="polite"></p>
-              </div>
-              <p class="tribunal-rpg-level" id="tribunal-rpg-level"></p>
-              <h4 class="bemestar-subheading">Missões de hoje</h4>
-              <ul class="tribunal-rpg-missions" id="tribunal-rpg-missions"></ul>
-              <div class="tribunal-battle" id="tribunal-battle">
-                <h4 class="bemestar-subheading">Batalha da arena — motor Phaser</h4>
-                <p class="bemestar-card-note">A arena agora é um jogo de verdade: o Phaser desenha o anjo e o diabo em movimento, e você joga por turnos. Se o motor não carregar (sem internet, por exemplo), a batalha continua nos botões abaixo, do mesmo jeito — nunca fica tela em branco.</p>
-                <p class="tribunal-battle-wallet" id="tribunal-battle-wallet" aria-live="polite">🪙 0 moedas · ✨ 0 XP · Nível do Anjo 1 · Aprendiz · Fase 1 · 🏆 0 vitórias</p>
-                <div class="tribunal-battle-canvas" id="tribunal-battle-canvas"><p class="tribunal-battle-fallback" id="tribunal-battle-fallback">A arena carrega aqui quando o Tribunal abre…</p></div>
-                <p class="tribunal-battle-hp" id="tribunal-battle-hp" aria-live="polite">Nenhuma batalha em andamento — comece uma quando quiser. Não é obrigatório.</p>
-                <p class="bemestar-status" id="tribunal-battle-status" aria-live="polite"></p>
-                <div class="bemestar-form-actions tribunal-battle-actions">
-                  <button class="primary-button" id="tribunal-battle-start" type="button">⚔️ Começar a batalha</button>
-                  <button class="subtle-button" id="tribunal-battle-move-calma" type="button" disabled>🕊️ Argumento da calma</button>
-                  <button class="subtle-button" id="tribunal-battle-move-lei" type="button" disabled>⚖️ Lembrar a lei</button>
-                  <button class="subtle-button" id="tribunal-battle-move-anjo" type="button" disabled>😇 Chamar o anjo</button>
-                </div>
-                <h4 class="bemestar-subheading">Itens — usar na batalha</h4>
-                <div class="bemestar-form-actions tribunal-battle-actions">
-                  <button class="subtle-button" id="tribunal-battle-item-escudo" type="button" disabled>🛡️ Usar Escudo da calma (<span id="tribunal-battle-count-escudo">0</span>)</button>
-                  <button class="subtle-button" id="tribunal-battle-item-pocao" type="button" disabled>🧪 Usar Poção de foco (<span id="tribunal-battle-count-pocao">0</span>)</button>
-                </div>
-                <h4 class="bemestar-subheading">Loja — compre com as moedas</h4>
-                <p class="bemestar-card-note">Escudo da calma: bloqueia o próximo golpe do diabo. Poção de foco: recupera 25 de HP do anjo. Os itens são de uso único e ficam guardados no Tribunal.</p>
-                <div class="bemestar-form-actions tribunal-battle-actions">
-                  <button class="subtle-button" id="tribunal-battle-buy-escudo" type="button">Comprar Escudo da calma — 30 🪙</button>
-                  <button class="subtle-button" id="tribunal-battle-buy-pocao" type="button">Comprar Poção de foco — 20 🪙</button>
-                </div>
-                <h4 class="bemestar-subheading">Missões da arena — com recompensa</h4>
-                <ul class="tribunal-rpg-missions" id="tribunal-battle-missions"></ul>
-                <p class="bemestar-card-note">A batalha alimenta o veredito de amanhã, mas não decide o caso na hora: o veredito continua saindo só no dia seguinte, com a cabeça fria. Perder não tira ponto, moeda nem fase — e descansar também não. Quem prefere menos movimento vê a arena parada, mas o jogo continua igual.</p>
-              </div>
-              <div class="bemestar-form-actions"><button class="primary-button" id="tribunal-rpg-report-button" type="button">📣 Relatar o que aconteceu</button><button class="subtle-button" id="tribunal-rpg-case-button" type="button">⚖️ Levar um caso à banca</button></div>
+            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-advogado-title">
+              <p class="eyebrow">DEFESA</p><h3 id="tribunal-advogado-title">O Advogado</h3>
+              <p class="bemestar-card-note">Um só advogado, de verdade: ele lê o seu diário e os seus relatos e apresenta uma análise sóbria — o que os registros mostram, o que a lei diz e a recomendação. Ele aconselha; quem decide é a banca de 3. O veredito só aparece amanhã, com a cabeça fria.</p>
+              <div class="tribunal-advogado-analysis" id="tribunal-advogado-analysis" aria-live="polite"></div>
+              <div class="bemestar-form-actions"><button class="primary-button" id="tribunal-advogado-report-button" type="button">Relatar o que aconteceu</button><button class="subtle-button" id="tribunal-advogado-case-button" type="button">Levar um caso à banca</button></div>
             </section>
           <div class="bemestar-grid">
             <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-laws-title">
@@ -570,7 +510,7 @@
             </section>
             <section class="panel bemestar-card" aria-labelledby="tribunal-case-title">
               <p class="eyebrow">LEVAR AO TRIBUNAL</p><h3 id="tribunal-case-title">Um caso para a banca</h3>
-              <p class="bemestar-card-note">Em dúvida? Leve ao tribunal antes de decidir. A banca de 3 vota, o diabo tenta e o anjo defende ponto a ponto, e o veredito só aparece amanhã, com a cabeça fria. O veredito não move dinheiro nem cria gasto — só decide.</p>
+              <p class="bemestar-card-note">Em dúvida? Leve ao tribunal antes de decidir. A banca de 3 vota depois de ouvir a análise do Advogado, que lê o seu diário e os relatos, e o veredito só aparece amanhã, com a cabeça fria. O veredito não move dinheiro nem cria gasto — só decide.</p>
               <form class="bemestar-form" id="tribunal-case-form">
                 <label>Tipo do caso<select id="tribunal-case-type"><option value="carro">Compra do carro</option><option value="alcool">Álcool</option><option value="financas">Finanças</option><option value="saude">Saúde</option><option value="outro">Outro</option></select></label>
                 <label>Valor em R$ (quando tiver)<input id="tribunal-case-amount" type="number" min="0" step="0.01" placeholder="0,00"></label>
@@ -585,9 +525,9 @@
                 <label class="bemestar-routine"><input type="checkbox" id="tribunal-case-blind"> Julgar às cegas — ver o caso como se fosse de outra pessoa</label>
                 <label>Seu veredito às cegas<select id="tribunal-case-blind-verdict"><option value="">Escolha depois de ler o caso às cegas</option><option value="permitido">Permitido</option><option value="condicoes">Permitido com condições</option><option value="negado">Negado</option></select></label>
                 <label class="bemestar-wide-field">Justificativa da diferença (só se o veredito for diferente dos casos parecidos)<textarea id="tribunal-case-coherence" maxlength="280" rows="2" placeholder="Ex.: Desta vez a situação mudou porque…"></textarea></label>
-                <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-advogados" type="button">😈😇 Ouvir os dois advogados</button><button class="primary-button" type="submit">Pedir o veredito</button></div>
+                <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-advogado" type="button">Ouvir o Advogado</button><button class="primary-button" type="submit">Pedir o veredito</button></div>
               </form>
-              <div class="tribunal-verdict hidden" id="tribunal-verdict" aria-live="polite"><strong id="tribunal-verdict-title"></strong><p id="tribunal-verdict-reason"></p><div class="tribunal-duel hidden" id="tribunal-duel"><div class="tribunal-duelists" aria-hidden="true"><span class="tribunal-duelist tribunal-duelist-devil">😈</span><span class="tribunal-duel-vs">⚔️</span><span class="tribunal-duelist tribunal-duelist-angel">😇</span></div><p class="tribunal-duel-winner-line" id="tribunal-duel-winner"></p></div><p class="tribunal-devil hidden" id="tribunal-verdict-devil"></p><p class="tribunal-angel hidden" id="tribunal-verdict-angel"></p><p class="tribunal-safety">O diabo apresenta a tentação como argumento a ser vencido, nunca como recomendação. O veredito final pesa a saúde e as leis que você escreveu.</p><p class="tribunal-reason hidden" id="tribunal-verdict-blind"></p><p class="tribunal-reason hidden" id="tribunal-verdict-coherence"></p><p class="tribunal-reason hidden" id="tribunal-verdict-diary"></p></div>
+              <div class="tribunal-verdict hidden" id="tribunal-verdict" aria-live="polite"><strong id="tribunal-verdict-title"></strong><p id="tribunal-verdict-reason"></p><p class="tribunal-advogado hidden" id="tribunal-verdict-advogado"></p><p class="tribunal-safety">O Advogado aconselha com base nos seus registros; quem decide é a banca de 3. O veredito final pesa a saúde e as leis que você escreveu.</p><p class="tribunal-reason hidden" id="tribunal-verdict-blind"></p><p class="tribunal-reason hidden" id="tribunal-verdict-coherence"></p><p class="tribunal-reason hidden" id="tribunal-verdict-diary"></p></div>
             </section>
             <section class="panel bemestar-card" aria-labelledby="tribunal-breach-title">
               <p class="eyebrow">DESCUMPRI A LEI</p><h3 id="tribunal-breach-title">Registrar e voltar</h3>
@@ -634,12 +574,12 @@
               <ul class="tribunal-history" id="tribunal-weekly-review-list"></ul>
             </section>
             <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-diary-title">
-              <p class="eyebrow">DIÁRIO DO TRIBUNAL</p><h3 id="tribunal-diary-title">Diário — alimente as personas</h3>
-              <p class="bemestar-card-note">Escreva todo dia, em poucas linhas, o que aconteceu — vontade, gatilho, vitória, deslize, gasto, estudo — e escolha com quem está falando. O diabo guarda as tentações que você relatou, o anjo guarda as vitórias e os motivos para resistir — e cada um cita o próprio histórico na hora de falar. As personas usam o diário na hora de julgar: o diabo tenta com o que você mesmo contou, o anjo defende com as suas vitórias, o psicólogo aponta os gatilhos que se repetem, o juiz usa os casos passados. O diário sincroniza com a sua conta no Supabase, na mesma tabela do Tribunal (tribunal_sync) — só você vê, pelo seu login, e funciona só neste aparelho quando não há conta ou conexão. Os registros de Bem-estar continuam somente neste dispositivo e nunca entram no diário.</p>
+              <p class="eyebrow">DIÁRIO DO TRIBUNAL</p><h3 id="tribunal-diary-title">Diário — alimente o Tribunal</h3>
+              <p class="bemestar-card-note">Escreva todo dia, em poucas linhas, o que aconteceu — vontade, gatilho, vitória, deslize, gasto, estudo — e escolha para quem a anotação é. O Advogado usa o diário na hora de julgar: ele cita os seus relatos, o psicólogo aponta os gatilhos que se repetem, o juiz usa os casos passados. O diário sincroniza com a sua conta no Supabase, na mesma tabela do Tribunal (tribunal_sync) — só você vê, pelo seu login, e funciona só neste aparelho quando não há conta ou conexão. Os registros de Bem-estar continuam somente neste dispositivo e nunca entram no diário.</p>
               <form class="bemestar-form" id="tribunal-diary-form">
                 <label class="bemestar-wide-field">O que aconteceu hoje?<textarea id="tribunal-diary-text" maxlength="280" rows="2" placeholder="Ex.: Na festa de ontem senti vontade forte de beber, mas saí mais cedo." required></textarea></label>
                 <label>Data<input id="tribunal-diary-date" type="date"></label>
-                <label>Para quem<select id="tribunal-diary-persona"><option value="todas">Todas as personas</option><option value="diabo">Advogado do diabo</option><option value="anjo">Advogado anjo</option><option value="juiz">Juiz</option><option value="psicologo">Psicólogo</option><option value="consultor">Consultor de Finanças</option></select></label>
+                <label>Para quem<select id="tribunal-diary-persona"><option value="todas">Para o Tribunal</option><option value="juiz">Juiz</option><option value="psicologo">Psicólogo</option><option value="consultor">Consultor de Finanças</option></select></label>
                 <label>O que é<select id="tribunal-diary-kind"><option value="vontade">Vontade</option><option value="gatilho">Gatilho</option><option value="vitoria">Vitória</option><option value="deslize">Deslize</option><option value="gasto">Gasto</option><option value="estudo">Estudo</option><option value="outro">Outro</option></select></label>
                 <div class="bemestar-form-actions"><button class="primary-button" type="submit">Anotar no diário</button></div>
               </form>
@@ -649,14 +589,14 @@
             </section>
             <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-report-title">
               <p class="eyebrow">DEPOIS QUE ACONTECEU</p><h3 id="tribunal-report-title">Relatar o que aconteceu</h3>
-              <p class="bemestar-card-note">A situação já passou — festa, vontade, gasto, deslize no estudo. Conte em poucos toques: o que foi, o que o diabo disse, o que o anjo disse e como terminou. O relato vira diário do Tribunal e sincroniza como o resto, na mesma tabela tribunal_sync — só você vê, pelo seu login. Os advogados citam o relato depois, com as suas palavras. Não é obrigatório, não tira ponto, e os registros de Bem-estar continuam somente neste dispositivo e nunca entram aqui.</p>
+              <p class="bemestar-card-note">A situação já passou — festa, vontade, gasto, deslize no estudo. Conte em poucos toques: o que foi, o que a tentação dizia, o que você pensou para resistir e como terminou. O relato vira diário do Tribunal e sincroniza como o resto, na mesma tabela tribunal_sync — só você vê, pelo seu login. O Advogado cita o relato depois, com as suas palavras. Não é obrigatório, não tira ponto, e os registros de Bem-estar continuam somente neste dispositivo e nunca entram aqui.</p>
               <form class="bemestar-form" id="tribunal-report-form">
                 <label>O que foi?<select id="tribunal-report-type"><option value="">Escolha…</option><option value="festa">Festa / encontro</option><option value="vontade">Vontade forte</option><option value="gasto">Gasto por impulso</option><option value="estudo">Deslize no estudo</option><option value="outro">Outro</option></select></label>
                 <label>Quando<input id="tribunal-report-date" type="date"></label>
                 <label class="bemestar-wide-field">O que aconteceu (opcional, poucas palavras)<textarea id="tribunal-report-what" maxlength="140" rows="2" placeholder="Ex.: Festa na casa do João, cerveja na mesa o tempo todo."></textarea></label>
                 <label>Onde (opcional)<input id="tribunal-report-where" maxlength="80" placeholder="Ex.: Casa do João"></label>
-                <label class="bemestar-wide-field">O que o diabo disse (opcional)<textarea id="tribunal-report-devil" maxlength="140" rows="2" placeholder="Ex.: Só uma, ninguém vai saber."></textarea></label>
-                <label class="bemestar-wide-field">O que o anjo disse (opcional)<textarea id="tribunal-report-angel" maxlength="140" rows="2" placeholder="Ex.: Você está há 30 dias sem beber, não joga isso fora."></textarea></label>
+                <label class="bemestar-wide-field">O que a tentação dizia (opcional)<textarea id="tribunal-report-temptation" maxlength="140" rows="2" placeholder="Ex.: A vontade veio forte quando vi a cerveja na mesa."></textarea></label>
+                <label class="bemestar-wide-field">O que você pensou para resistir (opcional)<textarea id="tribunal-report-resolve" maxlength="140" rows="2" placeholder="Ex.: Lembrei dos 30 dias sem beber e saí mais cedo."></textarea></label>
                 <fieldset class="tribunal-report-outcomes"><legend>Como terminou?</legend>
                   <button class="tribunal-report-chip" id="tribunal-report-outcome-resisti" data-outcome="resisti" type="button" aria-pressed="false">💪 Resisti</button>
                   <button class="tribunal-report-chip" id="tribunal-report-outcome-cedi" data-outcome="cedi" type="button" aria-pressed="false">😔 Cedi</button>
