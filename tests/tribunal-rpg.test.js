@@ -45,6 +45,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalDuelStrength") + ";" +
   extractFunction(app, "tribunalDuelWinner") + ";" +
   extractFunction(app, "tribunalRpgMissions") + ";" +
+  extractFunction(app, "tribunalDuelInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalDefaultLaws, tribunalBenchJudge, tribunalDevilsAdvocate, tribunalAngelDefense, tribunalDiaryAdd, tribunalDiarySearch, tribunalReportAdd, tribunalDuelStrength, tribunalDuelWinner, tribunalRpgMissions, initialTribunalData, normalizeTribunalData };"
@@ -176,25 +177,25 @@ describe("Tribunal RPG — a barra de força vem de contagem real (Fase 18)", ()
     breaches: [{ id: "b1" }]
   };
 
-  it("resistir e veredito com condições fortalecem o anjo; ceder, descumprir e veredito negado fortalecem o diabo", () => {
+  it("a contagem unificada (Fases 18 + 18b): resistências e álcool negado para o anjo; ceder e descumprir para o diabo", () => {
     const strength = tribunalDuelStrength(rpgData);
-    expect(strength.angel).toBe(3);
-    expect(strength.devil).toBe(3);
-    expect(strength.total).toBe(6);
-    expect(strength.angelPct).toBe(50);
-    expect(strength.devilPct).toBe(50);
-    expect(strength.resisted).toBe(2);
-    expect(strength.ceded).toBe(1);
+    expect(strength.angel).toBe(7);
+    expect(strength.devil).toBe(4);
+    expect(strength.total).toBe(11);
+    expect(strength.angelPct).toBe(64);
+    expect(strength.devilPct).toBe(36);
+    expect(strength.resisted).toBe(3);
+    expect(strength.ceded).toBe(2);
   });
 
   it("meio-termo não conta para nenhum dos dois lados", () => {
     const onlyHalf = tribunalDuelStrength({ diary: [rpgData.diary[3]], cases: [], breaches: [] });
-    expect(onlyHalf).toMatchObject({ angel: 0, devil: 0, total: 0, angelPct: 50, devilPct: 50 });
+    expect(onlyHalf).toMatchObject({ angel: 2, devil: 2, total: 4, angelPct: 50, devilPct: 50 });
   });
 
   it("sem nada registrado, a barra começa empatada e o anjo no nível 1", () => {
-    expect(tribunalDuelStrength({ diary: [], cases: [], breaches: [] })).toMatchObject({ angel: 0, devil: 0, angelLevel: 1, angelLevelTitle: "Aprendiz" });
-    expect(tribunalDuelStrength(null)).toMatchObject({ angel: 0, devil: 0, angelLevel: 1 });
+    expect(tribunalDuelStrength({ diary: [], cases: [], breaches: [] })).toMatchObject({ angel: 2, devil: 2, angelLevel: 1, angelLevelTitle: "Aprendiz" });
+    expect(tribunalDuelStrength(null)).toMatchObject({ angel: 2, devil: 2, angelLevel: 1 });
   });
 
   it("o Nível do Anjo sobe a cada 3 resistências", () => {

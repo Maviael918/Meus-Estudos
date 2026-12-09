@@ -2284,6 +2284,108 @@ function tribunalAngelDefense(input, context, devilPoints) {
   const text = `Advogado anjo (a defesa — rebate o diabo ponto a ponto): ${rebuttals.map((item) => item.text).join(" ")} ${lawLine}${diaryLine}`;
   return { rebuttals, text };
 }
+// Fase 18b — Duelo anjo x diabo: interatividade séria, de adulto. Nada de
+// interação de bichinho de estimação: o toque é o debate. Tocar no diabo
+// faz ele apresentar a tentação (argumento a ser vencido, nunca
+// recomendação), com base no que foi relatado no diário; tocar no anjo
+// faz ele rebater com a defesa. Depois do debate, o usuário escolhe de
+// que lado fica naquele momento — e a escolha move a barra de força do
+// duelo. A barra também se move com os relatos reais (vitórias e casos de
+// álcool negados fortalecem o anjo; deslizes e descumprimentos fortalecem
+// o diabo), então resistir de verdade é o que mais pesa. Tudo fica em
+// tribunalData.duel, na mesma chave meus-estudos-tribunal-v1, sem
+// migração. Sem voz falada.
+const TRIBUNAL_DUEL_GREETINGS = {
+  manha: {
+    anjo: "Bom dia. Hoje é um dia novo — a lei continua valendo e o controle está nas suas mãos.",
+    diabo: "Bom dia... ontem você resistiu, mas hoje é outro dia. Só uma para começar bem?"
+  },
+  tarde: {
+    anjo: "Boa tarde. A vontade passa — o que fica é a decisão que você toma agora.",
+    diabo: "Boa tarde... já é meio do dia e você merece um descanso. Só uma, ninguém vai reparar."
+  },
+  noite: {
+    anjo: "Boa noite. O dia está acabando — fechar o dia no controle vale mais que qualquer vontade.",
+    diabo: "Boa noite... a festa lá fora está só começando. Só uma para fechar a noite?"
+  }
+};
+function tribunalDuelGreeting(hour) {
+  const h = Number.isFinite(hour) ? Math.floor(hour) : new Date().getHours();
+  const period = h < 5 ? "noite" : h < 12 ? "manha" : h < 18 ? "tarde" : "noite";
+  const lines = TRIBUNAL_DUEL_GREETINGS[period];
+  return { period, anjo: lines.anjo, diabo: lines.diabo };
+}
+function tribunalDuelInitial() {
+  return { resisted: 0, ceded: 0, greetedDate: "" };
+}
+function tribunalDuelInputType(text) {
+  const normalized = tribunalNormalizeText(text);
+  if (!normalized) return "outro";
+  if (/\b(beber|bebida|bebidas|cerveja|alcool|vinho|vodka|whisky|uisque|cachaca|gin|dose|gole|bar|festa|churrasco)\b/.test(normalized)) return "alcool";
+  if (/\b(carro|pneu|oficina|manutencao|revisao|oleo|freio|bateria|peca)\b/.test(normalized)) return "carro";
+  if (/\b(dinheiro|gasto|gastos|comprar|compra|conta|parcela|divida|cartao|promocao)\b/.test(normalized)) return "financas";
+  return "outro";
+}
+function tribunalDuelLatestDiary(diary, persona) {
+  const list = Array.isArray(diary) ? diary : [];
+  const isTemptation = (item) => item && typeof item === "object" && (item.persona === "diabo" || item.kind === "vontade" || item.kind === "gatilho");
+  const isVictory = (item) => item && typeof item === "object" && (item.persona === "anjo" || item.kind === "vitoria");
+  const pool = list.filter(persona === "diabo" ? isTemptation : isVictory);
+  const sorted = [...pool].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  return sorted[0] || null;
+}
+function tribunalDuelTap(persona, context) {
+  const ctx = context && typeof context === "object" ? context : {};
+  if (persona !== "diabo" && persona !== "anjo") return { ok: false, error: "persona-invalida" };
+  const latest = tribunalDuelLatestDiary(ctx.diary, persona);
+  const description = latest && typeof latest.text === "string" ? latest.text : "";
+  const input = { type: tribunalDuelInputType(description), description };
+  const devil = tribunalDevilsAdvocate(input, ctx);
+  if (persona === "diabo") return { ok: true, persona, role: "tentacao", text: devil.text, basedOnDiary: Boolean(latest) };
+  const angel = tribunalAngelDefense(input, ctx, devil.points);
+  return { ok: true, persona, role: "defesa", text: angel.text, basedOnDiary: Boolean(latest) };
+}
+function tribunalDuelChoose(duel, side) {
+  const safe = duel && typeof duel === "object" ? duel : {};
+  if (side !== "anjo" && side !== "diabo") return { ok: false, error: "lado-invalido" };
+  const clean = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  const next = { resisted: clean(safe.resisted), ceded: clean(safe.ceded), greetedDate: typeof safe.greetedDate === "string" ? safe.greetedDate : "" };
+  if (side === "anjo") next.resisted += 1;
+  else next.ceded += 1;
+  return { ok: true, side, duel: next };
+}
+// Força do duelo unificada (Fases 18 + 18b): base 2 x 2 (50%). O anjo
+// cresce com vitórias do diário, relatos de resistência, vereditos com
+// condições e casos de álcool negados pela banca; o diabo cresce com
+// deslizes, relatos de ter cedido, descumprimentos, escolhas de ceder e
+// vereditos negados de outros tipos. Meio-termo não conta para nenhum
+// dos dois — não há punição. O "Nível do Anjo" sobe a cada 3
+// resistências contadas.
+function tribunalDuelStrength(data) {
+  const safe = data && typeof data === "object" ? data : {};
+  const diary = Array.isArray(safe.diary) ? safe.diary : [];
+  const cases = Array.isArray(safe.cases) ? safe.cases : [];
+  const breaches = Array.isArray(safe.breaches) ? safe.breaches : [];
+  const duel = safe.duel && typeof safe.duel === "object" ? safe.duel : {};
+  const victories = diary.filter((item) => item && typeof item === "object" && item.kind === "vitoria").length;
+  const slips = diary.filter((item) => item && typeof item === "object" && item.kind === "deslize").length;
+  const resistedReports = diary.filter((item) => item && typeof item === "object" && item.kind === "relato" && item.outcome === "resisti").length;
+  const cededReports = diary.filter((item) => item && typeof item === "object" && item.kind === "relato" && item.outcome === "cedi").length;
+  const deniedAlcohol = cases.filter((item) => item && typeof item === "object" && item.type === "alcool" && item.verdict === "negado").length;
+  const allowedWithConditions = cases.filter((item) => item && typeof item === "object" && item.verdict === "condicoes").length;
+  const denied = cases.filter((item) => item && typeof item === "object" && item.verdict === "negado").length;
+  const deniedOther = denied - deniedAlcohol;
+  const resisted = victories + resistedReports + (Number.isSafeInteger(duel.resisted) && duel.resisted >= 0 ? duel.resisted : 0);
+  const ceded = slips + cededReports + breaches.length + (Number.isSafeInteger(duel.ceded) && duel.ceded >= 0 ? duel.ceded : 0);
+  const angel = 2 + resisted + deniedAlcohol + allowedWithConditions;
+  const devil = 2 + ceded + deniedOther;
+  const total = angel + devil;
+  const angelPct = Math.round((angel / total) * 100);
+  const angelLevel = 1 + Math.floor(resisted / 3);
+  const levelTitles = { 1: "Aprendiz", 2: "Guardião", 3: "Sentinela", 4: "Campeão" };
+  const angelLevelTitle = levelTitles[angelLevel] || "Lenda";
+  return { angel, devil, total, angelPct, devilPct: 100 - angelPct, resisted, ceded, victories, slips, resistedReports, cededReports, deniedAlcohol, allowedWithConditions, denied, deniedOther, breaches: breaches.length, angelLevel, angelLevelTitle };
+}
 function tribunalBlindCaseText(input) {
   const safe = input && typeof input === "object" ? input : {};
   const description = typeof safe.description === "string" ? safe.description.trim() : "";
@@ -2505,31 +2607,6 @@ function tribunalReportAdd(entries, input, today) {
   const entry = { id: `relato-${Date.now()}-${Math.random().toString(16).slice(2)}`, date, createdAt: new Date().toISOString(), persona: "todas", kind: "relato", text, postSituation: true, situation, outcome, devilSaid, angelSaid, caseId, where };
   return { ok: true, entry, entries: [...list, entry] };
 }
-// Fase 18 — a força do anjo e do diabo vem só de contagem do que já
-// existe: relatos de resistência e vereditos com condições fortalecem o
-// anjo; relatos de ter cedido, descumprimentos da lei e vereditos negados
-// (a tentação estava tão forte que a banca precisou barrar) fortalecem
-// o diabo. Meio-termo não conta para nenhum dos dois — não há punição.
-// O "Nível do Anjo" sobe a cada 3 resistências contadas.
-function tribunalDuelStrength(data) {
-  const safe = data && typeof data === "object" ? data : {};
-  const diary = Array.isArray(safe.diary) ? safe.diary : [];
-  const cases = Array.isArray(safe.cases) ? safe.cases : [];
-  const breaches = Array.isArray(safe.breaches) ? safe.breaches : [];
-  const reports = diary.filter((item) => item && typeof item === "object" && item.kind === "relato");
-  const resisted = reports.filter((item) => item.outcome === "resisti").length;
-  const ceded = reports.filter((item) => item.outcome === "cedi").length;
-  const allowedWithConditions = cases.filter((item) => item && typeof item === "object" && item.verdict === "condicoes").length;
-  const denied = cases.filter((item) => item && typeof item === "object" && item.verdict === "negado").length;
-  const angel = resisted + allowedWithConditions;
-  const devil = ceded + breaches.length + denied;
-  const total = angel + devil;
-  const angelPct = total ? Math.round((angel / total) * 100) : 50;
-  const angelLevel = 1 + Math.floor(resisted / 3);
-  const levelTitles = { 1: "Aprendiz", 2: "Guardião", 3: "Sentinela", 4: "Campeão" };
-  const angelLevelTitle = levelTitles[angelLevel] || "Lenda";
-  return { angel, devil, total, angelPct, devilPct: 100 - angelPct, resisted, ceded, allowedWithConditions, denied, breaches: breaches.length, angelLevel, angelLevelTitle };
-}
 // Fase 18 — quem vence o duelo é a maioria da banca (ou do júri, na
 // audiência): o diabo defende fazer o que a vontade pede, o anjo defende
 // a lei e a saúde. Permitido é vitória do diabo; negado ou com condições
@@ -2557,7 +2634,7 @@ function tribunalRpgMissions(data, today) {
   ];
 }
 function initialTribunalData() {
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [] };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], duel: tribunalDuelInitial() };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -2645,7 +2722,14 @@ function normalizeTribunalData(value) {
     caseId: typeof item.caseId === "string" ? item.caseId.slice(0, 80) : "",
     where: cleanText(item.where, 80)
   })) : [];
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary };
+  // Fase 18b — duelo anjo x diabo: escolhas registradas e data da última
+  // saudação. Dados antigos sem o campo ganham o padrão, sem quebrar.
+  const cleanDuel = value.duel && typeof value.duel === "object" ? {
+    resisted: Number.isSafeInteger(value.duel.resisted) && value.duel.resisted >= 0 ? value.duel.resisted : 0,
+    ceded: Number.isSafeInteger(value.duel.ceded) && value.duel.ceded >= 0 ? value.duel.ceded : 0,
+    greetedDate: isDate(value.duel.greetedDate) ? value.duel.greetedDate : ""
+  } : tribunalDuelInitial();
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, duel: cleanDuel };
 }
 function loadTribunalData() {
   try {
@@ -5643,6 +5727,8 @@ function tribunalJuryVotesElement(votes) {
 }
 function renderTribunal() {
   renderTribunalSyncStatus();
+  tribunalDuelRender();
+  tribunalDuelGreetOnce();
   const today = studyDateValue();
   byId("central-tribunal-summary").textContent = "O juiz está de plantão";
   // Fase 18 — Arena do Tribunal RPG: a força do anjo e do diabo, o nível
@@ -6029,6 +6115,76 @@ function renderTribunal() {
       reportsList.append(item);
     }
   }
+}
+// Fase 18b — interface do duelo: toque, escolha, barra e saudação. As
+// animações (pulo do personagem e "+1" subindo) são só CSS; com
+// prefers-reduced-motion elas não acontecem, mas o texto e a barra
+// continuam mostrando o resultado. Sons reutilizados das Fases 4/10
+// (toque, recompensa e sino calmo), sem arquivos novos e sem voz falada.
+function tribunalDuelPrefersReducedMotion() {
+  try { return Boolean(window.matchMedia) && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+  catch (error) { return false; }
+}
+function tribunalDuelRender() {
+  const strength = tribunalDuelStrength(tribunalData);
+  const bar = byId("tribunal-duel-bar-angel");
+  if (bar) bar.style.width = `${strength.angelPct}%`;
+  const score = byId("tribunal-duel-score");
+  if (score) score.textContent = `😇 Anjo ${strength.angel} × ${strength.devil} Diabo 😈 — ${strength.angelPct}% para o anjo`;
+  const level = byId("tribunal-duel-level");
+  if (level) level.textContent = `Nível do Anjo ${strength.angelLevel} · ${strength.angelLevelTitle} — ${strength.resisted} ${strength.resisted === 1 ? "resistência" : "resistências"} registradas`;
+}
+function tribunalDuelBounce(persona) {
+  if (tribunalDuelPrefersReducedMotion()) return;
+  const button = byId(persona === "anjo" ? "tribunal-duel-angel" : "tribunal-duel-devil");
+  if (!button) return;
+  button.classList.remove("is-bouncing");
+  void button.offsetWidth;
+  button.classList.add("is-bouncing");
+  window.setTimeout(() => button.classList.remove("is-bouncing"), 700);
+}
+function tribunalDuelFloat(persona, text) {
+  const card = byId(persona === "anjo" ? "tribunal-duel-angel-card" : "tribunal-duel-devil-card");
+  if (!card) return;
+  const float = document.createElement("span");
+  float.className = "tribunal-duel-float";
+  float.textContent = text;
+  card.append(float);
+  window.setTimeout(() => float.remove(), 1100);
+}
+function tribunalDuelTapPersona(persona) {
+  const result = tribunalDuelTap(persona, { pastCases: tribunalData.cases, breaches: tribunalData.breaches, diary: tribunalData.diary, laws: tribunalData.laws, today: studyDateValue() });
+  if (!result.ok) return;
+  const bubble = byId(persona === "anjo" ? "tribunal-duel-angel-bubble" : "tribunal-duel-devil-bubble");
+  if (bubble) bubble.textContent = result.text;
+  tribunalDuelBounce(persona);
+  playFeedback("tap");
+}
+function tribunalDuelChoosePersona(side) {
+  const result = tribunalDuelChoose(tribunalData.duel, side);
+  if (!result.ok) return;
+  tribunalData.duel = result.duel;
+  saveTribunalData();
+  tribunalDuelRender();
+  tribunalDuelFloat(side, side === "anjo" ? "+1 😇" : "+1 😈");
+  tribunalDuelBounce(side);
+  const status = byId("tribunal-duel-status");
+  if (status) status.textContent = side === "anjo" ? "Resistência registrada — o anjo ficou mais forte." : "Anotado, sem bronca — amanhã é outro round.";
+  playFeedback(side === "anjo" ? "reward" : "tap");
+}
+function tribunalDuelGreetOnce() {
+  const today = studyDateValue();
+  if (!tribunalData.duel || tribunalData.duel.greetedDate === today) return;
+  tribunalData.duel.greetedDate = today;
+  saveTribunalData();
+  const greeting = tribunalDuelGreeting(new Date().getHours());
+  const angelBubble = byId("tribunal-duel-angel-bubble");
+  if (angelBubble) angelBubble.textContent = greeting.anjo;
+  const devilBubble = byId("tribunal-duel-devil-bubble");
+  if (devilBubble) devilBubble.textContent = greeting.diabo;
+  tribunalDuelBounce("anjo");
+  tribunalDuelBounce("diabo");
+  playFeedback("calmchime");
 }
 function submitTribunalAsk(event) {
   event.preventDefault();
@@ -7199,6 +7355,10 @@ byId("tribunal-diary-search-button").addEventListener("click", () => {
   renderTribunal();
 });
 byId("tribunal-advogados").addEventListener("click", showTribunalAdvogados);
+byId("tribunal-duel-devil").addEventListener("click", () => tribunalDuelTapPersona("diabo"));
+byId("tribunal-duel-angel").addEventListener("click", () => tribunalDuelTapPersona("anjo"));
+byId("tribunal-duel-choose-angel").addEventListener("click", () => tribunalDuelChoosePersona("anjo"));
+byId("tribunal-duel-choose-devil").addEventListener("click", () => tribunalDuelChoosePersona("diabo"));
 byId("tribunal-breach-form").addEventListener("submit", submitTribunalBreach);
 byId("tribunal-appeal-form").addEventListener("submit", submitTribunalAppeal);
 byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);

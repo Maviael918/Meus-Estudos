@@ -459,4 +459,140 @@
   .tribunal-rpg-bar-devil {
     transition: none;
   }
+/* Fase 18b — Duelo anjo x diabo: interatividade séria, sem interação de
+   bichinho de estimação. O toque é o debate, a escolha move a barra e o
+   nível sobe com resistência real. Animações respeitam
+   prefers-reduced-motion: sem movimento, o texto e a barra continuam
+   mostrando o resultado. */
+.tribunal-duel {
+  margin: 0 0 14px;
+}
+
+.tribunal-duel-bar {
+  height: 14px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #d98f8f;
+}
+
+.tribunal-duel-bar-angel {
+  height: 100%;
+  border-radius: 999px;
+  background: #4f8057;
+  transition: width 0.6s ease;
+}
+
+.tribunal-duel-score,
+.tribunal-duel-level {
+  margin: 8px 0 0;
+  color: #4c4a33;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.tribunal-duel-characters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.tribunal-duel-character {
+  position: relative;
+  padding: 12px;
+  border: 1px solid #e5ede3;
+  border-radius: 10px;
+  background: #fbfcfa;
+}
+
+.tribunal-duel-mascot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 88px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 44px;
+  line-height: 1;
+}
+
+.tribunal-duel-mascot span:last-child {
+  font-size: 12px;
+  font-weight: 700;
+  color: #314438;
+}
+
+.tribunal-duel-mascot:focus-visible {
+  outline: 2px solid #4f8057;
+  outline-offset: 2px;
+}
+
+.tribunal-duel-mascot.is-bouncing {
+  animation: tribunal-duel-bounce 0.6s ease;
+}
+
+@keyframes tribunal-duel-bounce {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(-14px) scale(1.06); }
+  55% { transform: translateY(0); }
+  75% { transform: translateY(-6px); }
+  100% { transform: translateY(0); }
+}
+
+.tribunal-duel-bubble {
+  min-height: 54px;
+  margin: 10px 0 0;
+  padding: 10px;
+  border-radius: 9px;
+  background: #f3faf1;
+  color: #47594a;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.tribunal-duel-bubble.tribunal-devil {
+  background: #fdf1f1;
+}
+
+.tribunal-duel-choices {
+  margin-top: 12px;
+}
+
+.tribunal-duel-choices .primary-button,
+.tribunal-duel-choices .subtle-button {
+  min-height: 48px;
+}
+
+.tribunal-duel-float {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #356d40;
+  animation: tribunal-duel-float 1s ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes tribunal-duel-float {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-28px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tribunal-duel-bar-angel {
+    transition: none;
+  }
+
+  .tribunal-duel-mascot.is-bouncing {
+    animation: none;
+  }
+
+  .tribunal-duel-float {
+    animation: none;
+  }
 }
