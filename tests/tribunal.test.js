@@ -50,6 +50,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalRequestLawChange") + ";" +
   extractFunction(app, "tribunalApplyPendingLawChanges") + ";" +
   extractFunction(app, "tribunalDuelInitial") + ";" +
+  extractFunction(app, "tribunalBattleGameInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +

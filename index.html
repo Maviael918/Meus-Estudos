@@ -515,6 +515,34 @@
               <p class="tribunal-rpg-level" id="tribunal-rpg-level"></p>
               <h4 class="bemestar-subheading">Missões de hoje</h4>
               <ul class="tribunal-rpg-missions" id="tribunal-rpg-missions"></ul>
+              <div class="tribunal-battle" id="tribunal-battle">
+                <h4 class="bemestar-subheading">Batalha da arena — motor Phaser</h4>
+                <p class="bemestar-card-note">A arena agora é um jogo de verdade: o Phaser desenha o anjo e o diabo em movimento, e você joga por turnos. Se o motor não carregar (sem internet, por exemplo), a batalha continua nos botões abaixo, do mesmo jeito — nunca fica tela em branco.</p>
+                <p class="tribunal-battle-wallet" id="tribunal-battle-wallet" aria-live="polite">🪙 0 moedas · ✨ 0 XP · Nível do Anjo 1 · Aprendiz · Fase 1 · 🏆 0 vitórias</p>
+                <div class="tribunal-battle-canvas" id="tribunal-battle-canvas"><p class="tribunal-battle-fallback" id="tribunal-battle-fallback">A arena carrega aqui quando o Tribunal abre…</p></div>
+                <p class="tribunal-battle-hp" id="tribunal-battle-hp" aria-live="polite">Nenhuma batalha em andamento — comece uma quando quiser. Não é obrigatório.</p>
+                <p class="bemestar-status" id="tribunal-battle-status" aria-live="polite"></p>
+                <div class="bemestar-form-actions tribunal-battle-actions">
+                  <button class="primary-button" id="tribunal-battle-start" type="button">⚔️ Começar a batalha</button>
+                  <button class="subtle-button" id="tribunal-battle-move-calma" type="button" disabled>🕊️ Argumento da calma</button>
+                  <button class="subtle-button" id="tribunal-battle-move-lei" type="button" disabled>⚖️ Lembrar a lei</button>
+                  <button class="subtle-button" id="tribunal-battle-move-anjo" type="button" disabled>😇 Chamar o anjo</button>
+                </div>
+                <h4 class="bemestar-subheading">Itens — usar na batalha</h4>
+                <div class="bemestar-form-actions tribunal-battle-actions">
+                  <button class="subtle-button" id="tribunal-battle-item-escudo" type="button" disabled>🛡️ Usar Escudo da calma (<span id="tribunal-battle-count-escudo">0</span>)</button>
+                  <button class="subtle-button" id="tribunal-battle-item-pocao" type="button" disabled>🧪 Usar Poção de foco (<span id="tribunal-battle-count-pocao">0</span>)</button>
+                </div>
+                <h4 class="bemestar-subheading">Loja — compre com as moedas</h4>
+                <p class="bemestar-card-note">Escudo da calma: bloqueia o próximo golpe do diabo. Poção de foco: recupera 25 de HP do anjo. Os itens são de uso único e ficam guardados no Tribunal.</p>
+                <div class="bemestar-form-actions tribunal-battle-actions">
+                  <button class="subtle-button" id="tribunal-battle-buy-escudo" type="button">Comprar Escudo da calma — 30 🪙</button>
+                  <button class="subtle-button" id="tribunal-battle-buy-pocao" type="button">Comprar Poção de foco — 20 🪙</button>
+                </div>
+                <h4 class="bemestar-subheading">Missões da arena — com recompensa</h4>
+                <ul class="tribunal-rpg-missions" id="tribunal-battle-missions"></ul>
+                <p class="bemestar-card-note">A batalha alimenta o veredito de amanhã, mas não decide o caso na hora: o veredito continua saindo só no dia seguinte, com a cabeça fria. Perder não tira ponto, moeda nem fase — e descansar também não. Quem prefere menos movimento vê a arena parada, mas o jogo continua igual.</p>
+              </div>
               <div class="bemestar-form-actions"><button class="primary-button" id="tribunal-rpg-report-button" type="button">📣 Relatar o que aconteceu</button><button class="subtle-button" id="tribunal-rpg-case-button" type="button">⚖️ Levar um caso à banca</button></div>
             </section>
           <div class="bemestar-grid">

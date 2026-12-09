@@ -2633,8 +2633,426 @@ function tribunalRpgMissions(data, today) {
     { id: "resistir-hoje", text: "Resista 1 vez e conte para o anjo", done: hasToday((item) => item.kind === "relato" && item.outcome === "resisti") }
   ];
 }
+// Fase 19 — Tribunal vira jogo de verdade: motor Phaser 3 na arena,
+// batalha por turnos, XP, moedas, loja e fases. TODA a lógica do jogo
+// é pura (sem DOM, sem Phaser, sem rede) e vive nestas funções, para
+// poder ser testada no vitest — o Phaser só desenha a arena e chama
+// estas funções. Sem voz falada. Sem perda de ponto por descansar ou
+// pular: perder uma batalha não tira XP, moedas nem fase, e a batalha
+// não decide o caso — o veredito continua saindo só no dia seguinte,
+// com a cabeça fria (regra da Fase 15).
+const TRIBUNAL_BATTLE_PHASER_VERSION = "3.80.1";
+const TRIBUNAL_BATTLE_PHASER_CDN_URL = "https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js";
+const TRIBUNAL_BATTLE_MOVES = {
+  calma: { id: "calma", label: "Argumento da calma", attack: 12, text: "Você respira fundo: a vontade passa, a decisão fica." },
+  lei: { id: "lei", label: "Lembrar a lei", attack: 14, text: "Você lembra a lei do álcool zero — ela continua valendo." },
+  anjo: { id: "anjo", label: "Chamar o anjo", attack: 10, text: "O anjo lembra a sua última vitória e rebate o diabo." }
+};
+const TRIBUNAL_BATTLE_SHOP_ITEMS = {
+  escudo: { id: "escudo", label: "Escudo da calma", price: 30, effect: "escudo", heal: 0, text: "Bloqueia o próximo golpe do diabo." },
+  pocao: { id: "pocao", label: "Poção de foco", price: 20, effect: "cura", heal: 25, text: "Recupera 25 de HP do anjo." }
+};
+const TRIBUNAL_BATTLE_STAGE_NAMES = ["Primeira tentação", "Vontade na festa", "Noite longa", "O mês aperta", "Chefe: a maior tentação"];
+function tribunalBattleGameInitial() {
+  return { coins: 0, xp: 0, stage: 1, inventory: { escudo: 0, pocao: 0 }, missionsClaimed: {}, battlesWon: 0, battlesLost: 0, lastBattle: null };
+}
+function tribunalBattleXpLevel(xp) {
+  const clean = Number.isSafeInteger(xp) && xp >= 0 ? xp : 0;
+  const level = 1 + Math.floor(clean / 100);
+  const titles = { 1: "Aprendiz", 2: "Guardião", 3: "Sentinela", 4: "Campeão" };
+  return { xp: clean, level, title: titles[level] || "Lenda", xpIntoLevel: clean - (level - 1) * 100, xpForNext: 100 };
+}
+function tribunalBattleAngelStats(game) {
+  const safe = game && typeof game === "object" ? game : {};
+  const levelInfo = tribunalBattleXpLevel(safe.xp);
+  const level = levelInfo.level;
+  return { hp: 60 + 10 * (level - 1), attack: 12 + 2 * (level - 1), defense: 3 + (level - 1), level, title: levelInfo.title };
+}
+function tribunalBattleStage(number) {
+  const n = Number.isSafeInteger(number) && number >= 1 ? number : 1;
+  const isBoss = n % 5 === 0;
+  const bossTier = Math.floor(n / 5);
+  const names = TRIBUNAL_BATTLE_STAGE_NAMES;
+  const name = n <= 5 ? names[n - 1] : `Fase ${n} — ${names[(n - 1) % 5]}`;
+  return {
+    stage: n, name, isBoss,
+    devilHp: isBoss ? 120 + 20 * (bossTier - 1) : 40 + 15 * (n - 1),
+    devilAttack: isBoss ? 16 + 2 * (bossTier - 1) : 8 + 2 * (n - 1),
+    devilDefense: isBoss ? 5 : 2 + Math.floor((n - 1) / 2),
+    rewardCoins: isBoss ? 50 : 15 + 5 * n,
+    rewardXp: isBoss ? 50 : 20 + 5 * n
+  };
+}
+function tribunalBattleStrongestTemptation(diary) {
+  const list = Array.isArray(diary) ? diary : [];
+  const counts = {};
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const isTemptation = (item.kind === "relato" && item.outcome === "cedi") || item.kind === "vontade" || item.kind === "gatilho";
+    if (!isTemptation) continue;
+    const situation = typeof item.situation === "string" && item.situation ? item.situation : "outro";
+    counts[situation] = (counts[situation] || 0) + 1;
+  }
+  let best = null;
+  let bestCount = 0;
+  for (const situation of Object.keys(counts)) {
+    if (counts[situation] > bestCount) { best = situation; bestCount = counts[situation]; }
+  }
+  if (!best) return null;
+  const label = TRIBUNAL_REPORT_SITUATION_LABELS[best] || "Outra tentação";
+  return { situation: best, count: bestCount, text: `${label} — a sua tentação mais forte até aqui (${bestCount} ${bestCount === 1 ? "vez" : "vezes"} registrada${bestCount === 1 ? "" : "s"})` };
+}
+function tribunalBattleVariance(seed) {
+  const n = Number.isSafeInteger(seed) ? seed : 0;
+  return ((n % 5) + 5) % 5 - 2;
+}
+function tribunalBattleDamage(attack, defense, seed) {
+  const power = Number.isFinite(attack) ? attack : 0;
+  const guard = Number.isFinite(defense) ? defense : 0;
+  return Math.max(1, Math.round(power - guard + tribunalBattleVariance(seed)));
+}
+function tribunalBattleStart(game, diary) {
+  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
+  const stageInfo = tribunalBattleStage(safe.stage);
+  const angel = tribunalBattleAngelStats(safe);
+  const temptation = tribunalBattleStrongestTemptation(diary);
+  const battle = {
+    stage: stageInfo.stage, stageName: stageInfo.name, isBoss: stageInfo.isBoss,
+    angelHp: angel.hp, angelMaxHp: angel.hp, devilHp: stageInfo.devilHp, devilMaxHp: stageInfo.devilHp,
+    angelAttack: angel.attack, angelDefense: angel.defense,
+    devilAttack: stageInfo.devilAttack, devilDefense: stageInfo.devilDefense,
+    turn: "anjo", status: "em-andamento", result: null, movesUsed: 0, shield: false,
+    temptation: temptation ? temptation.text : "",
+    log: [`Fase ${stageInfo.stage} — ${stageInfo.name}. O diabo aparece${temptation ? ` com a sua tentação mais forte: ${temptation.text}` : ""}.`]
+  };
+  return { ok: true, battle };
+}
+function tribunalBattlePlayerMove(battle, moveId, game) {
+  if (!battle || typeof battle !== "object" || battle.status !== "em-andamento") return { ok: false, error: "batalha-encerrada" };
+  const move = TRIBUNAL_BATTLE_MOVES[moveId];
+  if (!move) return { ok: false, error: "golpe-invalido" };
+  const next = { ...battle, log: [...(Array.isArray(battle.log) ? battle.log : [])] };
+  const events = [];
+  const hit = tribunalBattleDamage(move.attack + (next.angelAttack - 12), next.devilDefense, next.movesUsed + next.stage);
+  next.devilHp = Math.max(0, next.devilHp - hit);
+  next.movesUsed += 1;
+  const playerLine = `${move.label}: ${move.text} Dano ${hit} no diabo.`;
+  next.log.push(playerLine);
+  events.push(playerLine);
+  if (next.devilHp <= 0) {
+    next.status = "vitoria";
+    next.result = "vitoria";
+    const winLine = "Vitória do anjo! A tentação perdeu desta vez — sem bronca, só o jogo.";
+    next.log.push(winLine);
+    events.push(winLine);
+    return { ok: true, battle: next, events };
+  }
+  const devilHit = tribunalBattleDamage(next.devilAttack, next.angelDefense, next.movesUsed + 100 + next.stage);
+  if (next.shield) {
+    next.shield = false;
+    const blockLine = "O Escudo da calma bloqueou o golpe do diabo!";
+    next.log.push(blockLine);
+    events.push(blockLine);
+  } else {
+    next.angelHp = Math.max(0, next.angelHp - devilHit);
+    const devilLine = `O diabo contra-ataca com uma tentação. Dano ${devilHit} no anjo.`;
+    next.log.push(devilLine);
+    events.push(devilLine);
+    if (next.angelHp <= 0) {
+      next.status = "derrota";
+      next.result = "derrota";
+      const loseLine = "O diabo venceu esta batalha — nada se perde: sem ponto perdido, sem bronca. Tente de novo quando quiser.";
+      next.log.push(loseLine);
+      events.push(loseLine);
+    }
+  }
+  return { ok: true, battle: next, events };
+}
+function tribunalBattleUseItem(battle, game, itemId) {
+  if (!battle || typeof battle !== "object" || battle.status !== "em-andamento") return { ok: false, error: "batalha-encerrada" };
+  const item = TRIBUNAL_BATTLE_SHOP_ITEMS[itemId];
+  if (!item) return { ok: false, error: "item-invalido" };
+  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
+  const inventory = safe.inventory && typeof safe.inventory === "object" ? safe.inventory : { escudo: 0, pocao: 0 };
+  const count = Number.isSafeInteger(inventory[itemId]) && inventory[itemId] > 0 ? inventory[itemId] : 0;
+  if (count <= 0) return { ok: false, error: "sem-item" };
+  const nextBattle = { ...battle, log: [...(Array.isArray(battle.log) ? battle.log : [])] };
+  const nextGame = { ...safe, inventory: { ...inventory, [itemId]: count - 1 } };
+  if (item.effect === "escudo") {
+    if (nextBattle.shield) return { ok: false, error: "escudo-ativo" };
+    nextBattle.shield = true;
+    nextBattle.log.push("Escudo da calma ativado — o próximo golpe do diabo será bloqueado.");
+    return { ok: true, battle: nextBattle, game: nextGame, events: ["Escudo da calma ativado — o próximo golpe do diabo será bloqueado."] };
+  }
+  if (nextBattle.angelHp >= nextBattle.angelMaxHp) return { ok: false, error: "hp-cheio" };
+  nextBattle.angelHp = Math.min(nextBattle.angelMaxHp, nextBattle.angelHp + item.heal);
+  nextBattle.log.push(`Poção de foco: o anjo recuperou ${item.heal} de HP.`);
+  return { ok: true, battle: nextBattle, game: nextGame, events: [`Poção de foco: o anjo recuperou ${item.heal} de HP.`] };
+}
+function tribunalBattleFinish(battle, game, today) {
+  if (!battle || typeof battle !== "object" || battle.status === "em-andamento") return { ok: false, error: "batalha-em-andamento" };
+  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
+  const stageInfo = tribunalBattleStage(battle.stage);
+  const won = battle.result === "vitoria";
+  const rewards = won ? { coins: stageInfo.rewardCoins, xp: stageInfo.rewardXp } : { coins: 0, xp: 0 };
+  const day = typeof today === "string" ? today : "";
+  const cleanCount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  const next = {
+    ...safe,
+    coins: cleanCount(safe.coins) + rewards.coins,
+    xp: cleanCount(safe.xp) + rewards.xp,
+    stage: won ? stageInfo.stage + 1 : stageInfo.stage,
+    battlesWon: cleanCount(safe.battlesWon) + (won ? 1 : 0),
+    battlesLost: cleanCount(safe.battlesLost) + (won ? 0 : 1),
+    lastBattle: { stage: stageInfo.stage, result: battle.result, date: day, rewardCoins: rewards.coins, rewardXp: rewards.xp }
+  };
+  return { ok: true, game: next, rewards, won };
+}
+function tribunalBattleShopBuy(game, itemId) {
+  const item = TRIBUNAL_BATTLE_SHOP_ITEMS[itemId];
+  if (!item) return { ok: false, error: "item-invalido" };
+  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
+  const coins = Number.isSafeInteger(safe.coins) && safe.coins >= 0 ? safe.coins : 0;
+  if (coins < item.price) return { ok: false, error: "sem-moedas" };
+  const inventory = safe.inventory && typeof safe.inventory === "object" ? safe.inventory : { escudo: 0, pocao: 0 };
+  const count = Number.isSafeInteger(inventory[itemId]) && inventory[itemId] >= 0 ? inventory[itemId] : 0;
+  const next = { ...safe, coins: coins - item.price, inventory: { ...inventory, [itemId]: count + 1 } };
+  return { ok: true, game: next, item };
+}
+function tribunalBattleMissions(game, data, today) {
+  const safeGame = game && typeof game === "object" ? game : tribunalBattleGameInitial();
+  const safe = data && typeof data === "object" ? data : {};
+  const diary = Array.isArray(safe.diary) ? safe.diary : [];
+  const day = typeof today === "string" ? today : "";
+  const hasToday = (predicate) => diary.some((item) => item && typeof item === "object" && item.date === day && predicate(item));
+  const lastBattle = safeGame.lastBattle && typeof safeGame.lastBattle === "object" ? safeGame.lastBattle : null;
+  return [
+    { id: "batalha-hoje", text: "Vença 1 batalha na arena hoje", rewardCoins: 10, rewardXp: 10, done: Boolean(lastBattle && lastBattle.date === day && lastBattle.result === "vitoria") },
+    { id: "relato-hoje", text: "Relate 1 situação que já aconteceu", rewardCoins: 10, rewardXp: 10, done: hasToday((item) => item.kind === "relato") },
+    { id: "resistir-hoje", text: "Resista 1 vez e conte para o anjo", rewardCoins: 15, rewardXp: 15, done: hasToday((item) => item.kind === "relato" && item.outcome === "resisti") }
+  ];
+}
+function tribunalBattleClaimMission(game, missionId, data, today) {
+  const safe = game && typeof game === "object" ? game : tribunalBattleGameInitial();
+  const day = typeof today === "string" ? today : "";
+  const missions = tribunalBattleMissions(safe, data, day);
+  const mission = missions.find((item) => item.id === missionId);
+  if (!mission) return { ok: false, error: "missao-invalida" };
+  if (!mission.done) return { ok: false, error: "missao-incompleta" };
+  const claimed = safe.missionsClaimed && typeof safe.missionsClaimed === "object" ? safe.missionsClaimed : {};
+  const key = `${day}:${missionId}`;
+  if (claimed[key]) return { ok: false, error: "ja-resgatada" };
+  const next = {
+    ...safe,
+    coins: (Number.isSafeInteger(safe.coins) && safe.coins >= 0 ? safe.coins : 0) + mission.rewardCoins,
+    xp: (Number.isSafeInteger(safe.xp) && safe.xp >= 0 ? safe.xp : 0) + mission.rewardXp,
+    missionsClaimed: { ...claimed, [key]: true }
+  };
+  return { ok: true, game: next, rewards: { coins: mission.rewardCoins, xp: mission.rewardXp }, mission };
+}
+function tribunalBattleShouldUsePhaser(env) {
+  const safe = env && typeof env === "object" ? env : {};
+  const reducedMotion = safe.reducedMotion === true;
+  if (safe.hasPhaser !== true) return { usePhaser: false, reason: "phaser-indisponivel", fallback: "dom", reducedMotion };
+  return { usePhaser: true, reason: "phaser-disponivel", fallback: null, reducedMotion };
+}
+// Fase 19 — cola fina entre a lógica pura e o Phaser/DOM. O Phaser
+// só desenha: os botões do DOM é que jogam, chamando as funções
+// puras acima. Se o Phaser não carregar (offline, CDN fora do ar), a
+// batalha continua nos botões — nunca fica tela em branco. O jogo só
+// é carregado quando o Tribunal abre (lazy), para o resto do site
+// continuar leve. Sem voz falada.
+let tribunalBattlePhaserGame = null;
+let tribunalBattlePhaserLoading = null;
+let tribunalBattleCurrent = null;
+function tribunalBattleLoadPhaser() {
+  if (typeof window !== "undefined" && window.Phaser) return Promise.resolve(true);
+  if (tribunalBattlePhaserLoading) return tribunalBattlePhaserLoading;
+  tribunalBattlePhaserLoading = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = TRIBUNAL_BATTLE_PHASER_CDN_URL;
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Phaser));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+  return tribunalBattlePhaserLoading;
+}
+function tribunalBattleCreateGame(containerId) {
+  if (typeof Phaser === "undefined") return { ok: false, error: "phaser-indisponivel" };
+  const container = byId(containerId);
+  if (!container) return { ok: false, error: "sem-container" };
+  if (tribunalBattlePhaserGame) return { ok: true, reused: true };
+  const reduced = tribunalDuelPrefersReducedMotion();
+  const config = {
+    type: Phaser.AUTO,
+    parent: containerId,
+    width: 360,
+    height: 240,
+    backgroundColor: "#1d2b53",
+    scene: {
+      key: "ArenaScene",
+      create: function () {
+        this.add.rectangle(180, 120, 360, 240, 0x1d2b53);
+        this.add.text(180, 20, "Arena do Tribunal", { fontSize: "18px", color: "#ffffff" }).setOrigin(0.5, 0.5);
+        this.devilText = this.add.text(80, 115, "😈", { fontSize: "64px" }).setOrigin(0.5, 0.5);
+        this.angelText = this.add.text(280, 115, "😇", { fontSize: "64px" }).setOrigin(0.5, 0.5);
+        this.add.text(80, 175, "Diabo", { fontSize: "14px", color: "#ffb3b3" }).setOrigin(0.5, 0.5);
+        this.add.text(280, 175, "Anjo", { fontSize: "14px", color: "#b3ffd9" }).setOrigin(0.5, 0.5);
+        this.devilHpBar = this.add.graphics();
+        this.angelHpBar = this.add.graphics();
+        this.battleText = this.add.text(180, 215, "", { fontSize: "13px", color: "#ffffff" }).setOrigin(0.5, 0.5);
+        if (!reduced) {
+          this.tweens.add({ targets: this.devilText, y: 105, duration: 1200, yoyo: true, repeat: -1, ease: "Sine.inOut" });
+          this.tweens.add({ targets: this.angelText, y: 105, duration: 1200, yoyo: true, repeat: -1, ease: "Sine.inOut", delay: 600 });
+        }
+      },
+      update: function () {
+        const battle = tribunalBattleCurrent;
+        if (!battle || !this.devilHpBar || !this.angelHpBar) return;
+        const drawBar = (graphics, x, hp, maxHp, color) => {
+          graphics.clear();
+          graphics.fillStyle(0x000000, 0.5);
+          graphics.fillRect(x, 190, 120, 10);
+          graphics.fillStyle(color, 1);
+          graphics.fillRect(x, 190, Math.max(0, Math.round((120 * hp) / Math.max(1, maxHp))), 10);
+        };
+        drawBar(this.devilHpBar, 20, battle.devilHp, battle.devilMaxHp, 0xff5555);
+        drawBar(this.angelHpBar, 220, battle.angelHp, battle.angelMaxHp, 0x55ff88);
+        if (this.battleText) this.battleText.setText(battle.status === "em-andamento" ? `Fase ${battle.stage} — sua vez` : battle.status === "vitoria" ? "Vitória do anjo! 😇" : "O diabo venceu desta vez 😈");
+      }
+    }
+  };
+  tribunalBattlePhaserGame = new Phaser.Game(config);
+  return { ok: true, game: tribunalBattlePhaserGame };
+}
+function tribunalBattleInitArena() {
+  const container = byId("tribunal-battle-canvas");
+  if (!container) return;
+  if (tribunalBattlePhaserGame || tribunalBattlePhaserLoading) return;
+  tribunalBattlePhaserLoading = tribunalBattleLoadPhaser().then((loaded) => {
+    const fallback = byId("tribunal-battle-fallback");
+    if (!loaded) {
+      if (fallback) fallback.textContent = "O motor do jogo (Phaser) não carregou — sem internet, talvez. A batalha continua nos botões abaixo, do mesmo jeito.";
+      return false;
+    }
+    if (fallback) fallback.remove();
+    const created = tribunalBattleCreateGame("tribunal-battle-canvas");
+    return created.ok;
+  });
+}
+function tribunalBattleRender() {
+  const game = tribunalData.game || tribunalBattleGameInitial();
+  const levelInfo = tribunalBattleXpLevel(game.xp);
+  const wallet = byId("tribunal-battle-wallet");
+  if (wallet) wallet.textContent = `🪙 ${game.coins} moedas · ✨ ${game.xp} XP · Nível do Anjo ${levelInfo.level} · ${levelInfo.title} · Fase ${game.stage} · 🏆 ${game.battlesWon} ${game.battlesWon === 1 ? "vitória" : "vitórias"}`;
+  const status = byId("tribunal-battle-status");
+  const hp = byId("tribunal-battle-hp");
+  const battle = tribunalBattleCurrent;
+  if (battle) {
+    if (hp) hp.textContent = `😇 Anjo ${battle.angelHp}/${battle.angelMaxHp} HP · 😈 Diabo ${battle.devilHp}/${battle.devilMaxHp} HP — Fase ${battle.stage}: ${battle.stageName}`;
+    if (status) status.textContent = battle.log[battle.log.length - 1] || "";
+  } else {
+    if (hp) hp.textContent = "Nenhuma batalha em andamento — comece uma quando quiser. Não é obrigatório.";
+    if (status) status.textContent = "";
+  }
+  const startBtn = byId("tribunal-battle-start");
+  if (startBtn) startBtn.disabled = Boolean(battle && battle.status === "em-andamento");
+  for (const moveId of Object.keys(TRIBUNAL_BATTLE_MOVES)) {
+    const btn = byId(`tribunal-battle-move-${moveId}`);
+    if (btn) btn.disabled = !battle || battle.status !== "em-andamento";
+  }
+  for (const itemId of Object.keys(TRIBUNAL_BATTLE_SHOP_ITEMS)) {
+    const count = byId(`tribunal-battle-count-${itemId}`);
+    if (count) count.textContent = String((game.inventory && game.inventory[itemId]) || 0);
+    const useBtn = byId(`tribunal-battle-item-${itemId}`);
+    if (useBtn) useBtn.disabled = !battle || battle.status !== "em-andamento" || ((game.inventory && game.inventory[itemId]) || 0) <= 0;
+    const buyBtn = byId(`tribunal-battle-buy-${itemId}`);
+    if (buyBtn) {
+      buyBtn.disabled = game.coins < TRIBUNAL_BATTLE_SHOP_ITEMS[itemId].price;
+      buyBtn.textContent = `Comprar ${TRIBUNAL_BATTLE_SHOP_ITEMS[itemId].label} — ${TRIBUNAL_BATTLE_SHOP_ITEMS[itemId].price} 🪙`;
+    }
+  }
+  const missionsList = byId("tribunal-battle-missions");
+  if (missionsList) {
+    missionsList.replaceChildren();
+    const today = studyDateValue();
+    for (const mission of tribunalBattleMissions(game, tribunalData, today)) {
+      const item = document.createElement("li");
+      item.className = `tribunal-rpg-mission${mission.done ? " is-done" : ""}`;
+      const claimed = Boolean(game.missionsClaimed && game.missionsClaimed[`${today}:${mission.id}`]);
+      item.textContent = `${mission.done ? "✅" : "○"} ${mission.text} — recompensa: ${mission.rewardCoins} 🪙 + ${mission.rewardXp} ✨${claimed ? " (resgatada)" : ""}`;
+      if (mission.done && !claimed) {
+        const claim = document.createElement("button");
+        claim.type = "button";
+        claim.className = "subtle-button";
+        claim.textContent = "Resgatar";
+        claim.addEventListener("click", () => tribunalBattleClaimClick(mission.id));
+        item.append(" ", claim);
+      }
+      missionsList.append(item);
+    }
+  }
+}
+function tribunalBattleStartClick() {
+  const started = tribunalBattleStart(tribunalData.game, tribunalData.diary);
+  if (!started.ok) return;
+  tribunalBattleCurrent = started.battle;
+  tribunalBattleRender();
+}
+function tribunalBattleApplyFinish() {
+  if (!tribunalBattleCurrent) return;
+  const today = studyDateValue();
+  const finished = tribunalBattleFinish(tribunalBattleCurrent, tribunalData.game, today);
+  if (!finished.ok) return;
+  tribunalData.game = finished.game;
+  if (finished.won) tribunalData.duel = tribunalDuelChoose(tribunalData.duel, "anjo").duel;
+  saveTribunalData();
+  renderTribunal();
+}
+function tribunalBattleMoveClick(moveId) {
+  if (!tribunalBattleCurrent) return;
+  const result = tribunalBattlePlayerMove(tribunalBattleCurrent, moveId, tribunalData.game);
+  if (!result.ok) return;
+  tribunalBattleCurrent = result.battle;
+  if (result.battle.status !== "em-andamento") { tribunalBattleApplyFinish(); return; }
+  tribunalBattleRender();
+}
+function tribunalBattleItemClick(itemId) {
+  if (!tribunalBattleCurrent) return;
+  const result = tribunalBattleUseItem(tribunalBattleCurrent, tribunalData.game, itemId);
+  const status = byId("tribunal-battle-status");
+  if (!result.ok) {
+    if (status) status.textContent = result.error === "sem-item" ? "Você não tem esse item — compre na loja com as moedas." : result.error === "hp-cheio" ? "O anjo já está com o HP cheio." : "O escudo já está ativado.";
+    return;
+  }
+  tribunalBattleCurrent = result.battle;
+  tribunalData.game = result.game;
+  saveTribunalData();
+  tribunalBattleRender();
+}
+function tribunalBattleBuyClick(itemId) {
+  const result = tribunalBattleShopBuy(tribunalData.game, itemId);
+  const status = byId("tribunal-battle-status");
+  if (!result.ok) {
+    if (status) status.textContent = result.error === "sem-moedas" ? "Faltam moedas — vença batalhas e resgate missões para ganhar mais." : "Item desconhecido.";
+    return;
+  }
+  tribunalData.game = result.game;
+  saveTribunalData();
+  if (status) status.textContent = `${result.item.label} comprado — está no seu inventário.`;
+  tribunalBattleRender();
+}
+function tribunalBattleClaimClick(missionId) {
+  const today = studyDateValue();
+  const result = tribunalBattleClaimMission(tribunalData.game, missionId, tribunalData, today);
+  if (!result.ok) return;
+  tribunalData.game = result.game;
+  saveTribunalData();
+  renderTribunal();
+}
 function initialTribunalData() {
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], duel: tribunalDuelInitial() };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], duel: tribunalDuelInitial(), game: tribunalBattleGameInitial() };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -2729,7 +3147,27 @@ function normalizeTribunalData(value) {
     ceded: Number.isSafeInteger(value.duel.ceded) && value.duel.ceded >= 0 ? value.duel.ceded : 0,
     greetedDate: isDate(value.duel.greetedDate) ? value.duel.greetedDate : ""
   } : tribunalDuelInitial();
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, duel: cleanDuel };
+  // Fase 19 — estado do jogo (moedas, XP, fase, inventário, missões
+  // resgatadas, batalhas): vive dentro do mesmo objeto do Tribunal, na
+  // mesma chave meus-estudos-tribunal-v1 e na mesma tabela tribunal_sync,
+  // sem migração. Dados antigos sem o campo ganham o padrão.
+  const rawGame = value.game && typeof value.game === "object" ? value.game : {};
+  const rawInventory = rawGame.inventory && typeof rawGame.inventory === "object" ? rawGame.inventory : {};
+  const cleanCount = (value) => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  const rawClaimed = rawGame.missionsClaimed && typeof rawGame.missionsClaimed === "object" ? rawGame.missionsClaimed : {};
+  const missionsClaimed = {};
+  for (const key of Object.keys(rawClaimed)) if (rawClaimed[key] === true) missionsClaimed[key.slice(0, 40)] = true;
+  const cleanGame = {
+    coins: cleanCount(rawGame.coins),
+    xp: cleanCount(rawGame.xp),
+    stage: Number.isSafeInteger(rawGame.stage) && rawGame.stage >= 1 ? rawGame.stage : 1,
+    inventory: { escudo: cleanCount(rawInventory.escudo), pocao: cleanCount(rawInventory.pocao) },
+    missionsClaimed,
+    battlesWon: cleanCount(rawGame.battlesWon),
+    battlesLost: cleanCount(rawGame.battlesLost),
+    lastBattle: rawGame.lastBattle && typeof rawGame.lastBattle === "object" && Number.isSafeInteger(rawGame.lastBattle.stage) && ["vitoria", "derrota"].includes(rawGame.lastBattle.result) ? { stage: rawGame.lastBattle.stage, result: rawGame.lastBattle.result, date: isDate(rawGame.lastBattle.date) ? rawGame.lastBattle.date : "", rewardCoins: cleanCount(rawGame.lastBattle.rewardCoins), rewardXp: cleanCount(rawGame.lastBattle.rewardXp) } : null
+  };
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, duel: cleanDuel, game: cleanGame };
 }
 function loadTribunalData() {
   try {
@@ -5752,6 +6190,8 @@ function renderTribunal() {
       missionsList.append(missionItem);
     }
   }
+  tribunalBattleRender();
+  tribunalBattleInitArena();
   const lawsList = byId("tribunal-laws-list");
   lawsList.replaceChildren();
   for (const law of tribunalData.laws) {
@@ -7350,6 +7790,14 @@ byId("tribunal-rpg-case-button").addEventListener("click", () => {
   byId("tribunal-case-form").scrollIntoView({ behavior: "smooth", block: "start" });
   byId("tribunal-case-description").focus();
 });
+byId("tribunal-battle-start").addEventListener("click", tribunalBattleStartClick);
+byId("tribunal-battle-move-calma").addEventListener("click", () => tribunalBattleMoveClick("calma"));
+byId("tribunal-battle-move-lei").addEventListener("click", () => tribunalBattleMoveClick("lei"));
+byId("tribunal-battle-move-anjo").addEventListener("click", () => tribunalBattleMoveClick("anjo"));
+byId("tribunal-battle-item-escudo").addEventListener("click", () => tribunalBattleItemClick("escudo"));
+byId("tribunal-battle-item-pocao").addEventListener("click", () => tribunalBattleItemClick("pocao"));
+byId("tribunal-battle-buy-escudo").addEventListener("click", () => tribunalBattleBuyClick("escudo"));
+byId("tribunal-battle-buy-pocao").addEventListener("click", () => tribunalBattleBuyClick("pocao"));
 byId("tribunal-diary-search-button").addEventListener("click", () => {
   tribunalDiarySearchQuery = byId("tribunal-diary-search").value.trim();
   renderTribunal();
