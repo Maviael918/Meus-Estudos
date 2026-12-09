@@ -838,6 +838,11 @@ function showSection(section) {
   }
   syncStudyTimerState();
   currentSection = normalized;
+  // Fase 16 — guia falado: ao trocar de seção, a dica anterior para (só
+  // dicas são interrompidas; a saudação, se ainda estiver tocando, termina)
+  // e a dica da nova seção toca uma vez por visita.
+  if (voiceCurrentKind === "tip" || voiceCurrentKind === "replay") stopVoice();
+  speakVoiceTip(normalized);
   // Só escreve o hash quando ele difere: o listener de hashchange ignora o
   // próprio hash que showSection acabou de definir (section === currentSection),
   // então não há loop de reentrada.
@@ -3118,6 +3123,144 @@ function playSituationSound(situation) {
   const name = situationSound(situation);
   if (!name) return false;
   return playFeedbackSound(name);
+}
+// Fase 16 — voz humanizada: um guia falado com a voz do próprio aparelho
+// (Web Speech API, pt-BR, sem arquivos, sem download, sem serviço externo
+// e sem chaves). A saudação usa a hora do dia e só conta o que é genérico
+// (quantas tarefas do dia, se há audiência hoje); nunca fala valores de
+// Bem-estar, álcool, momentos íntimos, gatilhos ou detalhes de casos.
+// No iPhone a fala só começa depois do primeiro toque na tela — regra da
+// Apple — então a saudação espera o primeiro gesto do usuário.
+const VOICE_STORAGE_KEY = "meus-estudos-voz-v1";
+const VOICE_USER_NAME = "Maviael";
+const VOICE_GREETING_WORD_LIMIT = 25;
+const VOICE_TIP_WORD_LIMIT = 20;
+function voiceCountWords(text) {
+  if (typeof text !== "string") return 0;
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+function voiceGreetingWord(hour) {
+  const safeHour = Number.isSafeInteger(hour) ? hour : new Date().getHours();
+  if (safeHour >= 5 && safeHour < 12) return "Bom dia";
+  if (safeHour >= 12 && safeHour < 18) return "Boa tarde";
+  return "Boa noite";
+}
+function voiceTodayLine(data) {
+  const safe = data && typeof data === "object" ? data : {};
+  if (safe.hearingToday) return "Hoje tem audiência no Tribunal.";
+  const total = Number.isSafeInteger(safe.tasksTotal) ? safe.tasksTotal : 0;
+  const done = Number.isSafeInteger(safe.tasksDone) ? safe.tasksDone : 0;
+  if (total > 0) return `Você já fez ${done} de ${total} tarefas de hoje.`;
+  return "Vamos por partes, sem pressa.";
+}
+function voiceGreeting(hour, firstName, todayLine) {
+  const name = typeof firstName === "string" && firstName.trim() ? firstName.trim() : VOICE_USER_NAME;
+  const line = typeof todayLine === "string" && todayLine.trim() ? todayLine.trim() : voiceTodayLine({});
+  return `${voiceGreetingWord(hour)}, ${name}! ${line}`;
+}
+// Dicas faladas por seção: uma frase curta cada, só para guiar — nunca
+// falam valores de saúde, álcool, gatilhos ou detalhes de casos.
+const VOICE_TIPS = {
+  central: "Aqui fica tudo: estudos, finanças, carro, bem-estar e tribunal. Escolha por onde começar.",
+  estudos: "Responda as questões como um jogo: cada acerto avança uma fase. Sem pressa.",
+  financas: "Aqui o dinheiro de todos os sistemas se encontra. Confira o saldo do mês.",
+  carro: "Registre os gastos do Gol e acompanhe a cota do mês.",
+  bemestar: "Um momento para você: check-in rápido, respiração e só três tarefas por dia.",
+  tribunal: "Aqui você fala com o diabo e o anjo antes de julgar."
+};
+function voiceTip(section) {
+  return VOICE_TIPS[section] || "";
+}
+let voiceOn = true;
+let voiceUnlocked = false;
+let voiceGreetingSpoken = false;
+let voiceCurrentKind = "";
+const voiceSpokenSections = new Set();
+function voiceAvailable() {
+  return typeof window !== "undefined" && "speechSynthesis" in window && Boolean(window.speechSynthesis);
+}
+function voicePickPtBrVoice() {
+  if (!voiceAvailable()) return null;
+  let voices = [];
+  try { voices = window.speechSynthesis.getVoices() || []; } catch (error) { return null; }
+  return voices.find((voice) => typeof voice.lang === "string" && voice.lang.toLowerCase().startsWith("pt-br"))
+    || voices.find((voice) => typeof voice.lang === "string" && voice.lang.toLowerCase().startsWith("pt"))
+    || null;
+}
+function speakVoice(text, kind) {
+  if (!voiceOn || !voiceUnlocked || !voiceAvailable()) return false;
+  if (typeof text !== "string" || !text.trim()) return false;
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text.trim());
+    utterance.lang = "pt-BR";
+    utterance.rate = 1;
+    const voice = voicePickPtBrVoice();
+    if (voice) utterance.voice = voice;
+    utterance.onend = () => { voiceCurrentKind = ""; };
+    utterance.onerror = () => { voiceCurrentKind = ""; };
+    voiceCurrentKind = kind || "tip";
+    window.speechSynthesis.speak(utterance);
+    return true;
+  } catch (error) { voiceCurrentKind = ""; return false; }
+}
+function stopVoice() {
+  if (!voiceAvailable()) return false;
+  try { window.speechSynthesis.cancel(); } catch (error) { return false; }
+  voiceCurrentKind = "";
+  return true;
+}
+function voiceTodaySummary() {
+  const today = localDateInputValue();
+  const tasks = dailyTasksFor(today);
+  const done = Array.isArray(bemestarData.dailyTasks[today]) ? bemestarData.dailyTasks[today].length : 0;
+  const hearings = tribunalData && Array.isArray(tribunalData.hearings) ? tribunalData.hearings : [];
+  const hearingToday = hearings.some((item) => item && item.status === "aguardando" && item.hearingDate === today);
+  return { tasksDone: done, tasksTotal: tasks.length, hearingToday };
+}
+function speakVoiceGreeting() {
+  if (voiceGreetingSpoken) return false;
+  const text = voiceGreeting(new Date().getHours(), VOICE_USER_NAME, voiceTodayLine(voiceTodaySummary()));
+  if (!speakVoice(text, "greeting")) return false;
+  voiceGreetingSpoken = true;
+  return true;
+}
+function speakVoiceTip(section) {
+  if (voiceSpokenSections.has(section)) return false;
+  if (voiceAvailable() && window.speechSynthesis.speaking) return false;
+  const text = voiceTip(section);
+  if (!text) return false;
+  if (!speakVoice(text, "tip")) return false;
+  voiceSpokenSections.add(section);
+  return true;
+}
+function speakVoiceTipAgain(section) {
+  const text = voiceTip(section);
+  if (!text) return false;
+  stopVoice();
+  return speakVoice(text, "replay");
+}
+function updateVoiceToggle() {
+  const button = byId("voice-toggle");
+  if (!button) return;
+  button.setAttribute("aria-pressed", String(voiceOn));
+  button.classList.toggle("is-muted", !voiceOn);
+  const icon = button.querySelector(".voice-toggle-icon");
+  if (icon) icon.textContent = voiceOn ? "🎙️" : "🔇";
+  button.setAttribute("aria-label", voiceOn ? "Desativar voz do guia" : "Ativar voz do guia");
+}
+function applyVoicePreference() {
+  try { voiceOn = localStorage.getItem(VOICE_STORAGE_KEY) !== "off"; }
+  catch (error) { voiceOn = true; }
+  updateVoiceToggle();
+}
+function setVoiceEnabled(enabled) {
+  voiceOn = enabled !== false;
+  try { localStorage.setItem(VOICE_STORAGE_KEY, voiceOn ? "on" : "off"); }
+  catch (error) { /* Preferência de voz é opcional; o app segue sem ela. */ }
+  if (!voiceOn) stopVoice();
+  updateVoiceToggle();
+  return voiceOn;
 }
 function feedbackSoundSequence(name) {
   return (FEEDBACK_SOUND_SEQUENCES[name] || []).map((note) => ({ ...note }));
@@ -7038,6 +7181,15 @@ byId("car-record-date").value = localDateInputValue(); renderCarSystem(); render
 populateStudySubjects(); renderStudy(); setAccountButton();
 updateCentralFinanceSummary();
 applyFeedbackSoundPreference();
+applyVoicePreference();
+byId("voice-toggle").addEventListener("click", () => {
+  const enabled = setVoiceEnabled(!voiceOn);
+  showToast(enabled ? "Voz do guia ativada." : "Voz do guia desativada.", "info");
+  if (enabled) speakVoiceTipAgain(currentSection);
+});
+document.querySelectorAll(".voice-replay-button").forEach((button) => {
+  button.addEventListener("click", () => { speakVoiceTipAgain(button.dataset.voiceSection); });
+});
 byId("sound-toggle").addEventListener("click", () => {
   const enabled = setFeedbackSoundEnabled(!feedbackSoundOn);
   showToast(enabled ? "Sons de feedback ativados." : "Sons de feedback desativados.", "info");
@@ -7046,6 +7198,13 @@ byId("sound-toggle").addEventListener("click", () => {
 // iOS/Safari só permite áudio depois de um gesto do usuário: cria (ou retoma)
 // o AudioContext na primeira interação, para o primeiro som não se perder.
 ["pointerdown", "keydown"].forEach((eventName) => window.addEventListener(eventName, () => { if (feedbackSoundOn) getFeedbackAudioContext(); }, { once: true }));
+// Fase 16 — a saudação falada espera o primeiro toque ou tecla: no iPhone
+// a voz só pode começar depois de um gesto do usuário. Depois disso, a
+// saudação toca uma vez por abertura do app.
+["pointerdown", "keydown"].forEach((eventName) => window.addEventListener(eventName, () => {
+  voiceUnlocked = true;
+  if (!speakVoiceGreeting()) speakVoiceTip(currentSection);
+}, { once: true }));
 startBrasiliaClock();
 setupAppInstallation();
 registerAppServiceWorker();
