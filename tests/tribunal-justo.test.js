@@ -66,6 +66,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalDiaryFindRelevant") + ";" +
   extractFunction(app, "tribunalDiaryTriggerSummary") + ";" +
   extractFunction(app, "tribunalDuelInitial") + ";" +
+  extractFunction(app, "tribunalBattleGameInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalDefaultLaws, tribunalJudgeCase, tribunalAppeal, tribunalHoldHearing, tribunalRequestLawChange, tribunalApplyPendingLawChanges, tribunalCriteriaScore, tribunalMajorityVerdict, tribunalBenchJudge, tribunalBothSides, tribunalDevilPoints, tribunalDevilsAdvocate, tribunalAngelDefense, tribunalBlindCaseText, tribunalCompareBlind, tribunalSimilarCases, tribunalCoherenceCheck, tribunalIsVerdictRevealed, tribunalVerdictDisplay, tribunalJuryVotes, tribunalWeeklyReview, tribunalHearingDecisionLine, initialTribunalData, normalizeTribunalData };"

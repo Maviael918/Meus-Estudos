@@ -46,6 +46,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalDuelWinner") + ";" +
   extractFunction(app, "tribunalRpgMissions") + ";" +
   extractFunction(app, "tribunalDuelInitial") + ";" +
+  extractFunction(app, "tribunalBattleGameInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalDefaultLaws, tribunalBenchJudge, tribunalDevilsAdvocate, tribunalAngelDefense, tribunalDiaryAdd, tribunalDiarySearch, tribunalReportAdd, tribunalDuelStrength, tribunalDuelWinner, tribunalRpgMissions, initialTribunalData, normalizeTribunalData };"

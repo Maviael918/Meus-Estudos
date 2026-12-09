@@ -596,3 +596,54 @@
     animation: none;
   }
 }
+
+/* Fase 19 — batalha da arena com motor Phaser: o canvas é só o palco;
+   os botões do DOM é que jogam, então sem Phaser a batalha continua. */
+.tribunal-battle {
+  margin-top: 16px;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  padding-top: 12px;
+}
+
+.tribunal-battle-wallet {
+  font-weight: 700;
+  margin: 8px 0;
+}
+
+.tribunal-battle-canvas {
+  min-height: 240px;
+  background: #1d2b53;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tribunal-battle-canvas canvas {
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.tribunal-battle-fallback {
+  color: #ffffff;
+  padding: 16px;
+  text-align: center;
+  margin: 0;
+}
+
+.tribunal-battle-hp {
+  font-weight: 600;
+  margin: 10px 0 4px;
+}
+
+.tribunal-battle-actions {
+  flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tribunal-battle-canvas {
+    background: #1d2b53;
+  }
+}

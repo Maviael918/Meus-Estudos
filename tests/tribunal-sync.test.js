@@ -20,6 +20,7 @@ const tribunal = new Function(
   lawIdSource + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
   extractFunction(app, "tribunalDuelInitial") + ";" +
+  extractFunction(app, "tribunalBattleGameInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
