@@ -18,6 +18,8 @@ function extractConst(source, name) {
 
 const lawIdSource = app.match(/const TRIBUNAL_ALCOHOL_LAW_ID = "[^"]+";/)?.[0];
 expect(lawIdSource).toBeTruthy();
+const situationLabelsSource = app.match(/const TRIBUNAL_REPORT_SITUATION_LABELS = \{[^}]+\};/)?.[0];
+expect(situationLabelsSource).toBeTruthy();
 const cooldownSource = app.match(/const TRIBUNAL_LAW_CHANGE_COOLDOWN_MS = [^;]+;/)?.[0];
 expect(cooldownSource).toBeTruthy();
 const hearingDaysSource = app.match(/const TRIBUNAL_HEARING_MAX_BUSINESS_DAYS = [^;]+;/)?.[0];
@@ -28,7 +30,7 @@ expect(hearingDecisionsSource).toBeTruthy();
 // Concatenação (não template literal): as funções usam crases e ${}.
 const tribunal = new Function(
   lawIdSource + ";" + cooldownSource + ";" + hearingDaysSource + ";" +
-  hearingDecisionsSource + ";" +
+  hearingDecisionsSource + ";" + situationLabelsSource + ";" +
   extractConst(app, "TRIBUNAL_BENCH") + ";" +
   extractConst(app, "TRIBUNAL_JURY") + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
@@ -49,9 +51,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalMajorityVerdict") + ";" +
   extractFunction(app, "tribunalBenchJudge") + ";" +
   extractFunction(app, "tribunalBothSides") + ";" +
-  extractFunction(app, "tribunalDevilPoints") + ";" +
-  extractFunction(app, "tribunalDevilsAdvocate") + ";" +
-  extractFunction(app, "tribunalAngelDefense") + ";" +
+  extractFunction(app, "tribunalAdvogadoAnalise") + ";" +
   extractFunction(app, "tribunalBlindCaseText") + ";" +
   extractFunction(app, "tribunalCompareBlind") + ";" +
   extractFunction(app, "tribunalSimilarCases") + ";" +
@@ -65,18 +65,16 @@ const tribunal = new Function(
   extractFunction(app, "tribunalDiarySearch") + ";" +
   extractFunction(app, "tribunalDiaryFindRelevant") + ";" +
   extractFunction(app, "tribunalDiaryTriggerSummary") + ";" +
-  extractFunction(app, "tribunalDuelInitial") + ";" +
-  extractFunction(app, "tribunalBattleGameInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
-  "return { tribunalDefaultLaws, tribunalJudgeCase, tribunalAppeal, tribunalHoldHearing, tribunalRequestLawChange, tribunalApplyPendingLawChanges, tribunalCriteriaScore, tribunalMajorityVerdict, tribunalBenchJudge, tribunalBothSides, tribunalDevilPoints, tribunalDevilsAdvocate, tribunalAngelDefense, tribunalBlindCaseText, tribunalCompareBlind, tribunalSimilarCases, tribunalCoherenceCheck, tribunalIsVerdictRevealed, tribunalVerdictDisplay, tribunalJuryVotes, tribunalWeeklyReview, tribunalHearingDecisionLine, initialTribunalData, normalizeTribunalData };"
+  "return { tribunalDefaultLaws, tribunalJudgeCase, tribunalAppeal, tribunalHoldHearing, tribunalRequestLawChange, tribunalApplyPendingLawChanges, tribunalCriteriaScore, tribunalMajorityVerdict, tribunalBenchJudge, tribunalBothSides, tribunalAdvogadoAnalise, tribunalBlindCaseText, tribunalCompareBlind, tribunalSimilarCases, tribunalCoherenceCheck, tribunalIsVerdictRevealed, tribunalVerdictDisplay, tribunalJuryVotes, tribunalWeeklyReview, tribunalHearingDecisionLine, initialTribunalData, normalizeTribunalData };"
 )();
 
 const {
   tribunalDefaultLaws, tribunalAppeal, tribunalHoldHearing,
   tribunalRequestLawChange, tribunalApplyPendingLawChanges,
   tribunalCriteriaScore, tribunalMajorityVerdict, tribunalBenchJudge,
-  tribunalBothSides, tribunalDevilPoints, tribunalDevilsAdvocate, tribunalAngelDefense,
+  tribunalBothSides, tribunalAdvogadoAnalise,
   tribunalBlindCaseText,
   tribunalCompareBlind, tribunalSimilarCases, tribunalCoherenceCheck,
   tribunalIsVerdictRevealed, tribunalVerdictDisplay, tribunalJuryVotes,
@@ -177,91 +175,68 @@ describe("argumentar os dois lados (Fase 15)", () => {
   });
 });
 
-describe("advogado do diabo — a voz da vontade (Fase 15c)", () => {
-  it("para álcool com descumprimentos, o diabo usa as quebras como tentação", () => {
-    const result = tribunalDevilsAdvocate(
+describe("Advogado — um só, sério, lê os relatos e aconselha (Fase 20)", () => {
+  const diary = [
+    { id: "r1", date: "2026-12-05", createdAt: "2026-12-05T20:00:00.000Z", persona: "todas", kind: "relato", text: "Festa na casa do João, cerveja na mesa o tempo todo", postSituation: true, situation: "festa", outcome: "cedi", temptationSaid: "Só uma, ninguém vai saber", resolveSaid: "", caseId: "", where: "Casa do João" },
+    { id: "r2", date: "2026-12-08", createdAt: "2026-12-08T20:00:00.000Z", persona: "todas", kind: "relato", text: "Festa de aniversário, saí mais cedo e não bebi", postSituation: true, situation: "festa", outcome: "resisti", temptationSaid: "", resolveSaid: "Lembrei dos 30 dias sem beber", caseId: "", where: "" },
+    { id: "d1", date: "2026-12-06", createdAt: "2026-12-06T20:00:00.000Z", persona: "todas", kind: "gatilho", text: "Festa de aniversário, cerveja na mesa o tempo todo" },
+    { id: "d2", date: "2026-12-07", createdAt: "2026-12-07T20:00:00.000Z", persona: "todas", kind: "gatilho", text: "Festa no trabalho, todo mundo bebendo" }
+  ];
+
+  it("a análise conta os relatos, aponta o padrão e cita a última vitória com data", () => {
+    const result = tribunalAdvogadoAnalise(
       { type: "alcool", description: "Beber uma cerveja na festa" },
-      { pastCases: [], breaches: [{ id: "b1" }, { id: "b2" }] }
+      { today: "2026-12-07", laws, diary }
     );
-    expect(result.text).toContain("Advogado do diabo");
-    expect(result.text).toContain("argumento a ser vencido, não recomendação");
-    expect(result.text).toContain("Só uma");
-    expect(result.text).toContain("Você merece");
-    expect(result.text).toContain("2 vezes");
-    expect(result.text).toContain("não muda nada");
-    expect(result.points.some((point) => point.id === "ja-quebrou")).toBe(true);
+    expect(result.patterns.reports).toBe(2);
+    expect(result.patterns.resisted).toBe(1);
+    expect(result.patterns.ceded).toBe(1);
+    expect(result.patterns.topSituation).toEqual({ situation: "festa", label: "Festa / encontro", count: 2 });
+    expect(result.patterns.topTrigger).toEqual({ word: "festa", count: 2 });
+    expect(result.lastVictory.date).toBe("2026-12-08");
+    expect(result.text).toContain("A sua última vitória foi em 08/12/2026");
+    expect(result.text).toContain("Festa de aniversário, saí mais cedo e não bebi");
+    expect(result.citations).toHaveLength(2);
+    expect(result.citations[0]).toEqual({ entryId: "r2", date: "2026-12-08", outcome: "resisti", situation: "festa", text: "Festa de aniversário, saí mais cedo e não bebi" });
+    expect(result.citations[1].outcome).toBe("cedi");
   });
 
-  it("para álcool sem histórico, o diabo tenta com o 'só uma', a farra e o 'ninguém vai saber'", () => {
-    const result = tribunalDevilsAdvocate({ type: "alcool", description: "Beber uma cerveja" }, { pastCases: [], breaches: [] });
-    expect(result.text).toContain("Advogado do diabo");
-    expect(result.points.map((point) => point.id)).toEqual(["so-uma", "merece", "farra", "ninguem-sabe"]);
-    expect(result.text).toContain("Só uma");
-    expect(result.text).toContain("Todo mundo na farra");
-    expect(result.text).toContain("Ninguém vai saber");
-  });
-
-  it("para álcool com casos negados antes, o diabo tenta desautorizar o tribunal", () => {
-    const result = tribunalDevilsAdvocate(
-      { type: "alcool", description: "Beber uma cerveja" },
-      { pastCases: [{ type: "alcool", verdict: "negado" }, { type: "alcool", verdict: "negado" }], breaches: [] }
-    );
-    expect(result.text).toContain("O tribunal já disse não 2 vezes");
-    expect(result.text).toContain("quem decide na hora é você");
-  });
-
-  it("para finanças, o diabo tenta com o 'você merece' e a parcela que não se sente", () => {
-    const result = tribunalDevilsAdvocate({ type: "financas", description: "Comprar um celular novo" }, { pastCases: [], breaches: [] });
-    expect(result.text).toContain("Advogado do diabo");
-    expect(result.text).toContain("Você merece");
-    expect(result.text).toContain("Parcela cabe");
-  });
-
-  it("o diabo cita as tentações que ele mesmo relatou no diário", () => {
-    const result = tribunalDevilsAdvocate(
+  it("para álcool com a lei ativa, a análise cita a lei e recomenda manter", () => {
+    const result = tribunalAdvogadoAnalise(
       { type: "alcool", description: "Beber uma cerveja na festa" },
-      { pastCases: [], breaches: [], diary: [{ id: "d1", date: "2026-12-07", persona: "diabo", kind: "vontade", text: "Na festa de ontem senti muita vontade de beber cerveja" }] }
+      { today: "2026-12-07", laws, diary }
     );
-    expect(result.text).toContain("Você mesmo me contou no dia 07/12/2026");
-    expect(result.text).toContain("Na festa de ontem senti muita vontade de beber cerveja");
-  });
-});
-
-describe("advogado anjo — a defesa, que rebate o diabo ponto a ponto (Fase 15c)", () => {
-  const devil = () => tribunalDevilsAdvocate(
-    { type: "alcool", description: "Beber uma cerveja na festa" },
-    { pastCases: [], breaches: [] }
-  );
-
-  it("o anjo rebate cada ponto do diabo e cita a lei escrita quando estava calmo", () => {
-    const result = tribunalAngelDefense(
-      { type: "alcool", description: "Beber uma cerveja na festa" },
-      { today: "2026-12-07", laws, diary: [] },
-      devil().points
-    );
-    expect(result.text).toContain("Advogado anjo");
-    expect(result.text).toContain("rebate o diabo ponto a ponto");
-    expect(result.rebuttals).toHaveLength(devil().points.length);
-    expect(result.rebuttals.every((item) => item.text.length > 0)).toBe(true);
-    expect(result.text).toContain("Só uma");
+    expect(result.lawLine).toContain("Lei do álcool zero");
+    expect(result.lawLine).toContain("07/12/2027");
+    expect(result.recommendation).toContain("manter a lei como está");
     expect(result.text).toContain("Lei do álcool zero");
-    expect(result.text).toContain("07/12/2027");
   });
 
-  it("o anjo cita as vitórias e os motivos para resistir que ele guardou no diário", () => {
-    const result = tribunalAngelDefense(
-      { type: "alcool", description: "Beber uma cerveja na festa" },
-      { today: "2026-12-07", laws, diary: [{ id: "d2", date: "2026-12-08", persona: "anjo", kind: "vitoria", text: "Fiquei 30 dias sem beber cerveja e me sinto ótimo" }] },
-      devil().points
+  it("sem relatos, a análise diz que não há padrão ainda — sem inventar nada", () => {
+    const result = tribunalAdvogadoAnalise(
+      { type: "carro", description: "Trocar os pneus" },
+      { today: "2026-12-07", laws, diary: [] }
     );
-    expect(result.text).toContain("você escreveu para o anjo");
-    expect(result.text).toContain("Fiquei 30 dias sem beber cerveja e me sinto ótimo");
+    expect(result.patterns.reports).toBe(0);
+    expect(result.lastVictory).toBeNull();
+    expect(result.lawLine).toBe("");
+    expect(result.text).toContain("Ainda não há relatos pós-situação registrados");
+    expect(result.recommendation).toContain("sem padrão claro");
   });
 
-  it("o anjo nunca é substituído pelo diabo: sem pontos do diabo, ele defende mesmo assim", () => {
-    const result = tribunalAngelDefense({ type: "alcool", description: "Beber uma cerveja" }, { today: "2026-12-07", laws, diary: [] }, []);
-    expect(result.text).toContain("Advogado anjo");
-    expect(result.text).toContain("Lei do álcool zero");
+  it("a análise nunca traz tentação nem personagens: só fatos e recomendação", () => {
+    const result = tribunalAdvogadoAnalise(
+      { type: "alcool", description: "Beber uma cerveja na festa" },
+      { today: "2026-12-07", laws, diary }
+    );
+    const lower = result.text.toLowerCase();
+    expect(lower).not.toContain("diabo");
+    expect(lower).not.toContain("anjo");
+    expect(result.text).not.toContain("😈");
+    expect(result.text).not.toContain("😇");
+    expect(result.text).not.toContain("Só uma");
+    expect(result.text).not.toContain("Você merece");
+    expect(result.text).not.toContain("Ninguém vai saber");
   });
 });
 
@@ -432,7 +407,7 @@ describe("revisão semanal (Fase 15)", () => {
 });
 
 describe("dados da Fase 15 viajam na mesma chave (Fase 15)", () => {
-  it("normaliza e preserva votos da banca, critérios, advogado do diabo, veredito cego, testemunha e júri", () => {
+  it("normaliza e preserva votos da banca, critérios, análise do Advogado, veredito cego, testemunha e júri", () => {
     const data = normalizeTribunalData({
       laws,
       cases: [{
@@ -441,7 +416,7 @@ describe("dados da Fase 15 viajam na mesma chave (Fase 15)", () => {
         argFor: "Preciso do carro.", argAgainst: "Custa caro.",
         criteria: { saude: 1, custo: 2, gatilho: 0, urgencia: 1 },
         votes: [{ member: "juiz", vote: "permitido", reason: "Cabe na cota." }, { member: "psicologo", vote: "permitido", reason: "Calmo." }, { member: "consultor", vote: "condicoes", reason: "Anote em Finanças." }],
-        criteriaInfluence: "", devilTemptation: "Advogado do diabo (a voz da vontade — argumento a ser vencido, não recomendação): Só uma — uma cerveja não é nada.", angelDefense: "Advogado anjo (a defesa — rebate o diabo ponto a ponto): “Só uma” já foi o começo das outras vezes.",
+        criteriaInfluence: "", advogadoAnalise: { text: "Advogado — análise com base nos seus registros. Nos seus relatos (2 registros), você resistiu 1 vez, cedeu 1 vez.", recommendation: "Recomendação do Advogado: manter a lei como está.", citations: [{ entryId: "r2", date: "2026-12-08", outcome: "resisti", situation: "festa", text: "Festa de aniversário, saí mais cedo e não bebi" }] },
         blindMode: true, blindVerdict: "condicoes", trustedPerson: "Maria",
         voteDate: "2026-12-07", coherenceJustification: "", coherenceNote: "Sem casos parecidos antes.",
         appeal: { argument: "Preciso do carro.", outcome: "condicoes", reason: "Só à vista.", status: "decidida", hearingDate: "2026-12-10", externalReview: "", sources: "AA — aa.org.br", jury: { votes: [{ juror: "disciplinado", vote: "condicoes", reason: "Na dúvida." }], majority: "condicoes", counts: { permitido: 0, negado: 0, condicoes: 1 } } }
@@ -461,8 +436,10 @@ describe("dados da Fase 15 viajam na mesma chave (Fase 15)", () => {
     expect(kept.criteria).toEqual({ saude: 1, custo: 2, gatilho: 0, urgencia: 1 });
     expect(kept.criteriaTotal).toBe(4);
     expect(kept.votes).toHaveLength(3);
-    expect(kept.devilTemptation).toContain("Advogado do diabo");
-    expect(kept.angelDefense).toContain("Advogado anjo");
+    expect(kept.advogadoAnalise.text).toContain("Advogado — análise com base nos seus registros");
+    expect(kept.advogadoAnalise.recommendation).toContain("manter a lei como está");
+    expect(kept.advogadoAnalise.citations).toHaveLength(1);
+    expect(kept.advogadoAnalise.citations[0].outcome).toBe("resisti");
     expect(kept.blindMode).toBe(true);
     expect(kept.blindVerdict).toBe("condicoes");
     expect(kept.trustedPerson).toBe("Maria");
@@ -505,17 +482,15 @@ describe("a página da Fase 15", () => {
     expect(page).toContain('id="tribunal-case-blind"');
     expect(page).toContain('id="tribunal-case-blind-verdict"');
     expect(page).toContain('id="tribunal-case-coherence"');
-    expect(page).toContain('id="tribunal-advogados"');
-    expect(page).toContain("Ouvir os dois advogados");
-    expect(page).toContain('id="tribunal-verdict-devil"');
-    expect(page).toContain('id="tribunal-verdict-angel"');
-    expect(page).toContain("argumento a ser vencido, nunca como recomendação");
+    expect(page).toContain('id="tribunal-advogado"');
+    expect(page).toContain("Ouvir o Advogado");
+    expect(page).toContain('id="tribunal-verdict-advogado"');
+    expect(page).toContain("O Advogado aconselha com base nos seus registros");
     expect(page).toContain('id="tribunal-verdict-blind"');
     expect(page).toContain('id="tribunal-verdict-coherence"');
-    expect(app).toContain("function showTribunalAdvogados(");
-    expect(app).toContain("function tribunalAngelDefense(");
+    expect(app).toContain("function showTribunalAdvogado(");
+    expect(app).toContain("function tribunalAdvogadoAnalise(");
     expect(app).toContain("function tribunalBenchJudge(");
-    expect(app).toContain("function tribunalDevilsAdvocate(");
     expect(app).toContain("function tribunalCoherenceCheck(");
     expect(app).toContain("function tribunalIsVerdictRevealed(");
   });
