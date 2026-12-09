@@ -303,3 +303,72 @@
   color: #356d40;
   font-weight: 700;
 }
+
+/* Fase 21 — Tribunal de verdade: 3 passos do caso, selo da instância,
+   revisão da sentença e arquivo. Mobile-first, alvos de toque de no
+   mínimo 48px; os detalhes vivem atrás de botões "Ver mais", fechados
+   por padrão. */
+.tribunal-step {
+  color: #314438 !important;
+  font-weight: 700;
+}
+
+.tribunal-instance-badge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border: 1px solid #d8cfae;
+  border-radius: 20px;
+  background: #f8f6ec;
+  color: #4c4a33;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.tribunal-details-toggle {
+  min-height: 48px;
+  margin-top: 10px;
+}
+
+.tribunal-case-details {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #e0e6df;
+}
+
+.tribunal-review-box,
+.tribunal-instance-box {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #e5ede3;
+  border-radius: 9px;
+  background: #fbfcfa;
+}
+
+.tribunal-review-box label,
+.tribunal-instance-box label {
+  color: #66746a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tribunal-review-box textarea,
+.tribunal-instance-box textarea,
+.tribunal-instance-box select {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid #dfe7dd;
+  border-radius: 6px;
+  color: #344238;
+  font: 12px "DM Sans", sans-serif;
+}
+
+.tribunal-review-box .subtle-button,
+.tribunal-instance-box .subtle-button {
+  min-height: 48px;
+  margin-top: 4px;
+}
