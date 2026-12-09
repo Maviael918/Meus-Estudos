@@ -3130,7 +3130,10 @@ function playSituationSound(situation) {
 // (quantas tarefas do dia, se há audiência hoje); nunca fala valores de
 // Bem-estar, álcool, momentos íntimos, gatilhos ou detalhes de casos.
 // No iPhone a fala só começa depois do primeiro toque na tela — regra da
-// Apple — então a saudação espera o primeiro gesto do usuário.
+// Apple — então a saudação espera o primeiro gesto do usuário. Fase 16b:
+// no iOS o cancel() antes do speak() cancelava a fala seguinte, as vozes
+// chegam depois pelo voiceschanged e a falha era silenciosa — ver
+// voiceUnlockSpeech, voiceWarmUpVoices e o vigia em voiceSpeakAttempt.
 const VOICE_STORAGE_KEY = "meus-estudos-voz-v1";
 const VOICE_USER_NAME = "Maviael";
 const VOICE_GREETING_WORD_LIMIT = 25;
@@ -3173,9 +3176,24 @@ function voiceTip(section) {
 }
 let voiceOn = true;
 let voiceUnlocked = false;
+let voiceUnlockAttempted = false;
+let voiceUnlockUtterancePending = false;
 let voiceGreetingSpoken = false;
 let voiceCurrentKind = "";
+let voiceUtteranceToken = 0;
+let voiceWatchdogTimer = null;
 const voiceSpokenSections = new Set();
+// Fase 16b — correção para iPhone (Safari): o cancel() incondicional antes
+// de cada speak() cancelava a fala que vinha depois, o getVoices() vazio
+// no primeiro carregamento deixava a voz sem ser escolhida e a falha era
+// silenciosa. Por isso: só cancela quando algo está falando de fato, as
+// vozes são aquecidas no evento voiceschanged, o primeiro gesto fala uma
+// frase mínima de desbloqueio e, se a fala falhar ou não começar, há uma
+// tentativa e um aviso visível em vez de silêncio.
+const VOICE_FAILURE_TOAST = "Não consegui falar neste aparelho. Toque no microfone para tentar de novo.";
+const VOICE_RETRY_DELAY_MS = 600;
+const VOICE_SPEAK_WATCHDOG_MS = 1500;
+const VOICE_REPLAY_DELAY_MS = 120;
 function voiceAvailable() {
   return typeof window !== "undefined" && "speechSynthesis" in window && Boolean(window.speechSynthesis);
 }
@@ -3187,22 +3205,98 @@ function voicePickPtBrVoice() {
     || voices.find((voice) => typeof voice.lang === "string" && voice.lang.toLowerCase().startsWith("pt"))
     || null;
 }
+function voiceWarmUpVoices() {
+  // No iPhone o getVoices() volta vazio no primeiro carregamento e as
+  // vozes só chegam depois, pelo evento voiceschanged. Chamar getVoices()
+  // aqui dispara esse carregamento; a fala em si não depende de haver uma
+  // voz escolhida — o lang pt-BR já é definido em cada frase.
+  if (!voiceAvailable()) return false;
+  try { window.speechSynthesis.getVoices(); return true; }
+  catch (error) { return false; }
+}
+try {
+  if (voiceAvailable()) {
+    voiceWarmUpVoices();
+    if (typeof window.speechSynthesis.addEventListener === "function") {
+      window.speechSynthesis.addEventListener("voiceschanged", voiceWarmUpVoices);
+    }
+  }
+} catch (error) { /* Sem voz, o app segue em silêncio. */ }
+function voiceUnlockSpeech() {
+  // Todo gesto do usuário (primeiro toque, botão do microfone, "Ouvir")
+  // marca a voz como desbloqueada e fala uma frase mínima e silenciosa:
+  // no iOS a fala só é liberada dentro de um gesto, e essa frase abre o
+  // caminho para a saudação ou a dica que vem logo depois.
+  voiceUnlocked = true;
+  if (voiceUnlockAttempted || !voiceAvailable()) return voiceUnlocked;
+  voiceUnlockAttempted = true;
+  try {
+    const unlock = new SpeechSynthesisUtterance(" ");
+    unlock.lang = "pt-BR";
+    unlock.volume = 0;
+    unlock.onend = () => { voiceUnlockUtterancePending = false; };
+    unlock.onerror = () => { voiceUnlockUtterancePending = false; };
+    voiceUnlockUtterancePending = true;
+    window.speechSynthesis.speak(unlock);
+    window.setTimeout(() => { voiceUnlockUtterancePending = false; }, 1000);
+  } catch (error) { voiceUnlockUtterancePending = false; }
+  return voiceUnlocked;
+}
+function voiceShowFailureToast() {
+  try { showToast(VOICE_FAILURE_TOAST, "error"); } catch (error) { /* O aviso é opcional; a falha não pode quebrar o app. */ }
+}
+function voiceHandleSpeakFailure(text, kind, allowRetry, token) {
+  if (token !== voiceUtteranceToken) return;
+  if (!allowRetry) { voiceShowFailureToast(); return; }
+  window.setTimeout(() => {
+    if (token !== voiceUtteranceToken) return;
+    if (window.speechSynthesis.speaking) return;
+    voiceSpeakAttempt(text, kind, false);
+  }, VOICE_RETRY_DELAY_MS);
+}
 function speakVoice(text, kind) {
+  return voiceSpeakAttempt(text, kind, true);
+}
+function voiceSpeakAttempt(text, kind, allowRetry) {
   if (!voiceOn || !voiceUnlocked || !voiceAvailable()) return false;
   if (typeof text !== "string" || !text.trim()) return false;
   try {
-    window.speechSynthesis.cancel();
+    // iOS Safari: um cancel() logo antes do speak() pode cancelar a fala
+    // que vem depois. Só cancela quando algo está falando de fato — e
+    // nunca por causa da frase mínima de desbloqueio, que termina sozinha.
+    const somethingSpeaking = (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+      && !voiceUnlockUtterancePending;
+    if (somethingSpeaking) window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text.trim());
     utterance.lang = "pt-BR";
     utterance.rate = 1;
     const voice = voicePickPtBrVoice();
     if (voice) utterance.voice = voice;
-    utterance.onend = () => { voiceCurrentKind = ""; };
-    utterance.onerror = () => { voiceCurrentKind = ""; };
+    const token = ++voiceUtteranceToken;
+    let started = false;
+    utterance.onstart = () => { started = true; window.clearTimeout(voiceWatchdogTimer); };
+    utterance.onend = () => { window.clearTimeout(voiceWatchdogTimer); voiceCurrentKind = ""; };
+    utterance.onerror = () => {
+      window.clearTimeout(voiceWatchdogTimer);
+      voiceCurrentKind = "";
+      voiceHandleSpeakFailure(text, kind, allowRetry, token);
+    };
     voiceCurrentKind = kind || "tip";
     window.speechSynthesis.speak(utterance);
+    // O iOS às vezes aceita o speak() sem erro e sem tocar nada: se nada
+    // começar em pouco tempo, tenta uma vez e, se falhar de novo, avisa.
+    voiceWatchdogTimer = window.setTimeout(() => {
+      if (token !== voiceUtteranceToken || started) return;
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) return;
+      voiceCurrentKind = "";
+      voiceHandleSpeakFailure(text, kind, allowRetry, token);
+    }, VOICE_SPEAK_WATCHDOG_MS);
     return true;
-  } catch (error) { voiceCurrentKind = ""; return false; }
+  } catch (error) {
+    voiceCurrentKind = "";
+    voiceHandleSpeakFailure(text, kind, allowRetry, voiceUtteranceToken);
+    return false;
+  }
 }
 function stopVoice() {
   if (!voiceAvailable()) return false;
@@ -3237,7 +3331,14 @@ function speakVoiceTip(section) {
 function speakVoiceTipAgain(section) {
   const text = voiceTip(section);
   if (!text) return false;
-  stopVoice();
+  voiceUnlockSpeech();
+  if (voiceAvailable() && (window.speechSynthesis.speaking || window.speechSynthesis.pending) && !voiceUnlockUtterancePending) {
+    // Parar e falar no mesmo instante é o que quebra a voz no iOS:
+    // cancela agora e fala a dica um pouco depois, fora do cancel().
+    stopVoice();
+    window.setTimeout(() => { speakVoice(text, "replay"); }, VOICE_REPLAY_DELAY_MS);
+    return true;
+  }
   return speakVoice(text, "replay");
 }
 function updateVoiceToggle() {
@@ -7183,6 +7284,7 @@ updateCentralFinanceSummary();
 applyFeedbackSoundPreference();
 applyVoicePreference();
 byId("voice-toggle").addEventListener("click", () => {
+  voiceUnlockSpeech();
   const enabled = setVoiceEnabled(!voiceOn);
   showToast(enabled ? "Voz do guia ativada." : "Voz do guia desativada.", "info");
   if (enabled) speakVoiceTipAgain(currentSection);
@@ -7202,7 +7304,7 @@ byId("sound-toggle").addEventListener("click", () => {
 // a voz só pode começar depois de um gesto do usuário. Depois disso, a
 // saudação toca uma vez por abertura do app.
 ["pointerdown", "keydown"].forEach((eventName) => window.addEventListener(eventName, () => {
-  voiceUnlocked = true;
+  voiceUnlockSpeech();
   if (!speakVoiceGreeting()) speakVoiceTip(currentSection);
 }, { once: true }));
 startBrasiliaClock();
