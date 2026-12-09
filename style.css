@@ -32,6 +32,11 @@
 .toast-icon{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgb(255 255 255 / 18%);font-size:12px;font-weight:800}
 .toast-message{text-align:left}
 .sound-toggle-button.is-muted{opacity:.55}
+/* Fase 16 — voz do guia: o botão de voz usa o mesmo estilo do botão de
+   som; o botão "Ouvir" de cada seção é pequeno e não empurra o título. */
+.voice-toggle-button.is-muted{opacity:.55}
+.voice-replay-button{min-height:44px;white-space:nowrap}
+.voice-guide-note{font-size:10px}
 @media (prefers-reduced-motion: reduce){.toast{transition:none}}
 
 /* Fase 14 — iPhone 14: o rodapé fixo nunca tapa o conteúdo.
