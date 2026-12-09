@@ -474,6 +474,31 @@
             <img class="tribunal-judge-avatar" src="tribunal-juiz-avatar.webp" alt="Avatar do Juiz do Controle: uma juíza de desenho com toga preta segurando um martelo" width="96" height="96">
             <p><strong>Banca do Tribunal</strong> — “Ninguém é 100% o próprio juiz. Aqui decidem três: o Juiz aplica a lei que você escreveu, o Psicólogo olha o gatilho e o momento, e o Consultor olha o dinheiro. Antes do veredito, o diabo tenta e o anjo defende — a banca ouve os dois, e o anjo nunca é substituído pelo diabo. O veredito só aparece amanhã, com a cabeça fria.”</p>
           </div>
+          <section class="panel tribunal-duel" aria-labelledby="tribunal-duel-title">
+            <p class="eyebrow">O DUELO — ANJO X DIABO</p>
+            <h3 id="tribunal-duel-title">O duelo</h3>
+            <p class="bemestar-card-note">Toque em um dos dois para ouvir o argumento dele: o diabo apresenta a tentação, o anjo rebate com a defesa — os dois usam o que você escreveu no diário. Depois escolha de que lado você fica neste momento. A barra mostra quem está ganhando: ela se move com as suas escolhas e com os relatos reais do diário e dos casos. O diabo apresenta a tentação como argumento a ser vencido, nunca como recomendação.</p>
+            <div class="tribunal-duel-bar" role="img" aria-label="Barra de força do duelo entre o anjo e o diabo">
+              <div class="tribunal-duel-bar-angel" id="tribunal-duel-bar-angel" style="width: 50%"></div>
+            </div>
+            <p class="tribunal-duel-score" id="tribunal-duel-score" aria-live="polite">😇 Anjo 2 × 2 Diabo 😈 — 50% para o anjo</p>
+            <p class="tribunal-duel-level" id="tribunal-duel-level">Nível do Anjo 1 · Aprendiz — 0 resistências registradas</p>
+            <div class="tribunal-duel-characters">
+              <article class="tribunal-duel-character" id="tribunal-duel-devil-card">
+                <button class="tribunal-duel-mascot" id="tribunal-duel-devil" type="button" aria-label="Ouvir a tentação do diabo"><span aria-hidden="true">😈</span><span>Diabo</span></button>
+                <p class="tribunal-duel-bubble tribunal-devil" id="tribunal-duel-devil-bubble" aria-live="polite"></p>
+              </article>
+              <article class="tribunal-duel-character" id="tribunal-duel-angel-card">
+                <button class="tribunal-duel-mascot" id="tribunal-duel-angel" type="button" aria-label="Ouvir a defesa do anjo"><span aria-hidden="true">😇</span><span>Anjo</span></button>
+                <p class="tribunal-duel-bubble tribunal-angel" id="tribunal-duel-angel-bubble" aria-live="polite"></p>
+              </article>
+            </div>
+            <div class="bemestar-form-actions tribunal-duel-choices">
+              <button class="primary-button" id="tribunal-duel-choose-angel" type="button">Resisti — fico com o anjo 😇</button>
+              <button class="subtle-button" id="tribunal-duel-choose-devil" type="button">Cedi à tentação desta vez 😈</button>
+            </div>
+            <p class="bemestar-status" id="tribunal-duel-status" aria-live="polite"></p>
+          </section>
           <p class="bemestar-privacy-note">As leis, os casos e os recursos do Tribunal sincronizam com a sua conta no Supabase, para o celular e o PC mostrarem o mesmo Tribunal — só você vê esses dados, pela sua conta. Os dados de Bem-estar continuam somente neste dispositivo e nunca são enviados. O tribunal é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS/serviço de saúde da sua cidade. Se você bebe muito todos os dias, converse com um profissional de saúde antes de cortar de uma vez.</p>
           <div class="tribunal-sync" id="tribunal-sync">
             <p class="tribunal-sync-status" id="tribunal-sync-status" aria-live="polite">Só neste aparelho — entre na conta para sincronizar</p>

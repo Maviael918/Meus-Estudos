@@ -19,6 +19,7 @@ expect(lawIdSource).toBeTruthy();
 const tribunal = new Function(
   lawIdSource + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
+  extractFunction(app, "tribunalDuelInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +

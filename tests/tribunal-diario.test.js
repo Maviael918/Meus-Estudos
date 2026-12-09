@@ -34,6 +34,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalDiarySearch") + ";" +
   extractFunction(app, "tribunalDiaryFindRelevant") + ";" +
   extractFunction(app, "tribunalDiaryTriggerSummary") + ";" +
+  extractFunction(app, "tribunalDuelInitial") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalDefaultLaws, tribunalBenchJudge, tribunalDevilsAdvocate, tribunalAngelDefense, tribunalDiaryAdd, tribunalDiarySearch, tribunalDiaryFindRelevant, tribunalDiaryTriggerSummary, initialTribunalData, normalizeTribunalData };"
