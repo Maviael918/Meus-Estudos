@@ -47,6 +47,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalCaseStepLabel") + ";" +
   extractFunction(app, "tribunalCaseNextStep") + ";" +
   extractFunction(app, "tribunalRequestReview") + ";" +
+  extractFunction(app, "tribunalPendingHearing") + ";" +
+  extractFunction(app, "tribunalHasPendingHearing") + ";" +
   extractFunction(app, "tribunalIsArchived") + ";" +
   extractFunction(app, "tribunalArchiveCase") + ";" +
   extractFunction(app, "tribunalCanReopen") + ";" +
@@ -318,7 +320,7 @@ describe("Tribunal de verdade — arquivo e instâncias (Fase 21)", () => {
     expect(app).toContain("function tribunalCanReopen(");
     expect(app).toContain("function tribunalMoveInstance(");
     expect(app).toContain("function tribunalInstanceBadge(");
-    expect(app).toContain("tribunalIsArchived(item, today)");
+    expect(app).toContain("tribunalIsArchived(item, today, tribunalData.hearings)");
     expect(app).toContain("trânsito em julgado — decisão final, sem mais recursos");
     expect(app).toContain("ª instância");
     expect(app).not.toContain("Levar à ${nextLevel}ª instância");

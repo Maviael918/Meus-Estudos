@@ -31,6 +31,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalIsVerdictRevealed") + ";" +
   extractFunction(app, "tribunalVerdictDisplay") + ";" +
   extractFunction(app, "tribunalJudgmentDateLabel") + ";" +
+  extractFunction(app, "tribunalPendingHearing") + ";" +
+  extractFunction(app, "tribunalHasPendingHearing") + ";" +
   extractFunction(app, "tribunalIsArchived") + ";" +
   extractFunction(app, "tribunalArchiveCase") + ";" +
   extractFunction(app, "tribunalCanReopen") + ";" +
@@ -97,7 +99,7 @@ describe("Tribunal enxuto — o cartão mínimo do caso (Fase 22)", () => {
     // Botão de recorrer + motivo escrito.
     expect(card).toContain('appealButton.textContent = "Recorrer"');
     expect(card).toContain("Motivo do recurso (obrigatório)");
-    expect(card).toContain("tribunalMoveInstance(caseRecord, decisionSelect.value, reasonInput.value, today)");
+    expect(card).toContain("tribunalMoveInstance(caseRecord, decisionSelect.value, reasonInput.value, today, hearings)");
     // Dia do julgamento.
     expect(card).toContain("Dia do julgamento: ");
     expect(card).toContain("tribunalJudgmentDateLabel(caseRecord)");
