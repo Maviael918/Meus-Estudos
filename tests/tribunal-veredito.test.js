@@ -50,6 +50,10 @@ const tribunal = new Function(
   extractFunction(app, "tribunalVereditoCredibility") + ";" +
   extractFunction(app, "tribunalVereditoDayOfYear") + ";" +
   extractFunction(app, "tribunalVereditoYesterday") + ";" +
+  extractFunction(app, "tribunalIsVerdictRevealed") + ";" +
+  extractFunction(app, "tribunalPendingHearing") + ";" +
+  extractFunction(app, "tribunalHasPendingHearing") + ";" +
+  extractFunction(app, "tribunalIsArchived") + ";" +
   extractFunction(app, "tribunalVereditoDailyCase") + ";" +
   extractFunction(app, "tribunalVereditoIsDailyDone") + ";" +
   extractFunction(app, "tribunalVereditoEvidenceForCase") + ";" +
@@ -83,7 +87,7 @@ const diary = [
 const caso = {
   id: "caso-1", type: "alcool", description: "Beber uma cerveja na festa",
   amountCents: null, verdict: "negado", reason: "Negado pela lei do álcool zero.",
-  createdAt: "2026-12-08T20:00:00.000Z", voteDate: "2026-12-09",
+  createdAt: "2026-12-08T20:00:00.000Z", voteDate: "2026-12-12",
   archived: false, archivedAt: "", instance: 1, instances: [], transitoEmJulgado: false
 };
 
@@ -262,7 +266,7 @@ describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
     expect(app).toContain("function tribunalVereditoStart(");
     expect(app).toContain("function renderTribunalVeredito(");
     expect(app).toContain('textContent = "▶ Jogar o caso"');
-    expect(app).toContain("tribunalVereditoDailyCase(tribunalData.cases, today)");
+    expect(app).toContain("tribunalVereditoDailyCase(tribunalData.cases, today, tribunalData.hearings)");
   });
 
   it("os três retratos existem, são webp pequenos e otimizados", () => {

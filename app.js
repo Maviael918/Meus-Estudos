@@ -2020,6 +2020,9 @@ function tribunalAppeal(caseRecord, argument, appealDate) {
   if (!caseRecord || typeof caseRecord !== "object") return { ok: false, error: "caso-invalido" };
   // Fase 21 — caso arquivado não recorre na 1ª instância: ele sobe de
   // instância no arquivo (tribunalMoveInstance), não volta para cá.
+  // Fase 27 — exceção: com audiência pendente, o caso não é arquivo
+  // (tribunalHasPendingHearing): ele volta para "Em andamento" até a
+  // audiência acontecer, mesmo com o veredito já revelado.
   if (caseRecord.archived === true) return { ok: false, error: "caso-arquivado" };
   if (caseRecord.appeal) return { ok: false, error: "recurso-ja-usado" };
   if (typeof argument !== "string" || !argument.trim()) return { ok: false, error: "argumento-vazio" };
@@ -2361,29 +2364,56 @@ function tribunalRequestReview(caseRecord, reason, context, today) {
 // instância e depois para a 3ª, cada uma com a sua decisão registrada
 // em instances. Depois da 3ª instância, é trânsito em julgado: o caso
 // fecha de vez e não aceita mais nenhum movimento.
-function tribunalIsArchived(caseRecord, today) {
+// Fase 27 — caso com audiência pendente volta para "Em andamento".
+// A audiência pendente é a próxima audiência do caso em
+// tribunalData.hearings: status "aguardando", sem decisão registrada e
+// com a data para hoje ou para o futuro. Enquanto ela não acontece, o
+// caso não é arquivo — mesmo com o veredito já revelado — para ele
+// aparecer em "Em andamento", entrar no drama do Veredito e aceitar um
+// relato antes da audiência. Depois que a audiência é realizada (ou a
+// data passa sem ela acontecer), o caso volta a ser arquivo. hearings
+// é explícito nos testes; na tela, sem o parâmetro, vale a pauta do
+// Tribunal (tribunalData.hearings).
+function tribunalPendingHearing(caseRecord, today, hearings) {
+  if (!caseRecord || typeof caseRecord !== "object") return null;
+  if (!tribunalIsValidDate(today)) return null;
+  const list = Array.isArray(hearings) ? hearings : [];
+  return list.find((item) => item && typeof item === "object" && item.caseId === caseRecord.id && item.status === "aguardando" && !item.decision && !item.decidedAt && tribunalIsValidDate(item.hearingDate) && item.hearingDate >= today) || null;
+}
+function tribunalHasPendingHearing(caseRecord, today, hearings) {
+  return tribunalPendingHearing(caseRecord, today, hearings) !== null;
+}
+function tribunalIsArchived(caseRecord, today, hearings) {
   if (!caseRecord || typeof caseRecord !== "object") return false;
+  const list = Array.isArray(hearings) ? hearings : (typeof tribunalData !== "undefined" && tribunalData && Array.isArray(tribunalData.hearings) ? tribunalData.hearings : []);
+  if (tribunalHasPendingHearing(caseRecord, today, list)) return false;
   if (caseRecord.archived === true) return true;
   return tribunalIsVerdictRevealed(caseRecord, today);
 }
-function tribunalArchiveCase(caseRecord, today) {
+function tribunalArchiveCase(caseRecord, today, hearings) {
   if (!caseRecord || typeof caseRecord !== "object") return { ok: false, error: "caso-invalido" };
   if (caseRecord.archived === true) return { ok: false, error: "caso-ja-arquivado" };
+  const list = Array.isArray(hearings) ? hearings : (typeof tribunalData !== "undefined" && tribunalData && Array.isArray(tribunalData.hearings) ? tribunalData.hearings : []);
+  if (tribunalHasPendingHearing(caseRecord, today, list)) return { ok: false, error: "audiencia-pendente" };
   if (!tribunalIsVerdictRevealed(caseRecord, today)) return { ok: false, error: "veredito-ainda-fechado" };
   const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
   return { ok: true, case: { ...caseRecord, archived: true, archivedAt: date, instance: Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 && caseRecord.instance <= 3 ? caseRecord.instance : 1, instances: Array.isArray(caseRecord.instances) ? caseRecord.instances : [] } };
 }
-function tribunalCanReopen(caseRecord, today) {
+function tribunalCanReopen(caseRecord, today, hearings) {
   if (!caseRecord || typeof caseRecord !== "object") return { ok: false, reason: "caso-invalido" };
-  if (tribunalIsArchived(caseRecord, today)) return { ok: false, reason: "caso-arquivado" };
+  if (tribunalIsArchived(caseRecord, today, hearings)) return { ok: false, reason: "caso-arquivado" };
   return { ok: true };
 }
-function tribunalMoveInstance(caseRecord, decision, reason, today) {
+function tribunalMoveInstance(caseRecord, decision, reason, today, hearings) {
   if (!caseRecord || typeof caseRecord !== "object") return { ok: false, error: "caso-invalido" };
   if (caseRecord.transitoEmJulgado === true) return { ok: false, error: "transito-em-julgado" };
   const currentLevel = Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 && caseRecord.instance <= 3 ? caseRecord.instance : 1;
   if (currentLevel >= 3) return { ok: false, error: "transito-em-julgado" };
-  if (!tribunalIsArchived(caseRecord, today)) return { ok: false, error: "caso-nao-arquivado" };
+  const list = Array.isArray(hearings) ? hearings : (typeof tribunalData !== "undefined" && tribunalData && Array.isArray(tribunalData.hearings) ? tribunalData.hearings : []);
+  // Fase 27 — um caso com audiência pendente está em andamento, mas
+  // continua podendo subir de instância: a audiência é o recurso em
+  // curso, e o arquivo só vale quando não há mais audiência marcada.
+  if (!tribunalIsArchived(caseRecord, today, list) && !tribunalHasPendingHearing(caseRecord, today, list)) return { ok: false, error: "caso-nao-arquivado" };
   const validDecisions = ["mantido", "permitido", "negado", "condicoes"];
   if (!validDecisions.includes(decision)) return { ok: false, error: "decisao-invalida" };
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
@@ -2660,8 +2690,8 @@ function tribunalVereditoYesterday(today) {
   date.setUTCDate(date.getUTCDate() - 1);
   return date.toISOString().slice(0, 10);
 }
-function tribunalVereditoDailyCase(cases, today) {
-  const open = (Array.isArray(cases) ? cases : []).filter((item) => item && typeof item === "object" && !item.archived);
+function tribunalVereditoDailyCase(cases, today, hearings) {
+  const open = (Array.isArray(cases) ? cases : []).filter((item) => item && typeof item === "object" && !tribunalIsArchived(item, today, hearings));
   if (!open.length) return null;
   const sorted = [...open].sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || String(a.id || "").localeCompare(String(b.id || "")));
   return sorted[tribunalVereditoDayOfYear(today) % sorted.length];
@@ -2995,6 +3025,15 @@ function tribunalUid() {
 // - empate: fica o local, sem enviar nada.
 // local e remote são { data, updatedAt }; remote é null quando não há
 // linha no servidor. options é { loggedIn, online }.
+// Fase 27 — trava contra apagar o Tribunal: nunca usa a cópia do
+// servidor quando ela está vazia (0 casos, 0 audiências e 0 anotações
+// no diário) e o local tem conteúdo. Um envio vazio de outro aparelho
+// não pode apagar os dados do celular: nesse caso o local é enviado e
+// a próxima sincronização restaura a cópia do servidor.
+function tribunalSyncStateHasContent(data) {
+  const safe = data && typeof data === "object" ? data : {};
+  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0);
+}
 function tribunalResolveSync(local, remote, options) {
   const opts = options && typeof options === "object" ? options : {};
   const localState = local && typeof local === "object" ? local : { data: initialTribunalData(), updatedAt: null };
@@ -3002,6 +3041,7 @@ function tribunalResolveSync(local, remote, options) {
   if (opts.loggedIn === false) return { action: "keep-local", data: localState.data, updatedAt: localState.updatedAt, reason: "logged-out" };
   if (opts.online === false) return { action: "keep-local", data: localState.data, updatedAt: localState.updatedAt, reason: "offline" };
   if (!remote) return { action: "upload-local", data: localState.data, updatedAt: localState.updatedAt, reason: "no-remote" };
+  if (!tribunalSyncStateHasContent(remote.data) && tribunalSyncStateHasContent(localState.data)) return { action: "upload-local", data: localState.data, updatedAt: localState.updatedAt, reason: "remote-empty" };
   const remoteTime = Number.isFinite(Date.parse(remote.updatedAt || "")) ? Date.parse(remote.updatedAt) : 0;
   if (remoteTime > localTime) return { action: "use-remote", data: remote.data, updatedAt: remote.updatedAt, reason: "remote-newer" };
   if (localTime > remoteTime) return { action: "upload-local", data: localState.data, updatedAt: localState.updatedAt, reason: "local-newer" };
@@ -5979,7 +6019,9 @@ function tribunalMinimalCaseElement(caseRecord, today) {
   const item = document.createElement("li");
   item.className = "tribunal-case tribunal-case-minimal";
   const display = tribunalVerdictDisplay(caseRecord, today);
-  const archived = tribunalIsArchived(caseRecord, today);
+  const hearings = typeof tribunalData !== "undefined" && tribunalData && Array.isArray(tribunalData.hearings) ? tribunalData.hearings : [];
+  const archived = tribunalIsArchived(caseRecord, today, hearings);
+  const pendingHearing = tribunalPendingHearing(caseRecord, today, hearings);
   const head = document.createElement("strong");
   head.textContent = `${tribunalTypeLabel(caseRecord.type)} · ${tribunalInstanceBadge(caseRecord)}`;
   item.append(head);
@@ -6002,6 +6044,12 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     ? `Arquivado${caseRecord.archivedAt ? ` em ${tribunalFormatDate(caseRecord.archivedAt)}` : ""}${caseRecord.transitoEmJulgado === true ? " · trânsito em julgado — decisão final, sem mais recursos" : ""}`
     : "Não arquivado — em andamento";
   item.append(archivedStatus);
+  if (pendingHearing) {
+    const hearingLine = document.createElement("p");
+    hearingLine.className = "tribunal-hearing-line";
+    hearingLine.textContent = `Audiência marcada para ${tribunalFormatDate(pendingHearing.hearingDate)} — o caso continua em andamento até lá.`;
+    item.append(hearingLine);
+  }
   if (!archived) {
     const playButton = document.createElement("button");
     playButton.className = "subtle-button tribunal-play-case";
@@ -6009,6 +6057,85 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     playButton.textContent = "▶ Jogar o caso";
     playButton.addEventListener("click", () => tribunalVereditoStart(caseRecord.id, false));
     item.append(playButton);
+    // Fase 27 — relato pós-situação de volta, só aqui: um botão no caso
+    // em andamento abre um formulário pequeno (o que foi, o que
+    // aconteceu, como terminou em 3 toques), salvo como relato no diário
+    // do Tribunal com o caso ligado — mesma lógica de tribunalReportAdd
+    // da Fase 18, sem formulário novo no HTML e sem nada além disto.
+    const reportToggle = document.createElement("button");
+    reportToggle.className = "subtle-button tribunal-report-toggle";
+    reportToggle.type = "button";
+    reportToggle.textContent = "Relatar algo sobre este caso";
+    const reportBox = document.createElement("form");
+    reportBox.className = "tribunal-report-box hidden";
+    const typeLabel = document.createElement("label");
+    typeLabel.textContent = "O que foi?";
+    const typeSelect = document.createElement("select");
+    typeSelect.className = "tribunal-report-type";
+    for (const [value, label] of [["festa", "Festa / encontro"], ["vontade", "Vontade forte"], ["gasto", "Gasto por impulso"], ["estudo", "Deslize no estudo"], ["outro", "Outro"]]) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      typeSelect.append(option);
+    }
+    const whatLabel = document.createElement("label");
+    whatLabel.textContent = "O que aconteceu? (opcional)";
+    const whatInput = document.createElement("input");
+    whatInput.className = "tribunal-report-what";
+    whatInput.type = "text";
+    whatInput.maxLength = 140;
+    whatInput.placeholder = "Em poucas palavras, o que foi";
+    const outcomeLabel = document.createElement("p");
+    outcomeLabel.className = "tribunal-report-outcome-label";
+    outcomeLabel.textContent = "Como terminou?";
+    const outcomeRow = document.createElement("div");
+    outcomeRow.className = "tribunal-report-outcomes";
+    let reportOutcome = "";
+    const outcomeButtons = [];
+    for (const [value, label] of [["resisti", "Resisti"], ["cedi", "Cedi"], ["meio-termo", "Meio-termo"]]) {
+      const chip = document.createElement("button");
+      chip.className = "tribunal-report-chip";
+      chip.type = "button";
+      chip.dataset.outcome = value;
+      chip.setAttribute("aria-pressed", "false");
+      chip.textContent = label;
+      chip.addEventListener("click", () => {
+        reportOutcome = value;
+        for (const other of outcomeButtons) other.setAttribute("aria-pressed", other === chip ? "true" : "false");
+      });
+      outcomeButtons.push(chip);
+      outcomeRow.append(chip);
+    }
+    const reportNote = document.createElement("p");
+    reportNote.className = "tribunal-report-note";
+    reportNote.textContent = "Sem bronca e sem perda de ponto — só registro. O Advogado cita o relato depois.";
+    const reportSave = document.createElement("button");
+    reportSave.className = "subtle-button";
+    reportSave.type = "submit";
+    reportSave.textContent = "Salvar relato";
+    reportBox.append(typeLabel, typeSelect, whatLabel, whatInput, outcomeLabel, outcomeRow, reportNote, reportSave);
+    reportBox.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const result = tribunalReportAdd(tribunalData.diary, {
+        situation: typeSelect.value, outcome: reportOutcome, what: whatInput.value,
+        caseId: caseRecord.id, date: today
+      }, today);
+      if (!result.ok) {
+        showToast(result.error === "resultado-obrigatorio" ? "Escolha como terminou: resistiu, cedeu ou meio-termo." : "Escolha o que foi — festa, vontade, gasto, estudo ou outro.");
+        return;
+      }
+      tribunalData.diary = result.entries;
+      saveTribunalData();
+      if (result.entry.outcome === "resisti") playSituationSound("bemestar");
+      renderTribunal();
+      showToast("Relato salvo no diário do Tribunal.", "success");
+    });
+    reportToggle.addEventListener("click", () => {
+      const opening = reportBox.classList.contains("hidden");
+      reportBox.classList.toggle("hidden", !opening);
+      reportToggle.textContent = opening ? "Fechar relato" : "Relatar algo sobre este caso";
+    });
+    item.append(reportToggle, reportBox);
   }
   if (archived && caseRecord.transitoEmJulgado !== true) {
     const nextLevel = (Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 && caseRecord.instance <= 2 ? caseRecord.instance : 1) + 1;
@@ -6034,7 +6161,7 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     appealButton.type = "button";
     appealButton.textContent = "Recorrer";
     appealButton.addEventListener("click", () => {
-      const result = tribunalMoveInstance(caseRecord, decisionSelect.value, reasonInput.value, today);
+      const result = tribunalMoveInstance(caseRecord, decisionSelect.value, reasonInput.value, today, hearings);
       if (!result.ok) {
         showToast(result.error === "transito-em-julgado" ? "Trânsito em julgado — este caso já fechou, sem mais recursos." : result.error === "caso-nao-arquivado" ? "Só dá para recorrer depois que o caso é arquivado." : "Escreva o motivo do recurso.");
         return;
@@ -6079,12 +6206,12 @@ function renderTribunal() {
     item.append(title);
     lawsList.append(item);
   }
-  const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today));
+  const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today, tribunalData.hearings));
   // Fase 25 — a balança 3D inclina para o lado do último relato.
   if (typeof tribunal3dSetOutcome === "function" && typeof tribunal3dLatestOutcome === "function") {
     tribunal3dSetOutcome(tribunal3dLatestOutcome(tribunalData.diary));
   }
-  const archivedCases = tribunalData.cases.filter((item) => tribunalIsArchived(item, today));
+  const archivedCases = tribunalData.cases.filter((item) => tribunalIsArchived(item, today, tribunalData.hearings));
   const historyList = byId("tribunal-history-list");
   historyList.replaceChildren();
   if (!openCases.length) {
@@ -6144,14 +6271,14 @@ function renderTribunalVeredito() {
   const today = studyDateValue();
   const dailyButton = byId("tribunal-veredito-daily");
   if (dailyButton) {
-    const dailyCase = tribunalVereditoDailyCase(tribunalData.cases, today);
+    const dailyCase = tribunalVereditoDailyCase(tribunalData.cases, today, tribunalData.hearings);
     const done = tribunalVereditoIsDailyDone(tribunalData.veredito, today);
     dailyButton.disabled = !dailyCase || done;
     dailyButton.textContent = !dailyCase ? "Caso do dia — sem caso em andamento" : done ? "Caso do dia feito hoje — volte amanhã" : "Caso do dia — jogar";
   }
   const select = byId("tribunal-veredito-case-select");
   if (select) {
-    const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today));
+    const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today, tribunalData.hearings));
     select.replaceChildren();
     if (!openCases.length) {
       const option = document.createElement("option");
@@ -6167,7 +6294,7 @@ function renderTribunalVeredito() {
     }
   }
   const playButton = byId("tribunal-veredito-play");
-  if (playButton) playButton.disabled = !tribunalData.cases.some((item) => !tribunalIsArchived(item, today));
+  if (playButton) playButton.disabled = !tribunalData.cases.some((item) => !tribunalIsArchived(item, today, tribunalData.hearings));
 }
 function tribunalVereditoDialogue(stage, speaker, portrait, text) {
   const figure = document.createElement("figure");
@@ -7517,7 +7644,7 @@ byId("tribunal-back-to-central").addEventListener("click", () => showSection("ce
 byId("tribunal-story-form").addEventListener("submit", submitTribunalStory);
 byId("tribunal-sync-now").addEventListener("click", () => tribunalSyncNow({ manual: true }));
 byId("tribunal-veredito-daily").addEventListener("click", () => {
-  const dailyCase = tribunalVereditoDailyCase(tribunalData.cases, studyDateValue());
+  const dailyCase = tribunalVereditoDailyCase(tribunalData.cases, studyDateValue(), tribunalData.hearings);
   if (dailyCase) tribunalVereditoStart(dailyCase.id, true);
 });
 byId("tribunal-veredito-play").addEventListener("click", () => {

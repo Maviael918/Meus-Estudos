@@ -29,6 +29,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalIsVerdictRevealed") + ";" +
   extractFunction(app, "tribunalVerdictDisplay") + ";" +
   extractFunction(app, "tribunalJudgmentDateLabel") + ";" +
+  extractFunction(app, "tribunalPendingHearing") + ";" +
+  extractFunction(app, "tribunalHasPendingHearing") + ";" +
   extractFunction(app, "tribunalIsArchived") + ";" +
   extractFunction(app, "tribunalMoveInstance") + ";" +
   extractFunction(app, "tribunalInstanceBadge") + ";" +

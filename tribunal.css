@@ -169,6 +169,74 @@
   margin-top: 4px;
 }
 
+/* Fase 27 — caso com audiência pendente: a linha da audiência e o
+   relato pequeno no cartão do caso em andamento. Só isto volta à tela:
+   o formulário usa as mesmas medidas da caixa de recurso, sem voz e
+   sem as duas vozes antigas, e some quando o caso arquiva. */
+.tribunal-hearing-line {
+  color: #4c4a33 !important;
+  font-weight: 700;
+}
+
+.tribunal-report-box {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #e5ede3;
+  border-radius: 9px;
+  background: #fbfcfa;
+}
+
+.tribunal-report-box label,
+.tribunal-report-outcome-label {
+  color: #66746a;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tribunal-report-box select,
+.tribunal-report-box input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid #dfe7dd;
+  border-radius: 6px;
+  color: #344238;
+  font: 12px "DM Sans", sans-serif;
+}
+
+.tribunal-report-outcomes {
+  display: flex;
+  gap: 6px;
+}
+
+.tribunal-report-chip {
+  flex: 1;
+  min-height: 48px;
+  border: 1px solid #dfe7dd;
+  border-radius: 6px;
+  background: #fff;
+  color: #344238;
+  font: 700 12px "DM Sans", sans-serif;
+  cursor: pointer;
+}
+
+.tribunal-report-chip[aria-pressed="true"] {
+  border-color: #c9a227;
+  background: #fdf6dd;
+}
+
+.tribunal-report-note {
+  color: #66746a !important;
+  font-size: 11px;
+}
+
+.tribunal-report-box .subtle-button {
+  min-height: 48px;
+  margin-top: 4px;
+}
+
 /* Fase 22 — Tribunal enxuto: o cartão do caso mostra só o essencial.
    A decisão fica em destaque, o dia do julgamento e o arquivamento em
    linhas próprias, e o recurso é uma caixa só com a decisão da próxima
