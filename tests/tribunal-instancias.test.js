@@ -168,14 +168,16 @@ describe("Tribunal de verdade — o caso em 3 passos (Fase 21)", () => {
     expect(tribunalCaseNextStep(revealed, TODAY)).toContain("arquivado");
   });
 
-  it("a tela do caso mostra o passo, a instância e o próximo passo", () => {
+  it("a tela do caso mostra o passo, a instância e o próximo passo (Fase 21) — Fase 22: o cartão enxuto não mostra mais o passo", () => {
+    // As funções de passo continuam existindo (os dados não mudaram),
+    // mas o cartão enxuto da Fase 22 não exibe passo nem próximo passo.
     expect(app).toContain("function tribunalCaseStep(");
     expect(app).toContain("function tribunalCaseStepLabel(");
     expect(app).toContain("function tribunalCaseNextStep(");
-    expect(app).toContain("tribunalCaseStep(caseRecord, today)");
-    expect(app).toContain("Passo ${step} de 3");
+    expect(app).not.toContain("Passo ${step} de 3");
+    expect(app).toContain("function tribunalMinimalCaseElement(");
     expect(page).toContain("Casos em andamento");
-    expect(page).toContain("1) História, 2) Análise do Advogado, 3) Decisão do juiz/banca");
+    expect(page).not.toContain("1) História, 2) Análise do Advogado, 3) Decisão do juiz/banca");
   });
 });
 
@@ -223,10 +225,13 @@ describe("Tribunal de verdade — revisão da sentença (Fase 21)", () => {
     expect(tribunalRequestReview(revealed, "Quero rever.", reviewContext, TODAY)).toEqual({ ok: false, error: "caso-arquivado" });
   });
 
-  it("a tela mostra o pedido de revisão enquanto o veredito está aberto", () => {
+  it("a tela mostra o pedido de revisão enquanto o veredito está aberto (Fase 21) — Fase 22: a caixa de revisão saiu do cartão enxuto", () => {
+    // A função continua existindo (os pedidos antigos continuam salvos
+    // e visíveis atrás do botão Detalhes), mas o cartão enxuto não
+    // mostra mais a caixa de pedir revisão.
     expect(app).toContain("function tribunalRequestReview(");
-    expect(app).toContain("Pedir revisão da sentença");
-    expect(app).toContain("tribunalRequestReview(caseRecord, reviewReason.value");
+    expect(app).not.toContain("Pedir revisão da sentença");
+    expect(app).not.toContain("tribunalRequestReview(caseRecord, reviewReason.value");
   });
 });
 
@@ -301,7 +306,7 @@ describe("Tribunal de verdade — arquivo e instâncias (Fase 21)", () => {
     expect(app).toContain('if (caseRecord.archived === true) return { ok: false, error: "caso-arquivado" };');
   });
 
-  it("a tela mostra o arquivo separado, com selo de instância e botão de subir de instância", () => {
+  it("a tela mostra o arquivo separado, com selo de instância e botão de recorrer (Fase 21, cartão enxuto na Fase 22)", () => {
     expect(page).toContain('id="tribunal-archive-list"');
     expect(page).toContain('id="tribunal-archive-title"');
     expect(page).toContain("Arquivo — casos julgados");
@@ -312,8 +317,9 @@ describe("Tribunal de verdade — arquivo e instâncias (Fase 21)", () => {
     expect(app).toContain("function tribunalMoveInstance(");
     expect(app).toContain("function tribunalInstanceBadge(");
     expect(app).toContain("tribunalIsArchived(item, today)");
-    expect(app).toContain("Trânsito em julgado — decisão final, sem mais recursos.");
+    expect(app).toContain("trânsito em julgado — decisão final, sem mais recursos");
     expect(app).toContain("ª instância");
+    expect(app).not.toContain("Levar à ${nextLevel}ª instância");
   });
 });
 
@@ -338,9 +344,9 @@ describe("Tribunal de verdade — tela limpa (Fase 21)", () => {
     expect(app).toContain('wireTribunalToggle("tribunal-archive-toggle", "tribunal-archive-details"');
   });
 
-  it("os detalhes de cada caso ficam atrás do Ver mais do caso", () => {
+  it("os detalhes de cada caso ficam atrás do botão Detalhes do caso (Fase 21: Ver mais; Fase 22: Detalhes)", () => {
     expect(app).toContain("function tribunalCaseDetailsElement(");
-    expect(app).toContain("Ver mais — detalhes do caso");
+    expect(app).toContain('tribunalDetailsToggle("Detalhes")');
     expect(app).toContain("tribunal-case-details hidden");
     expect(css).toContain(".tribunal-details-toggle");
     expect(css).toContain(".tribunal-case-details");
@@ -348,6 +354,8 @@ describe("Tribunal de verdade — tela limpa (Fase 21)", () => {
     expect(css).toContain(".tribunal-instance-badge");
     expect(css).toContain(".tribunal-review-box");
     expect(css).toContain(".tribunal-instance-box");
+    expect(css).toContain(".tribunal-appeal-box");
+    expect(css).toContain(".tribunal-case-minimal");
   });
 
   it("a tela principal continua com o que importa: leis, casos, sentença e Advogado", () => {
