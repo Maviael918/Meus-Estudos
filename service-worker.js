@@ -1,4 +1,4 @@
-const CACHE_NAME = "meus-estudos-v18";
+const CACHE_NAME = "meus-estudos-v19";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,6 +6,7 @@ const APP_SHELL = [
   "./study-rewards.css",
   "./app.js",
   "./tribunal-icons-3d.js",
+  "./three.min.js",
   "./pernambuco-question-bank.js",
   "./supabase-config.js",
   "./supabase-client.js",
