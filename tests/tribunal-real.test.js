@@ -117,19 +117,18 @@ describe("Tribunal real — o jogo saiu (Fase 20)", () => {
 });
 
 describe("Tribunal real — um só Advogado (Fase 20)", () => {
-  it("o Advogado existe e a página mostra o painel dele, com atalhos para relatar e levar caso", () => {
+  it("o Advogado existe e a página mostra só o painel dele, sem atalhos (Fase 23)", () => {
     expect(app).toContain("function tribunalAdvogadoAnalise(");
     expect(app).toContain("function showTribunalAdvogado(");
-    expect(app).toContain('byId("tribunal-advogado").addEventListener("click", showTribunalAdvogado);');
     expect(page).toContain('id="tribunal-advogado-title"');
     expect(page).toContain("O Advogado");
     expect(page).toContain('id="tribunal-advogado-analysis"');
-    expect(page).toContain('id="tribunal-advogado-report-button"');
-    expect(page).toContain('id="tribunal-advogado-case-button"');
-    expect(page).toContain('id="tribunal-advogado"');
-    expect(page).toContain("Ouvir o Advogado");
-    expect(page).toContain('id="tribunal-verdict-advogado"');
-    expect(page).toContain("O Advogado aconselha com base nos seus registros");
+    expect(page).not.toContain('id="tribunal-advogado-report-button"');
+    expect(page).not.toContain('id="tribunal-advogado-case-button"');
+    expect(page).not.toContain('id="tribunal-advogado"');
+    expect(page).not.toContain("Ouvir o Advogado");
+    expect(page).not.toContain('id="tribunal-verdict-advogado"');
+    expect(page).not.toContain("O Advogado aconselha com base nos seus registros");
     expect(app).toContain("function renderTribunal()");
     expect(app).toContain('byId("tribunal-advogado-analysis")');
     expect(css).toContain(".tribunal-advogado");
@@ -197,10 +196,10 @@ describe("Tribunal real — um só Advogado (Fase 20)", () => {
     expect(result.entry.resolveSaid).toBe("Saí mais cedo");
     expect(result.entry).not.toHaveProperty("devilSaid");
     expect(result.entry).not.toHaveProperty("angelSaid");
-    expect(page).toContain('id="tribunal-report-temptation"');
-    expect(page).toContain('id="tribunal-report-resolve"');
-    expect(page).toContain("O que a tentação dizia");
-    expect(page).toContain("O que você pensou para resistir");
+    expect(page).not.toContain('id="tribunal-report-temptation"');
+    expect(page).not.toContain('id="tribunal-report-resolve"');
+    expect(page).not.toContain("O que a tentação dizia");
+    expect(page).not.toContain("O que você pensou para resistir");
     expect(page).not.toContain('id="tribunal-report-devil"');
     expect(page).not.toContain('id="tribunal-report-angel"');
   });
@@ -250,17 +249,20 @@ describe("Tribunal real — os dados antigos sobrevivem (Fase 20)", () => {
     expect(data.diary[1].resolveSaid).toBe("Lembrei da lei");
   });
 
-  it("o Tribunal sério continua: leis, banca, audiência, revisão e diário existem na página", () => {
+  it("o Tribunal sério continua: só leis, causas e Advogado na página (Fase 23)", () => {
     expect(page).toContain('id="tribunal-laws-list"');
-    expect(page).toContain('id="tribunal-case-form"');
     expect(page).toContain('id="tribunal-history-list"');
-    expect(page).toContain('id="tribunal-hearings-list"');
-    expect(page).toContain('id="tribunal-weekly-review-list"');
-    expect(page).toContain('id="tribunal-diary-list"');
-    expect(page).toContain('id="tribunal-reports-list"');
-    expect(page).toContain("Banca do Tribunal");
-    expect(page).toContain("Lei do álcool zero");
-    expect(page).toContain("Relatar o que aconteceu");
+    expect(page).toContain('id="tribunal-archive-list"');
+    expect(page).toContain('id="tribunal-advogado-analysis"');
+    expect(page).toContain('id="tribunal-story-form"');
+    expect(page).not.toContain('id="tribunal-case-form"');
+    expect(page).not.toContain('id="tribunal-hearings-list"');
+    expect(page).not.toContain('id="tribunal-weekly-review-list"');
+    expect(page).not.toContain('id="tribunal-diary-list"');
+    expect(page).not.toContain('id="tribunal-reports-list"');
+    expect(page).not.toContain("Banca do Tribunal");
+    expect(page).not.toContain("Relatar o que aconteceu");
+    expect(app).toContain("Lei do álcool zero");
     expect(app).toContain("function tribunalBenchJudge(");
     expect(app).toContain("function tribunalJuryVotes(");
     expect(app).toContain("function tribunalWeeklyReview(");

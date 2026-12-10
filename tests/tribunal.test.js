@@ -243,8 +243,8 @@ describe("dados do Tribunal (Fase 9)", () => {
     expect(page).toContain('id="tribunal"');
     expect(page).toContain('href="#tribunal"');
     expect(page).toContain('id="open-tribunal"');
-    expect(page).toContain("Juiz do Controle");
-    expect(page).toContain("Lei do álcool zero");
+    expect(page).not.toContain("Juiz do Controle");
+    expect(app).toContain("Lei do álcool zero");
     expect(app).toContain('const TRIBUNAL_STORAGE_KEY = "meus-estudos-tribunal-v1"');
     expect(app).toContain("function renderTribunal()");
     expect(app).toContain('showSection("tribunal")');

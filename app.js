@@ -5666,31 +5666,6 @@ function tribunalCarContext(today) {
 }
 let tribunalCurrentJury = [];
 let tribunalDiarySearchQuery = "";
-function tribunalBenchVotesElement(votes) {
-  const list = document.createElement("ul");
-  list.className = "tribunal-votes";
-  for (const vote of votes) {
-    const member = TRIBUNAL_BENCH.find((entry) => entry.id === vote.member);
-    const voteItem = document.createElement("li");
-    voteItem.textContent = `${member ? member.title : vote.member}: ${tribunalVerdictLabel(vote.vote)} — ${vote.reason}`;
-    list.append(voteItem);
-  }
-  return list;
-}
-function tribunalJuryVotesElement(votes) {
-  const list = document.createElement("ul");
-  list.className = "tribunal-votes";
-  for (const vote of votes) {
-    const juror = TRIBUNAL_JURY.find((entry) => entry.id === vote.juror);
-    const voteItem = document.createElement("li");
-    voteItem.textContent = `${juror ? juror.title : vote.juror}: ${tribunalVerdictLabel(vote.vote)} — ${vote.reason}`;
-    list.append(voteItem);
-  }
-  return list;
-}
-// Fase 21 — tela limpa: o que é secundário fica atrás de um botão "Ver
-// mais", fechado por padrão, no mesmo padrão do botão de gráficos do
-// Bem-estar (aria-expanded + div .hidden). Nada some: só espera o toque.
 function toggleTribunalSection(button, details, openLabel, closedLabel) {
   const opening = details.classList.contains("hidden");
   details.classList.toggle("hidden", !opening);
@@ -5713,127 +5688,6 @@ function tribunalOpenTribunalSection(buttonId, detailsId, openLabel) {
     if (openLabel) button.textContent = openLabel;
   }
 }
-function tribunalDetailsToggle(label) {
-  const button = document.createElement("button");
-  button.className = "subtle-button tribunal-details-toggle";
-  button.type = "button";
-  button.setAttribute("aria-expanded", "false");
-  button.textContent = label;
-  return button;
-}
-function tribunalWireDetailsToggle(button, detailsBox, label) {
-  button.addEventListener("click", () => {
-    const opening = detailsBox.classList.contains("hidden");
-    detailsBox.classList.toggle("hidden", !opening);
-    button.setAttribute("aria-expanded", String(opening));
-    button.textContent = opening ? "Ver menos — esconder detalhes" : label;
-  });
-}
-// Fase 21 — os detalhes secundários de um caso (os dois lados, a
-// análise do Advogado, os votos da banca, os critérios, a coerência, o
-// veredito às cegas, a pessoa de confiança, as citações do diário, o
-// recurso decidido e os pedidos de revisão) vivem aqui, atrás do botão
-// "Ver mais" do caso. Na tela principal fica só o que importa: o tipo,
-// a data, o passo, a sentença e o próximo passo.
-function tribunalCaseDetailsElement(caseRecord, today) {
-  const box = document.createElement("div");
-  box.className = "tribunal-case-details hidden";
-  const display = tribunalVerdictDisplay(caseRecord, today);
-  if (caseRecord.argFor || caseRecord.argAgainst) {
-    const sides = document.createElement("p");
-    sides.className = "tribunal-reason";
-    sides.textContent = `A favor: ${caseRecord.argFor || "—"} · Contra: ${caseRecord.argAgainst || "—"}`;
-    box.append(sides);
-  }
-  if (caseRecord.advogadoAnalise && caseRecord.advogadoAnalise.text) {
-    const advogado = document.createElement("p");
-    advogado.className = "tribunal-advogado";
-    advogado.textContent = caseRecord.advogadoAnalise.text;
-    box.append(advogado);
-  }
-  if (display.revealed && Array.isArray(caseRecord.votes) && caseRecord.votes.length) {
-    box.append(tribunalBenchVotesElement(caseRecord.votes));
-  }
-  if (display.revealed && caseRecord.criteria) {
-    const criteriaLine = document.createElement("p");
-    criteriaLine.className = "tribunal-reason";
-    const parts = Object.entries(caseRecord.criteria).map(([key, value]) => `${TRIBUNAL_CRITERIA_LABELS[key] || key} ${value}/3`);
-    const total = Number.isSafeInteger(caseRecord.criteriaTotal) ? caseRecord.criteriaTotal : tribunalCriteriaScore(caseRecord.criteria).total;
-    criteriaLine.textContent = `Critérios: ${parts.join(" · ")} — total ${total}/12.${caseRecord.criteriaInfluence ? ` ${caseRecord.criteriaInfluence}` : ""}`;
-    box.append(criteriaLine);
-  }
-  if (caseRecord.coherenceNote) {
-    const coherence = document.createElement("p");
-    coherence.className = "tribunal-reason";
-    coherence.textContent = caseRecord.coherenceNote;
-    box.append(coherence);
-  }
-  if (display.revealed && caseRecord.blindMode && caseRecord.blindVerdict) {
-    const blind = document.createElement("p");
-    blind.className = "tribunal-reason";
-    const comparison = tribunalCompareBlind(caseRecord.blindVerdict, caseRecord.verdict);
-    blind.textContent = `Julgar às cegas: ${tribunalVerdictLabel(caseRecord.blindVerdict)}. ${comparison.note}`;
-    box.append(blind);
-  }
-  if (caseRecord.trustedPerson) {
-    const trusted = document.createElement("p");
-    trusted.className = "tribunal-reason";
-    trusted.textContent = `Pessoa de confiança: ${caseRecord.trustedPerson}`;
-    box.append(trusted);
-  }
-  if (Array.isArray(caseRecord.diaryCitations) && caseRecord.diaryCitations.length) {
-    const citations = document.createElement("p");
-    citations.className = "tribunal-reason";
-    citations.textContent = `Do diário: ${caseRecord.diaryCitations.map((entry) => `${tribunalFormatDate(entry.date)} — "${entry.text}"`).join(" · ")}`;
-    box.append(citations);
-  }
-  if (caseRecord.appeal) {
-    const appeal = document.createElement("p");
-    appeal.className = "tribunal-reason";
-    if (caseRecord.appeal.status === "aguardando") {
-      appeal.textContent = `Recurso aguardando audiência em ${tribunalFormatDate(caseRecord.appeal.hearingDate)} — o veredito fica suspenso até lá.`;
-    } else {
-      const outcomeText = caseRecord.appeal.outcome === "condicoes" ? "aceito em parte — virou permitido com condições" : caseRecord.appeal.outcome === "permitido" ? "aceito — virou permitido" : "mantido";
-      appeal.textContent = `Recurso decidido na audiência: ${outcomeText}. ${caseRecord.appeal.reason || ""}`.trim();
-    }
-    box.append(appeal);
-    if (caseRecord.appeal.status !== "aguardando" && caseRecord.appeal.externalReview) {
-      const external = document.createElement("p");
-      external.className = "tribunal-reason";
-      external.textContent = `Segunda opinião externa: ${caseRecord.appeal.externalReview}`;
-      box.append(external);
-    }
-    if (caseRecord.appeal.status !== "aguardando" && caseRecord.appeal.sources) {
-      const sources = document.createElement("p");
-      sources.className = "tribunal-reason";
-      sources.textContent = `Fontes consultadas: ${caseRecord.appeal.sources}`;
-      box.append(sources);
-    }
-    if (caseRecord.appeal.status !== "aguardando" && caseRecord.appeal.jury && Array.isArray(caseRecord.appeal.jury.votes) && caseRecord.appeal.jury.votes.length) {
-      box.append(tribunalJuryVotesElement(caseRecord.appeal.jury.votes));
-    }
-  }
-  // Fase 22 — o histórico de instâncias também fica atrás do botão
-  // "Detalhes": no cartão enxuto fica só o selo da instância atual.
-  if (Array.isArray(caseRecord.instances) && caseRecord.instances.length) {
-    for (const instance of caseRecord.instances) {
-      const instanceLine = document.createElement("p");
-      instanceLine.className = "tribunal-reason";
-      const decisionLabel = instance.decision === "mantido" ? "veredito mantido" : tribunalVerdictLabel(instance.decision);
-      instanceLine.textContent = `${instance.level}ª instância · ${tribunalFormatDate(instance.date)} — ${decisionLabel}. ${instance.reason}`;
-      box.append(instanceLine);
-    }
-  }
-  if (Array.isArray(caseRecord.reviewRequests) && caseRecord.reviewRequests.length) {
-    for (const request of caseRecord.reviewRequests) {
-      const reviewLine = document.createElement("p");
-      reviewLine.className = "tribunal-reason";
-      reviewLine.textContent = `Revisão pedida em ${tribunalFormatDate(request.date)}: ${request.changed ? `o veredito mudou de ${tribunalVerdictLabel(request.previousVerdict)} para ${tribunalVerdictLabel(request.newVerdict)}` : "a banca votou de novo e manteve o veredito"}. Motivo: ${request.reason}`;
-      box.append(reviewLine);
-    }
-  }
-  return box;
-}
 // Fase 22 — Tribunal enxuto: o dia do julgamento é o dia em que a
 // banca votou (voteDate); caso antigo sem voteDate usa a data de criação.
 function tribunalJudgmentDateLabel(caseRecord) {
@@ -5841,17 +5695,13 @@ function tribunalJudgmentDateLabel(caseRecord) {
   if (typeof caseRecord.voteDate === "string" && tribunalIsValidDate(caseRecord.voteDate)) return tribunalFormatDate(caseRecord.voteDate);
   return tribunalCaseDateLabel(caseRecord);
 }
-// Fase 22 — o cartão enxuto do caso: só o essencial — a decisão do
-// juiz/banca, o botão de recorrer com o motivo, o dia do julgamento e
-// se arquivou ou não. A descrição e o selo da instância identificam o
-// caso; todo o resto (os dois lados, critérios, coerência, veredito às
-// cegas, pessoa de confiança, segunda opinião, fontes, pedidos de
-// revisão, histórico de instâncias) vive no tribunalCaseDetailsElement,
-// atrás do único botão "Detalhes", fechado por padrão. Os dados
-// continuam todos salvos; só a apresentação é enxuta. O recurso é o
-// único movimento de um caso arquivado: com o motivo escrito, o caso
-// sobe para a próxima instância (tribunalMoveInstance) — não há botão
-// de reabrir na 1ª instância.
+// Fase 23 — Tribunal só o pedido: o cartão do caso mostra só o
+// essencial — a decisão do juiz, o botão de recorrer com o motivo, o dia
+// do julgamento e se arquivou ou não. Não há mais botão "Detalhes" nem
+// conteúdo secundário no cartão; os dados continuam todos salvos, só a
+// apresentação é enxuta. O recurso é o único movimento de um caso
+// arquivado: com o motivo escrito, o caso sobe para a próxima instância
+// (tribunalMoveInstance) — não há botão de reabrir na 1ª instância.
 function tribunalMinimalCaseElement(caseRecord, today) {
   const item = document.createElement("li");
   item.className = "tribunal-case tribunal-case-minimal";
@@ -5916,18 +5766,19 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     appealBox.append(decisionLabel, decisionSelect, reasonLabel, reasonInput, appealButton);
     item.append(appealBox);
   }
-  const detailsToggle = tribunalDetailsToggle("Detalhes");
-  const detailsBox = tribunalCaseDetailsElement(caseRecord, today);
-  tribunalWireDetailsToggle(detailsToggle, detailsBox, "Detalhes");
-  item.append(detailsToggle, detailsBox);
   return item;
 }
+// Fase 23 — Tribunal só o pedido: na tela ficam só três blocos — as
+// leis em vigor (só o título), as causas (decisão, recorrer + motivo,
+// dia do julgamento, arquivou ou não) e o Advogado (história + análise).
+// Todo o resto (diário, relatos, audiências, revisão semanal, mudar lei,
+// descumprimentos, perguntas ao juiz, formulário de caso) saiu da tela;
+// os dados continuam salvos e normalizando como antes, para voltarem
+// aos poucos se for pedido.
 function renderTribunal() {
   renderTribunalSyncStatus();
   const today = studyDateValue();
   byId("central-tribunal-summary").textContent = "O juiz está de plantão";
-  // Fase 20 — o Advogado lê o diário e os relatos e apresenta a análise
-  // geral do Tribunal, sempre atualizada com os registros.
   const advogadoPanel = byId("tribunal-advogado-analysis");
   if (advogadoPanel) {
     const general = tribunalAdvogadoAnalise({}, { diary: tribunalData.diary, laws: tribunalData.laws, today });
@@ -5936,10 +5787,6 @@ function renderTribunal() {
     analysisText.textContent = general.text;
     advogadoPanel.append(analysisText);
   }
-  // Fase 22 — Tribunal enxuto: na tela principal cada lei aparece só
-  // com o título e se está em vigor, uma linha. O texto completo, o
-  // motivo, as datas, o pedido de mudança e o histórico ficam atrás do
-  // "Ver mais — mudar uma lei", no #tribunal-laws-details.
   const lawsList = byId("tribunal-laws-list");
   lawsList.replaceChildren();
   for (const law of tribunalData.laws) {
@@ -5951,41 +5798,6 @@ function renderTribunal() {
     item.append(title);
     lawsList.append(item);
   }
-  const lawsDetails = byId("tribunal-laws-details");
-  if (lawsDetails) {
-    lawsDetails.replaceChildren();
-    for (const law of tribunalData.laws) {
-      const status = tribunalLawStatus(law, today);
-      const item = document.createElement("li");
-      item.className = "tribunal-law";
-      const title = document.createElement("strong");
-      title.textContent = `⚖️ ${law.title}`;
-      const text = document.createElement("p");
-      text.textContent = law.text;
-      const meta = document.createElement("small");
-      meta.textContent = `${law.reason} · ${tribunalFormatDate(law.startDate)} a ${tribunalFormatDate(law.endDate)} · ${status === "ativa" ? "Em vigor" : status === "expirada" ? "Vencida" : "Ainda não começou"}`;
-      item.append(title, text, meta);
-      if (law.pendingChange) {
-        const pending = document.createElement("p");
-        pending.className = "tribunal-pending";
-        pending.textContent = `Mudança pedida em ${law.pendingChange.requestedAt.slice(0, 10)} por ${law.pendingChange.requestedBy || "você"} — motivo: ${law.pendingChange.reason || "sem motivo registrado"} — só vale depois de 24h de reflexão.`;
-        item.append(pending);
-      }
-      if (Array.isArray(law.history) && law.history.length) {
-        for (const entry of law.history) {
-          const historyLine = document.createElement("p");
-          historyLine.className = "tribunal-history-line";
-          historyLine.textContent = `Mudança aplicada em ${entry.appliedAt ? entry.appliedAt.slice(0, 10) : ""} — pedida por ${entry.requestedBy || "você"} em ${entry.requestedAt ? entry.requestedAt.slice(0, 10) : ""}: ${entry.reason || "sem motivo registrado"}`;
-          item.append(historyLine);
-        }
-      }
-      lawsDetails.append(item);
-    }
-  }
-  // Fase 22 — Tribunal enxuto: aqui ficam só os casos em andamento, no
-  // cartão enxuto (decisão, recorrer + motivo, dia do julgamento, se
-  // arquivou). Os casos julgados vivem no arquivo, no mesmo cartão
-  // enxuto. Os detalhes de cada caso ficam atrás do botão "Detalhes".
   const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today));
   const archivedCases = tribunalData.cases.filter((item) => tribunalIsArchived(item, today));
   const historyList = byId("tribunal-history-list");
@@ -5993,7 +5805,7 @@ function renderTribunal() {
   if (!openCases.length) {
     const empty = document.createElement("p");
     empty.className = "tribunal-empty";
-    empty.textContent = "Nenhum caso em andamento. Leve um caso à banca quando estiver em dúvida.";
+    empty.textContent = "Nenhum caso em andamento.";
     historyList.append(empty);
   }
   for (const caseRecord of [...openCases].reverse()) {
@@ -6005,188 +5817,13 @@ function renderTribunal() {
     if (!archivedCases.length) {
       const empty = document.createElement("p");
       empty.className = "tribunal-empty";
-      empty.textContent = "Nenhum caso arquivado ainda. Quando o veredito de um caso aparecer, ele vem para cá.";
+      empty.textContent = "Nenhum caso arquivado ainda.";
       archiveList.append(empty);
     }
-    // Fase 22 — o arquivo usa o mesmo cartão enxuto: decisão, recorrer +
-    // motivo, dia do julgamento e arquivado, com o selo da instância.
     for (const caseRecord of [...archivedCases].reverse()) {
       archiveList.append(tribunalMinimalCaseElement(caseRecord, today));
     }
   }
-  const breachesList = byId("tribunal-breaches-list");
-  breachesList.replaceChildren();
-  if (!tribunalData.breaches.length) {
-    const empty = document.createElement("p");
-    empty.className = "tribunal-empty";
-    empty.textContent = "Nenhum descumprimento registrado. Que bom — continue assim.";
-    breachesList.append(empty);
-  }
-  for (const breach of [...tribunalData.breaches].reverse()) {
-    const item = document.createElement("li");
-    item.className = "tribunal-case";
-    const head = document.createElement("strong");
-    head.textContent = `${breach.measureTitle} · até ${tribunalFormatDate(breach.dueDate)}${breach.done ? " · cumprida" : ""}`;
-    const desc = document.createElement("p");
-    desc.textContent = breach.what ? `O que aconteceu: ${breach.what}` : "Descumprimento registrado sem detalhes.";
-    item.append(head, desc);
-    if (!breach.done) {
-      const doneButton = document.createElement("button");
-      doneButton.className = "subtle-button";
-      doneButton.type = "button";
-      doneButton.textContent = "Marcar medida como cumprida";
-      doneButton.addEventListener("click", () => {
-        breach.done = true;
-        saveTribunalData();
-        renderTribunal();
-        showToast("Medida cumprida. Um passo de cada vez.", "success");
-      });
-      item.append(doneButton);
-    }
-    breachesList.append(item);
-  }
-  const hearingsList = byId("tribunal-hearings-list");
-  hearingsList.replaceChildren();
-  const hearings = [...tribunalData.hearings].sort((a, b) => (a.status === b.status ? a.hearingDate.localeCompare(b.hearingDate) : a.status === "aguardando" ? -1 : 1));
-  if (!hearings.length) {
-    const empty = document.createElement("p");
-    empty.className = "tribunal-empty";
-    empty.textContent = "Nenhuma audiência marcada. Quando você recorrer de um caso, a audiência aparece aqui.";
-    hearingsList.append(empty);
-  }
-  for (const hearing of hearings) {
-    const item = document.createElement("li");
-    item.className = "tribunal-case";
-    const daysLeft = tribunalHearingDaysLeft(hearing.hearingDate, today);
-    const countdown = hearing.status === "realizada" ? "realizada" : daysLeft === null ? "" : daysLeft > 1 ? `faltam ${daysLeft} dias` : daysLeft === 1 ? "falta 1 dia" : daysLeft === 0 ? "hoje" : `atrasada há ${-daysLeft} ${-daysLeft === 1 ? "dia" : "dias"}`;
-    const head = document.createElement("strong");
-    head.textContent = `Audiência · ${tribunalFormatDate(hearing.hearingDate)} — ${countdown}`;
-    const desc = document.createElement("p");
-    desc.textContent = hearing.caseDescription;
-    item.append(head, desc);
-    // Fase 22 — o detalhe da pauta (veredito em julgamento e argumento
-    // do recurso) fica atrás do botão "Detalhes", fechado por padrão.
-    const hearingMeta = document.createElement("div");
-    hearingMeta.className = "tribunal-case-details hidden";
-    const meta = document.createElement("p");
-    meta.className = "tribunal-reason";
-    meta.textContent = `Veredito em julgamento: ${tribunalVerdictLabel(hearing.originalVerdict)}. Argumento do recurso: ${hearing.argument}`;
-    hearingMeta.append(meta);
-    const hearingDetailsToggle = tribunalDetailsToggle("Detalhes");
-    tribunalWireDetailsToggle(hearingDetailsToggle, hearingMeta, "Detalhes");
-    item.append(hearingDetailsToggle, hearingMeta);
-    if (hearing.status === "realizada") {
-      const decisionToggle = tribunalDetailsToggle("Ver mais — decisão da audiência");
-      const decisionBox = document.createElement("div");
-      decisionBox.className = "tribunal-case-details hidden";
-      const decision = document.createElement("p");
-      decision.className = "tribunal-reason";
-      decision.textContent = `Decisão da audiência: ${tribunalVerdictLabel(hearing.decision === "mantido" ? hearing.originalVerdict : hearing.decision)}. ${hearing.reason || ""}`.trim();
-      decisionBox.append(decision);
-      if (hearing.externalReview) {
-        const external = document.createElement("p");
-        external.className = "tribunal-reason";
-        external.textContent = `Segunda opinião externa: ${hearing.externalReview}`;
-        decisionBox.append(external);
-      }
-      if (hearing.sources) {
-        const sources = document.createElement("p");
-        sources.className = "tribunal-reason";
-        sources.textContent = `Fontes consultadas: ${hearing.sources}`;
-        decisionBox.append(sources);
-      }
-      if (hearing.jury && Array.isArray(hearing.jury.votes) && hearing.jury.votes.length) {
-        decisionBox.append(tribunalJuryVotesElement(hearing.jury.votes));
-      }
-      tribunalWireDetailsToggle(decisionToggle, decisionBox, "Ver mais — decisão da audiência");
-      item.append(decisionToggle, decisionBox);
-    } else if (daysLeft !== null && daysLeft <= 0) {
-      const holdButton = document.createElement("button");
-      holdButton.className = "subtle-button";
-      holdButton.type = "button";
-      holdButton.textContent = "Realizar audiência";
-      holdButton.addEventListener("click", () => {
-        byId("tribunal-hearing-id").value = hearing.id;
-        const caseRecord = tribunalData.cases.find((item) => item.id === hearing.caseId);
-        tribunalCurrentJury = caseRecord ? tribunalJuryVotes(caseRecord, { ...tribunalCarContext(today), pastCases: tribunalData.cases }) : [];
-        const juryBox = byId("tribunal-jury-box");
-        if (juryBox) {
-          juryBox.classList.remove("hidden");
-          juryBox.replaceChildren();
-          const majority = tribunalMajorityVerdict(tribunalCurrentJury);
-          const title = document.createElement("strong");
-          title.textContent = `Júri sorteado — decisão por maioria: ${tribunalVerdictLabel(majority.verdict)}`;
-          juryBox.append(title, tribunalJuryVotesElement(tribunalCurrentJury));
-        }
-        const decisionSelect = byId("tribunal-hearing-decision");
-        const juryVerdict = tribunalMajorityVerdict(tribunalCurrentJury).verdict;
-        decisionSelect.value = juryVerdict === hearing.originalVerdict ? "mantido" : juryVerdict;
-        decisionSelect.disabled = true;
-        tribunalOpenTribunalSection("tribunal-hearing-form-toggle", "tribunal-hearing-form-details", "Ver menos — esconder o formulário da audiência");
-        byId("tribunal-hearing-form").scrollIntoView({ behavior: "smooth", block: "start" });
-        byId("tribunal-hearing-reason").focus();
-      });
-      item.append(holdButton);
-    }
-    hearingsList.append(item);
-  }
-  const reviewList = byId("tribunal-weekly-review-list");
-  if (reviewList) {
-    reviewList.replaceChildren();
-    const days = bemestarLast7Days(today);
-    const review = tribunalWeeklyReview(tribunalData.cases, days[0], days[days.length - 1]);
-    if (!review.cases.length) {
-      const empty = document.createElement("p");
-      empty.className = "tribunal-empty";
-      empty.textContent = "Nenhum caso julgado nesta semana. A revisão aparece aqui quando houver casos.";
-      reviewList.append(empty);
-    }
-    for (const item of [...review.cases].reverse()) {
-      const row = document.createElement("li");
-      row.className = "tribunal-case";
-      const head = document.createElement("strong");
-      head.textContent = `${tribunalTypeLabel(item.type)} · ${tribunalCaseDateLabel(item)} — ${tribunalVerdictDisplay(item, today).label}`;
-      const desc = document.createElement("p");
-      desc.textContent = item.description;
-      row.append(head, desc);
-      for (const flag of review.flags.filter((entry) => entry.caseId === item.id)) {
-        const flagLine = document.createElement("p");
-        flagLine.className = "tribunal-flag";
-        flagLine.textContent = `⚠️ Revisar: ${flag.reason}`;
-        row.append(flagLine);
-      }
-      reviewList.append(row);
-    }
-  }
-  if (!byId("tribunal-diary-date").value) byId("tribunal-diary-date").value = today;
-  const diaryList = byId("tribunal-diary-list");
-  if (diaryList) {
-    diaryList.replaceChildren();
-    const entries = tribunalDiarySearch(tribunalData.diary || [], tribunalDiarySearchQuery).slice(0, 10);
-    if (!entries.length) {
-      const empty = document.createElement("p");
-      empty.className = "tribunal-empty";
-      empty.textContent = tribunalDiarySearchQuery ? "Nenhuma anotação com essa busca." : "Nenhuma anotação ainda. Escreva hoje o que aconteceu — o Tribunal guarda para julgar com você.";
-      diaryList.append(empty);
-    }
-    const personaLabels = { todas: "Para o Tribunal", juiz: "Juiz", psicologo: "Psicólogo", consultor: "Consultor de Finanças" };
-    const kindLabels = { vontade: "Vontade", gatilho: "Gatilho", vitoria: "Vitória", deslize: "Deslize", gasto: "Gasto", estudo: "Estudo", relato: "Relato pós-situação", outro: "Outro" };
-    for (const entry of entries) {
-      const item = document.createElement("li");
-      item.className = "tribunal-case";
-      const head = document.createElement("strong");
-      head.textContent = `${tribunalFormatDate(entry.date)} · ${kindLabels[entry.kind] || "Outro"} · para ${personaLabels[entry.persona] || "o Tribunal"}`;
-      const text = document.createElement("p");
-      text.textContent = entry.text;
-      item.append(head, text);
-      diaryList.append(item);
-    }
-  }
-  // Fase 18 — Relato pós-situação: o formulário liga o relato a um caso
-  // já julgado (opcional) e a lista mostra os relatos mais recentes, com
-  // o que a tentação dizia e o que ele pensou para resistir.
-  // Fase 21 — a história ao Advogado também pode ser ligada a um caso
-  // em andamento: aí o caso avança do passo 1 para o passo 2.
   if (!byId("tribunal-story-date").value) byId("tribunal-story-date").value = today;
   const storyCaseSelect = byId("tribunal-story-case");
   if (storyCaseSelect) {
@@ -6200,63 +5837,6 @@ function renderTribunal() {
       option.value = caseRecord.id;
       option.textContent = `${tribunalTypeLabel(caseRecord.type)} · ${tribunalCaseDateLabel(caseRecord)} — ${caseRecord.description.slice(0, 40)}`;
       storyCaseSelect.append(option);
-    }
-  }
-  if (!byId("tribunal-report-date").value) byId("tribunal-report-date").value = today;
-  const reportCaseSelect = byId("tribunal-report-case");
-  if (reportCaseSelect) {
-    reportCaseSelect.replaceChildren();
-    const noneOption = document.createElement("option");
-    noneOption.value = "";
-    noneOption.textContent = "Nenhum caso";
-    reportCaseSelect.append(noneOption);
-    for (const caseRecord of [...tribunalData.cases].reverse().slice(0, 10)) {
-      const option = document.createElement("option");
-      option.value = caseRecord.id;
-      option.textContent = `${tribunalTypeLabel(caseRecord.type)} · ${tribunalCaseDateLabel(caseRecord)} — ${caseRecord.description.slice(0, 40)}`;
-      reportCaseSelect.append(option);
-    }
-  }
-  const reportsList = byId("tribunal-reports-list");
-  if (reportsList) {
-    reportsList.replaceChildren();
-    const reports = tribunalDiarySearch(tribunalData.diary || [], "").filter((item) => item && typeof item === "object" && item.kind === "relato").slice(0, 10);
-    if (!reports.length) {
-      const empty = document.createElement("p");
-      empty.className = "tribunal-empty";
-      empty.textContent = "Nenhum relato ainda. Quando acontecer alguma coisa — festa, vontade, gasto — conte aqui em poucos toques.";
-      reportsList.append(empty);
-    }
-    for (const report of reports) {
-      const item = document.createElement("li");
-      item.className = "tribunal-case";
-      const head = document.createElement("strong");
-      head.textContent = `${tribunalFormatDate(report.date)} · ${TRIBUNAL_REPORT_SITUATION_LABELS[report.situation] || "Outro"} · ${TRIBUNAL_REPORT_OUTCOME_LABELS[report.outcome] || "Outro"}`;
-      const text = document.createElement("p");
-      text.textContent = report.text;
-      item.append(head, text);
-      if (report.temptationSaid) {
-        const temptation = document.createElement("p");
-        temptation.className = "tribunal-temptation";
-        temptation.textContent = `A tentação dizia: "${report.temptationSaid}"`;
-        item.append(temptation);
-      }
-      if (report.resolveSaid) {
-        const resolve = document.createElement("p");
-        resolve.className = "tribunal-resolve";
-        resolve.textContent = `Você pensou para resistir: "${report.resolveSaid}"`;
-        item.append(resolve);
-      }
-      if (report.caseId) {
-        const linked = tribunalData.cases.find((caseRecord) => caseRecord.id === report.caseId);
-        if (linked) {
-          const link = document.createElement("p");
-          link.className = "tribunal-reason";
-          link.textContent = `Ligado ao caso: ${linked.description.slice(0, 80)}`;
-          item.append(link);
-        }
-      }
-      reportsList.append(item);
     }
   }
 }
@@ -7404,38 +6984,7 @@ byId("finance-back-to-central").addEventListener("click", () => showSection("cen
 byId("car-back-to-central").addEventListener("click", () => showSection("central"));
 byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));
 byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));
-byId("tribunal-ask-form").addEventListener("submit", submitTribunalAsk);
-byId("tribunal-case-form").addEventListener("submit", submitTribunalCase);
 byId("tribunal-story-form").addEventListener("submit", submitTribunalStory);
-byId("tribunal-diary-form").addEventListener("submit", submitTribunalDiary);
-byId("tribunal-report-form").addEventListener("submit", submitTribunalReport);
-for (const chip of document.querySelectorAll(".tribunal-report-chip")) chip.addEventListener("click", tribunalReportOutcomeChip);
-byId("tribunal-advogado-report-button").addEventListener("click", () => {
-  byId("tribunal-report-form").scrollIntoView({ behavior: "smooth", block: "start" });
-  byId("tribunal-report-type").focus();
-});
-byId("tribunal-advogado-case-button").addEventListener("click", () => {
-  byId("tribunal-case-form").scrollIntoView({ behavior: "smooth", block: "start" });
-  byId("tribunal-case-description").focus();
-});
-byId("tribunal-diary-search-button").addEventListener("click", () => {
-  tribunalDiarySearchQuery = byId("tribunal-diary-search").value.trim();
-  renderTribunal();
-});
-byId("tribunal-advogado").addEventListener("click", showTribunalAdvogado);
-byId("tribunal-breach-form").addEventListener("submit", submitTribunalBreach);
-byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
-byId("tribunal-law-change-form").addEventListener("submit", submitTribunalLawChange);
-byId("tribunal-apply-pending").addEventListener("click", applyTribunalPendingChanges);
-// Fase 21 — tela limpa: os blocos secundários do Tribunal ficam atrás
-// de botões "Ver mais", fechados por padrão.
-wireTribunalToggle("tribunal-law-change-toggle", "tribunal-law-change-details", "Ver menos — esconder a mudança de lei", "Ver mais — mudar uma lei");
-wireTribunalToggle("tribunal-weekly-review-toggle", "tribunal-weekly-review-details", "Ver menos — esconder a revisão semanal", "Ver mais — revisão semanal");
-wireTribunalToggle("tribunal-diary-toggle", "tribunal-diary-details", "Ver menos — esconder as anotações", "Ver mais — últimas anotações");
-wireTribunalToggle("tribunal-reports-toggle", "tribunal-reports-details", "Ver menos — esconder os relatos", "Ver mais — relatos recentes");
-wireTribunalToggle("tribunal-breaches-toggle", "tribunal-breaches-details", "Ver menos — esconder as medidas", "Ver mais — medidas em aberto");
-wireTribunalToggle("tribunal-hearing-form-toggle", "tribunal-hearing-form-details", "Ver menos — esconder o formulário da audiência", "Ver mais — realizar audiência");
-wireTribunalToggle("tribunal-archive-toggle", "tribunal-archive-details", "Ver menos — esconder o arquivo", "Ver mais — arquivo de casos julgados");
 byId("tribunal-sync-now").addEventListener("click", () => tribunalSyncNow({ manual: true }));
 byId("bemestar-checkin-form").addEventListener("submit", saveBemestarCheckin);
 byId("bemestar-trigger-form").addEventListener("submit", saveBemestarTrigger);

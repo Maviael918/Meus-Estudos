@@ -189,9 +189,9 @@ describe("sincronização na interface (Fase 12)", () => {
     expect(page).toContain('id="tribunal-sync-now"');
     expect(page).toContain("Sincronizar agora");
     expect(page).toContain("Só neste aparelho — entre na conta para sincronizar");
-    expect(page).toContain("sincronizam com a sua conta no Supabase");
-    expect(page).toContain("só você vê esses dados");
-    expect(page).toContain("Bem-estar continuam somente neste dispositivo");
+    expect(page).toContain("não é aconselhamento médico");
+    expect(page).not.toContain("sincronizam com a sua conta no Supabase");
+    expect(page).not.toContain("só você vê esses dados");
   });
 
   it("o app tem os textos de status, o envio com debounce e o envio ao fechar", () => {

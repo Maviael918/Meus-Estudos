@@ -227,17 +227,17 @@ describe("dados das audiências (Fase 13)", () => {
     expect(data.cases[0].appeal.outcome).toBe("condicoes");
   });
 
-  it("a pauta e o formulário de audiência existem na página", () => {
-    expect(page).toContain('id="tribunal-hearings-list"');
-    expect(page).toContain('id="tribunal-hearing-form"');
-    expect(page).toContain('id="tribunal-hearing-id"');
-    expect(page).toContain('id="tribunal-hearing-decision"');
-    expect(page).toContain('id="tribunal-hearing-reason"');
-    expect(page).toContain('id="tribunal-hearing-external"');
-    expect(page).toContain("PAUTA DE AUDIÊNCIAS");
-    expect(page).toContain("Realizar audiência");
+  it("a pauta e o formulário de audiência saíram da tela (Fase 23) — os dados continuam", () => {
+    expect(page).not.toContain('id="tribunal-hearings-list"');
+    expect(page).not.toContain('id="tribunal-hearing-form"');
+    expect(page).not.toContain('id="tribunal-hearing-id"');
+    expect(page).not.toContain('id="tribunal-hearing-decision"');
+    expect(page).not.toContain('id="tribunal-hearing-reason"');
+    expect(page).not.toContain('id="tribunal-hearing-external"');
+    expect(page).not.toContain("PAUTA DE AUDIÊNCIAS");
+    expect(page).not.toContain("Realizar audiência");
     expect(app).toContain("function submitTribunalHearing(");
-    expect(app).toContain('addEventListener("submit", submitTribunalHearing)');
+    expect(app).not.toContain('addEventListener("submit", submitTribunalHearing)');
   });
 });
 

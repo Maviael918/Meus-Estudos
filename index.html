@@ -470,177 +470,35 @@
             <div><p class="eyebrow">SUAS REGRAS, SEM NEGOCIAÇÃO NA HORA</p><h2 id="tribunal-title">Tribunal <span aria-hidden="true">⚖️</span></h2></div>
             <button class="subtle-button tribunal-back-button" id="tribunal-back-to-central" type="button">← <span>Central de Sistemas</span></button>
           </div>
-          <div class="tribunal-judge">
-            <img class="tribunal-judge-avatar" src="tribunal-juiz-avatar.webp" alt="Avatar do Juiz do Controle: uma juíza de desenho com toga preta segurando um martelo" width="96" height="96">
-            <p><strong>Banca do Tribunal</strong> — “Ninguém é 100% o próprio juiz. Aqui decidem três: o Juiz aplica a lei que você escreveu, o Psicólogo olha o gatilho e o momento, e o Consultor olha o dinheiro. Antes do veredito, o Advogado lê o seu diário e os relatos e apresenta uma análise — a banca decide ouvindo a análise. O veredito só aparece amanhã, com a cabeça fria.”</p>
-          </div>
-          <p class="bemestar-privacy-note">As leis, os casos e os recursos do Tribunal sincronizam com a sua conta no Supabase, para o celular e o PC mostrarem o mesmo Tribunal — só você vê esses dados, pela sua conta. Os dados de Bem-estar continuam somente neste dispositivo e nunca são enviados. O tribunal é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS/serviço de saúde da sua cidade. Se você bebe muito todos os dias, converse com um profissional de saúde antes de cortar de uma vez.</p>
+          <p class="tribunal-safety">O tribunal é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS.</p>
           <div class="tribunal-sync" id="tribunal-sync">
             <p class="tribunal-sync-status" id="tribunal-sync-status" aria-live="polite">Só neste aparelho — entre na conta para sincronizar</p>
             <button class="subtle-button" id="tribunal-sync-now" type="button">Sincronizar agora</button>
           </div>
-            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-advogado-title">
-              <p class="eyebrow">DEFESA</p><h3 id="tribunal-advogado-title">O Advogado</h3>
-              <p class="bemestar-card-note">Um só advogado, de verdade: ele lê o seu diário e os seus relatos e apresenta uma análise sóbria — o que os registros mostram, o que a lei diz e a recomendação. Ele aconselha; quem decide é a banca de 3. O veredito só aparece amanhã, com a cabeça fria.</p>
-              <div class="tribunal-advogado-analysis" id="tribunal-advogado-analysis" aria-live="polite"></div>
-              <div class="bemestar-form-actions"><button class="primary-button" id="tribunal-advogado-report-button" type="button">Relatar o que aconteceu</button><button class="subtle-button" id="tribunal-advogado-case-button" type="button">Levar um caso à banca</button></div>
-              <h4 class="bemestar-subheading">Contar minha história ao Advogado</h4>
-              <p class="bemestar-card-note">Conte o que aconteceu, com as suas palavras — o Advogado cita a sua história na análise, antes da banca decidir. Se a história for sobre um caso em andamento, ligue ao caso para ele avançar para a análise.</p>
-              <form class="bemestar-form" id="tribunal-story-form">
-                <label class="bemestar-wide-field">Sua história<textarea id="tribunal-story-text" maxlength="280" rows="2" placeholder="Ex.: Na festa de sábado, todo mundo estava bebendo e eu fiquei com vontade forte, mas saí mais cedo." required></textarea></label>
-                <label>O que foi?<select id="tribunal-story-type"><option value="festa">Festa / encontro</option><option value="vontade">Vontade forte</option><option value="gasto">Gasto por impulso</option><option value="estudo">Deslize no estudo</option><option value="outro">Outro</option></select></label>
-                <label>Quando<input id="tribunal-story-date" type="date"></label>
-                <label>Sobre qual caso? (opcional)<select id="tribunal-story-case"><option value="">Nenhum caso — só para o Advogado lembrar</option></select></label>
-                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Contar ao Advogado</button></div>
-              </form>
-              <p class="bemestar-status" id="tribunal-story-status" aria-live="polite"></p>
-            </section>
-          <div class="bemestar-grid">
-            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-laws-title">
-              <p class="eyebrow">CONSTITUIÇÃO PESSOAL</p><h3 id="tribunal-laws-title">As leis em vigor</h3>
-              <ul class="tribunal-laws" id="tribunal-laws-list"></ul>
-              <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-law-change-toggle" type="button" aria-expanded="false" aria-controls="tribunal-law-change-details">Ver mais — mudar uma lei</button></div>
-              <div id="tribunal-law-change-details" class="hidden">
-              <h4 class="bemestar-subheading">Mudar uma lei</h4>
-              <p class="bemestar-card-note">Mudar uma lei na hora da vontade seria trapacear você mesmo. O pedido fica registrado — com motivo, quem pediu e quando — e só vale depois de 24h de reflexão. O histórico das mudanças fica visível abaixo da lei.</p>
-              <ul class="tribunal-laws" id="tribunal-laws-details"></ul>
-              <form class="bemestar-form" id="tribunal-law-change-form">
-                <label>Lei<select id="tribunal-law-change-id"><option value="lei-alcool-zero-1ano">Lei do álcool zero</option></select></label>
-                <label>Nova data de fim<input id="tribunal-law-change-end" type="date"></label>
-                <label class="bemestar-wide-field">Novo texto da lei (opcional)<textarea id="tribunal-law-change-text" maxlength="280" rows="2" placeholder="Ex.: Nenhuma bebida alcoólica, nem para degustar."></textarea></label>
-                <label class="bemestar-wide-field">Motivo da mudança (obrigatório)<textarea id="tribunal-law-change-reason" maxlength="280" rows="2" placeholder="Ex.: Quero encurtar a lei porque me sinto pronto para testar um copo em festa — sei que é arriscado." required></textarea></label>
-                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Pedir mudança da lei</button><button class="subtle-button" id="tribunal-apply-pending" type="button">Aplicar mudanças que completaram 24h</button></div>
-              </form>
-              </div>
-            </section>
-            <section class="panel bemestar-card" aria-labelledby="tribunal-ask-title">
-              <p class="eyebrow">PERGUNTAR AO JUIZ</p><h3 id="tribunal-ask-title">Uma dúvida rápida</h3>
-              <p class="bemestar-card-note">Pergunte em palavras suas — sobre bebida, finanças ou estudos — e o juiz responde na hora, usando o banco de causas e os casos que ele já julgou.</p>
-              <form class="bemestar-form" id="tribunal-ask-form">
-                <label class="bemestar-wide-field">Sua pergunta<textarea id="tribunal-ask-question" maxlength="280" rows="2" placeholder="Ex.: Posso usar vinho como tempero?" required></textarea></label>
-                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Perguntar ao juiz</button></div>
-              </form>
-              <div class="tribunal-verdict hidden" id="tribunal-ask-answer" aria-live="polite"><strong id="tribunal-ask-answer-title"></strong><p id="tribunal-ask-answer-reason"></p><p class="tribunal-ask-suggestion hidden" id="tribunal-ask-answer-suggestion"></p><div class="bemestar-form-actions"><button class="subtle-button hidden" id="tribunal-ask-to-case" type="button">Levar ao tribunal como caso</button></div></div>
-            </section>
-            <section class="panel bemestar-card" aria-labelledby="tribunal-case-title">
-              <p class="eyebrow">LEVAR AO TRIBUNAL</p><h3 id="tribunal-case-title">Um caso para a banca</h3>
-              <p class="bemestar-card-note">Em dúvida? Leve ao tribunal antes de decidir. A banca de 3 vota depois de ouvir a análise do Advogado, que lê o seu diário e os relatos, e o veredito só aparece amanhã, com a cabeça fria. O veredito não move dinheiro nem cria gasto — só decide.</p>
-              <form class="bemestar-form" id="tribunal-case-form">
-                <label>Tipo do caso<select id="tribunal-case-type"><option value="carro">Compra do carro</option><option value="alcool">Álcool</option><option value="financas">Finanças</option><option value="saude">Saúde</option><option value="outro">Outro</option></select></label>
-                <label>Valor em R$ (quando tiver)<input id="tribunal-case-amount" type="number" min="0" step="0.01" placeholder="0,00"></label>
-                <label class="bemestar-wide-field">Descreva o caso<textarea id="tribunal-case-description" maxlength="280" rows="2" placeholder="Ex.: Trocar os pneus por R$ 480,00 — está na dúvida?" required></textarea></label>
-                <label class="bemestar-wide-field">Por que deveria ser permitido?<textarea id="tribunal-case-for" maxlength="280" rows="2" placeholder="Ex.: Os pneus estão gastos e o carro é ferramenta de trabalho." required></textarea></label>
-                <label class="bemestar-wide-field">Por que deveria ser negado?<textarea id="tribunal-case-against" maxlength="280" rows="2" placeholder="Ex.: O gasto estoura a cota do mês e dá para esperar mais um mês." required></textarea></label>
-                <label>Risco para a saúde (0–3)<select id="tribunal-criteria-saude"><option value="0">0 · Nenhum</option><option value="1">1 · Baixo</option><option value="2">2 · Médio</option><option value="3">3 · Alto</option></select></label>
-                <label>Custo (0–3)<select id="tribunal-criteria-custo"><option value="0">0 · Nenhum</option><option value="1">1 · Baixo</option><option value="2">2 · Médio</option><option value="3">3 · Alto</option></select></label>
-                <label>Gatilho envolvido (0–3)<select id="tribunal-criteria-gatilho"><option value="0">0 · Nenhum</option><option value="1">1 · Leve</option><option value="2">2 · Forte</option><option value="3">3 · Muito forte</option></select></label>
-                <label>Urgência (0–3)<select id="tribunal-criteria-urgencia"><option value="0">0 · Pode esperar</option><option value="1">1 · Baixa</option><option value="2">2 · Média</option><option value="3">3 · Alta</option></select></label>
-                <label class="bemestar-wide-field">Pessoa de confiança (opcional, só o nome)<input id="tribunal-case-trusted" maxlength="80" placeholder="Ex.: Maria"></label>
-                <label class="bemestar-routine"><input type="checkbox" id="tribunal-case-blind"> Julgar às cegas — ver o caso como se fosse de outra pessoa</label>
-                <label>Seu veredito às cegas<select id="tribunal-case-blind-verdict"><option value="">Escolha depois de ler o caso às cegas</option><option value="permitido">Permitido</option><option value="condicoes">Permitido com condições</option><option value="negado">Negado</option></select></label>
-                <label class="bemestar-wide-field">Justificativa da diferença (só se o veredito for diferente dos casos parecidos)<textarea id="tribunal-case-coherence" maxlength="280" rows="2" placeholder="Ex.: Desta vez a situação mudou porque…"></textarea></label>
-                <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-advogado" type="button">Ouvir o Advogado</button><button class="primary-button" type="submit">Pedir o veredito</button></div>
-              </form>
-              <div class="tribunal-verdict hidden" id="tribunal-verdict" aria-live="polite"><strong id="tribunal-verdict-title"></strong><p id="tribunal-verdict-reason"></p><p class="tribunal-advogado hidden" id="tribunal-verdict-advogado"></p><p class="tribunal-safety">O Advogado aconselha com base nos seus registros; quem decide é a banca de 3. O veredito final pesa a saúde e as leis que você escreveu.</p><p class="tribunal-reason hidden" id="tribunal-verdict-blind"></p><p class="tribunal-reason hidden" id="tribunal-verdict-coherence"></p><p class="tribunal-reason hidden" id="tribunal-verdict-diary"></p></div>
-            </section>
-            <section class="panel bemestar-card" aria-labelledby="tribunal-breach-title">
-              <p class="eyebrow">DESCUMPRI A LEI</p><h3 id="tribunal-breach-title">Registrar e voltar</h3>
-              <p class="bemestar-card-note">Sem bronca e sem perder ponto: o juiz determina uma medida construtiva para te ajudar a voltar — 3 dias de tarefas de saúde, uma reunião do AA ou ligar para alguém de confiança.</p>
-              <form class="bemestar-form" id="tribunal-breach-form">
-                <label>Qual lei<select id="tribunal-breach-law"><option value="lei-alcool-zero-1ano">Lei do álcool zero</option></select></label>
-                <label class="bemestar-wide-field">O que aconteceu (opcional, poucas palavras)<textarea id="tribunal-breach-what" maxlength="280" rows="2" placeholder="Ex.: Bebi numa festa."></textarea></label>
-                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Registrar descumprimento</button></div>
-              </form>
-              <h4 class="bemestar-subheading">Medidas em aberto</h4>
-              <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-breaches-toggle" type="button" aria-expanded="false" aria-controls="tribunal-breaches-details">Ver mais — medidas em aberto</button></div>
-              <div id="tribunal-breaches-details" class="hidden">
-              <ul class="tribunal-history" id="tribunal-breaches-list"></ul>
-              </div>
-            </section>
-            <section class="panel bemestar-card" aria-labelledby="tribunal-history-title">
-              <p class="eyebrow">JURISPRUDÊNCIA</p><h3 id="tribunal-history-title">Casos em andamento</h3>
-              <p class="bemestar-card-note">Só o essencial por caso: a decisão do juiz, o botão de recorrer com o motivo, o dia do julgamento e se arquivou ou não. Os detalhes ficam atrás do botão Detalhes do caso.</p>
-              <ul class="tribunal-history" id="tribunal-history-list"></ul>
-            </section>
-            <section class="panel bemestar-card" aria-labelledby="tribunal-archive-title">
-              <p class="eyebrow">ARQUIVO</p><h3 id="tribunal-archive-title">Arquivo — casos julgados</h3>
-              <p class="bemestar-card-note">Quando o veredito aparece, o caso vem para o arquivo e não reabre na 1ª instância. O único movimento é o recurso: com o motivo escrito, o caso vai à 2ª instância e, depois, à 3ª — que é a última: trânsito em julgado, decisão final.</p>
-              <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-archive-toggle" type="button" aria-expanded="false" aria-controls="tribunal-archive-details">Ver mais — arquivo de casos julgados</button></div>
-              <div id="tribunal-archive-details" class="hidden">
-              <ul class="tribunal-history" id="tribunal-archive-list"></ul>
-              </div>
-            </section>
-            <section class="panel bemestar-card" aria-labelledby="tribunal-hearings-title">
-              <p class="eyebrow">PAUTA DE AUDIÊNCIAS</p><h3 id="tribunal-hearings-title">Audiências marcadas</h3>
-              <p class="bemestar-card-note">Recorreu? A audiência é marcada em até 3 dias úteis. Quem decide é um júri sorteado de 5 — o disciplinado, o cauteloso, o amigo, o contador e quem já passou pelo mesmo — por maioria. O veredito fica suspenso até a decisão final — que vira precedente e ensina o tribunal.</p>
-              <ul class="tribunal-history" id="tribunal-hearings-list"></ul>
-              <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-hearing-form-toggle" type="button" aria-expanded="false" aria-controls="tribunal-hearing-form-details">Ver mais — realizar audiência</button></div>
-              <div id="tribunal-hearing-form-details" class="hidden">
-              <h4 class="bemestar-subheading">Realizar audiência</h4>
-              <div class="tribunal-verdict hidden" id="tribunal-jury-box" aria-live="polite"></div>
-              <form class="bemestar-form" id="tribunal-hearing-form">
-                <input id="tribunal-hearing-id" type="hidden">
-                <label>Decisão da audiência<select id="tribunal-hearing-decision"><option value="mantido">Manter o veredito</option><option value="condicoes">Mudar para permitido com condições</option><option value="permitido">Mudar para permitido</option></select></label>
-                <label class="bemestar-wide-field">Motivo da decisão<textarea id="tribunal-hearing-reason" maxlength="400" rows="2" placeholder="Por que a decisão final é essa?" required></textarea></label>
-                <label class="bemestar-wide-field">Segunda opinião externa (opcional)<textarea id="tribunal-hearing-external" maxlength="400" rows="2" placeholder="Se houve segunda opinião externa, resuma aqui o que foi dito."></textarea></label>
-                <label class="bemestar-wide-field">Fontes consultadas (opcional)<textarea id="tribunal-hearing-sources" maxlength="400" rows="2" placeholder="Ex.: AA — aa.org.br; cartilha de saúde; orientação do contador. Anote só fontes reais que foram consultadas."></textarea></label>
-                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Registrar decisão da audiência</button></div>
-              </form>
-              </div>
-              <p class="bemestar-status" id="tribunal-hearing-status" aria-live="polite"></p>
-            </section>
-            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-weekly-review-title">
-              <p class="eyebrow">REVISÃO SEMANAL</p><h3 id="tribunal-weekly-review-title">Revisão semanal do Tribunal</h3>
-              <p class="bemestar-card-note">Os casos julgados nesta semana, com marcação automática do que vale revisar com alguém de confiança: vereditos diferentes dos casos parecidos e casos permitidos apesar da pontuação alta por critérios. Sem bronca — é só um olhar de fora.</p>
-              <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-weekly-review-toggle" type="button" aria-expanded="false" aria-controls="tribunal-weekly-review-details">Ver mais — revisão semanal</button></div>
-              <div id="tribunal-weekly-review-details" class="hidden">
-              <ul class="tribunal-history" id="tribunal-weekly-review-list"></ul>
-              </div>
-            </section>
-            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-diary-title">
-              <p class="eyebrow">DIÁRIO DO TRIBUNAL</p><h3 id="tribunal-diary-title">Diário — alimente o Tribunal</h3>
-              <p class="bemestar-card-note">Escreva todo dia, em poucas linhas, o que aconteceu — vontade, gatilho, vitória, deslize, gasto, estudo — e escolha para quem a anotação é. O Advogado usa o diário na hora de julgar: ele cita os seus relatos, o psicólogo aponta os gatilhos que se repetem, o juiz usa os casos passados. O diário sincroniza com a sua conta no Supabase, na mesma tabela do Tribunal (tribunal_sync) — só você vê, pelo seu login, e funciona só neste aparelho quando não há conta ou conexão. Os registros de Bem-estar continuam somente neste dispositivo e nunca entram no diário.</p>
-              <form class="bemestar-form" id="tribunal-diary-form">
-                <label class="bemestar-wide-field">O que aconteceu hoje?<textarea id="tribunal-diary-text" maxlength="280" rows="2" placeholder="Ex.: Na festa de ontem senti vontade forte de beber, mas saí mais cedo." required></textarea></label>
-                <label>Data<input id="tribunal-diary-date" type="date"></label>
-                <label>Para quem<select id="tribunal-diary-persona"><option value="todas">Para o Tribunal</option><option value="juiz">Juiz</option><option value="psicologo">Psicólogo</option><option value="consultor">Consultor de Finanças</option></select></label>
-                <label>O que é<select id="tribunal-diary-kind"><option value="vontade">Vontade</option><option value="gatilho">Gatilho</option><option value="vitoria">Vitória</option><option value="deslize">Deslize</option><option value="gasto">Gasto</option><option value="estudo">Estudo</option><option value="outro">Outro</option></select></label>
-                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Anotar no diário</button></div>
-              </form>
-              <h4 class="bemestar-subheading">Últimas anotações</h4>
-              <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-diary-toggle" type="button" aria-expanded="false" aria-controls="tribunal-diary-details">Ver mais — últimas anotações</button></div>
-              <div id="tribunal-diary-details" class="hidden">
-              <div class="bemestar-form-actions"><input class="auth-input" id="tribunal-diary-search" maxlength="80" placeholder="Buscar por palavra ou data (AAAA-MM-DD)"><button class="subtle-button" id="tribunal-diary-search-button" type="button">Buscar no diário</button></div>
-              <ul class="tribunal-history" id="tribunal-diary-list"></ul>
-              </div>
-            </section>
-            <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-report-title">
-              <p class="eyebrow">DEPOIS QUE ACONTECEU</p><h3 id="tribunal-report-title">Relatar o que aconteceu</h3>
-              <p class="bemestar-card-note">A situação já passou — festa, vontade, gasto, deslize no estudo. Conte em poucos toques: o que foi, o que a tentação dizia, o que você pensou para resistir e como terminou. O relato vira diário do Tribunal e sincroniza como o resto, na mesma tabela tribunal_sync — só você vê, pelo seu login. O Advogado cita o relato depois, com as suas palavras. Não é obrigatório, não tira ponto, e os registros de Bem-estar continuam somente neste dispositivo e nunca entram aqui.</p>
-              <form class="bemestar-form" id="tribunal-report-form">
-                <label>O que foi?<select id="tribunal-report-type"><option value="">Escolha…</option><option value="festa">Festa / encontro</option><option value="vontade">Vontade forte</option><option value="gasto">Gasto por impulso</option><option value="estudo">Deslize no estudo</option><option value="outro">Outro</option></select></label>
-                <label>Quando<input id="tribunal-report-date" type="date"></label>
-                <label class="bemestar-wide-field">O que aconteceu (opcional, poucas palavras)<textarea id="tribunal-report-what" maxlength="140" rows="2" placeholder="Ex.: Festa na casa do João, cerveja na mesa o tempo todo."></textarea></label>
-                <label>Onde (opcional)<input id="tribunal-report-where" maxlength="80" placeholder="Ex.: Casa do João"></label>
-                <label class="bemestar-wide-field">O que a tentação dizia (opcional)<textarea id="tribunal-report-temptation" maxlength="140" rows="2" placeholder="Ex.: A vontade veio forte quando vi a cerveja na mesa."></textarea></label>
-                <label class="bemestar-wide-field">O que você pensou para resistir (opcional)<textarea id="tribunal-report-resolve" maxlength="140" rows="2" placeholder="Ex.: Lembrei dos 30 dias sem beber e saí mais cedo."></textarea></label>
-                <fieldset class="tribunal-report-outcomes"><legend>Como terminou?</legend>
-                  <button class="tribunal-report-chip" id="tribunal-report-outcome-resisti" data-outcome="resisti" type="button" aria-pressed="false">💪 Resisti</button>
-                  <button class="tribunal-report-chip" id="tribunal-report-outcome-cedi" data-outcome="cedi" type="button" aria-pressed="false">😔 Cedi</button>
-                  <button class="tribunal-report-chip" id="tribunal-report-outcome-meio-termo" data-outcome="meio-termo" type="button" aria-pressed="false">🤝 Meio-termo</button>
-                </fieldset>
-                <input id="tribunal-report-outcome" type="hidden" value="">
-                <label>Ligado a qual caso? (opcional)<select id="tribunal-report-case"><option value="">Nenhum caso</option></select></label>
-                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Salvar relato</button></div>
-              </form>
-              <p class="bemestar-status" id="tribunal-report-status" aria-live="polite"></p>
-              <h4 class="bemestar-subheading">Relatos recentes</h4>
-              <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-reports-toggle" type="button" aria-expanded="false" aria-controls="tribunal-reports-details">Ver mais — relatos recentes</button></div>
-              <div id="tribunal-reports-details" class="hidden">
-              <ul class="tribunal-history" id="tribunal-reports-list"></ul>
-              </div>
-            </section>
-          </div>
+          <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-laws-title">
+            <p class="eyebrow">CONSTITUIÇÃO PESSOAL</p><h3 id="tribunal-laws-title">As leis em vigor</h3>
+            <ul class="tribunal-laws" id="tribunal-laws-list"></ul>
+          </section>
+          <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-cases-title">
+            <p class="eyebrow">CAUSAS</p><h3 id="tribunal-cases-title">Causas</h3>
+            <h4 class="bemestar-subheading">Em andamento</h4>
+            <ul class="tribunal-history" id="tribunal-history-list"></ul>
+            <h4 class="bemestar-subheading">Arquivo</h4>
+            <ul class="tribunal-history" id="tribunal-archive-list"></ul>
+          </section>
+          <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-advogado-title">
+            <p class="eyebrow">DEFESA</p><h3 id="tribunal-advogado-title">O Advogado</h3>
+            <div class="tribunal-advogado-analysis" id="tribunal-advogado-analysis" aria-live="polite"></div>
+            <h4 class="bemestar-subheading">Contar minha história ao Advogado</h4>
+            <form class="bemestar-form" id="tribunal-story-form">
+              <label class="bemestar-wide-field">Sua história<textarea id="tribunal-story-text" maxlength="280" rows="2" placeholder="Ex.: Na festa de sábado, todo mundo estava bebendo e eu fiquei com vontade forte, mas saí mais cedo." required></textarea></label>
+              <label>O que foi?<select id="tribunal-story-type"><option value="festa">Festa / encontro</option><option value="vontade">Vontade forte</option><option value="gasto">Gasto por impulso</option><option value="estudo">Deslize no estudo</option><option value="outro">Outro</option></select></label>
+              <label>Quando<input id="tribunal-story-date" type="date"></label>
+              <label>Sobre qual caso? (opcional)<select id="tribunal-story-case"><option value="">Nenhum caso — só para o Advogado lembrar</option></select></label>
+              <div class="bemestar-form-actions"><button class="primary-button" type="submit">Contar ao Advogado</button></div>
+            </form>
+            <p class="bemestar-status" id="tribunal-story-status" aria-live="polite"></p>
+          </section>
         </section>
         <section class="finance-system" id="financas" aria-labelledby="finance-system-title">
           <div class="section-heading finance-system-heading">

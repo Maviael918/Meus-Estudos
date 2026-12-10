@@ -471,23 +471,18 @@ describe("dados da Fase 15 viajam na mesma chave (Fase 15)", () => {
 });
 
 describe("a página da Fase 15", () => {
-  it("o formulário do caso pede os dois lados, os critérios, a testemunha e o modo às cegas", () => {
-    expect(page).toContain('id="tribunal-case-for"');
-    expect(page).toContain('id="tribunal-case-against"');
-    expect(page).toContain('id="tribunal-criteria-saude"');
-    expect(page).toContain('id="tribunal-criteria-custo"');
-    expect(page).toContain('id="tribunal-criteria-gatilho"');
-    expect(page).toContain('id="tribunal-criteria-urgencia"');
-    expect(page).toContain('id="tribunal-case-trusted"');
-    expect(page).toContain('id="tribunal-case-blind"');
-    expect(page).toContain('id="tribunal-case-blind-verdict"');
-    expect(page).toContain('id="tribunal-case-coherence"');
-    expect(page).toContain('id="tribunal-advogado"');
-    expect(page).toContain("Ouvir o Advogado");
-    expect(page).toContain('id="tribunal-verdict-advogado"');
-    expect(page).toContain("O Advogado aconselha com base nos seus registros");
-    expect(page).toContain('id="tribunal-verdict-blind"');
-    expect(page).toContain('id="tribunal-verdict-coherence"');
+  it("o formulário do caso saiu da tela (Fase 23) — a lógica de julgar continua", () => {
+    for (const id of [
+      "tribunal-case-for", "tribunal-case-against", "tribunal-criteria-saude",
+      "tribunal-criteria-custo", "tribunal-criteria-gatilho", "tribunal-criteria-urgencia",
+      "tribunal-case-trusted", "tribunal-case-blind", "tribunal-case-blind-verdict",
+      "tribunal-case-coherence", "tribunal-advogado", "tribunal-verdict-advogado",
+      "tribunal-verdict-blind", "tribunal-verdict-coherence"
+    ]) {
+      expect(page).not.toContain(`id="${id}"`);
+    }
+    expect(page).not.toContain("Ouvir o Advogado");
+    expect(page).not.toContain("O Advogado aconselha com base nos seus registros");
     expect(app).toContain("function showTribunalAdvogado(");
     expect(app).toContain("function tribunalAdvogadoAnalise(");
     expect(app).toContain("function tribunalBenchJudge(");
@@ -495,24 +490,24 @@ describe("a página da Fase 15", () => {
     expect(app).toContain("function tribunalIsVerdictRevealed(");
   });
 
-  it("a mudança de lei pede motivo, a audiência tem fontes e júri, e existe a revisão semanal", () => {
-    expect(page).toContain('id="tribunal-law-change-reason"');
-    expect(page).toContain("Motivo da mudança (obrigatório)");
-    expect(page).toContain('id="tribunal-hearing-sources"');
-    expect(page).toContain("Fontes consultadas");
-    expect(page).toContain('id="tribunal-jury-box"');
-    expect(app).toContain("Júri sorteado");
-    expect(page).toContain('id="tribunal-weekly-review-list"');
-    expect(page).toContain("REVISÃO SEMANAL");
+  it("mudar a lei, a audiência e a revisão semanal saíram da tela (Fase 23) — a lógica continua", () => {
+    expect(page).not.toContain('id="tribunal-law-change-reason"');
+    expect(page).not.toContain("Motivo da mudança (obrigatório)");
+    expect(page).not.toContain('id="tribunal-hearing-sources"');
+    expect(page).not.toContain("Fontes consultadas");
+    expect(page).not.toContain('id="tribunal-jury-box"');
+    expect(page).not.toContain('id="tribunal-weekly-review-list"');
+    expect(page).not.toContain("REVISÃO SEMANAL");
+    expect(page).not.toContain("Banca do Tribunal");
     expect(app).toContain("function tribunalJuryVotes(");
     expect(app).toContain("function tribunalWeeklyReview(");
     expect(app).toContain("function tribunalHearingDecisionLine(");
     expect(app).toContain('const TRIBUNAL_STORAGE_KEY = "meus-estudos-tribunal-v1"');
-    expect(page).toContain("Banca do Tribunal");
   });
 
   it("ainda não há perda de ponto nem bronca no Tribunal", () => {
-    expect(page).toContain("Sem bronca");
+    expect(app).toContain("Sem bronca");
     expect(app).toContain("nenhum veredito move");
+    expect(page).not.toContain("Sem bronca");
   });
 });

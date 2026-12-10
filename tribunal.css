@@ -45,57 +45,6 @@
   margin-bottom: 14px;
 }
 
-.tribunal-judge {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  margin: 0 0 14px;
-  padding: 12px 14px;
-  border: 1px solid #e0e6df;
-  border-radius: 10px;
-  background: #f8f6ec;
-  color: #4c4a33;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.tribunal-judge p {
-  margin: 0;
-}
-
-.tribunal-judge-avatar {
-  flex: none;
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  border: 3px solid #d8cfae;
-  object-fit: cover;
-  background: #f1ecd8;
-}
-
-.tribunal-ask-suggestion {
-  margin: 6px 0 0;
-  color: #47594a;
-  font-size: 11px;
-  line-height: 1.55;
-}
-
-.tribunal-ask-suggestion.hidden {
-  display: none;
-}
-
-#tribunal-ask-to-case {
-  min-height: 48px;
-  margin-top: 10px;
-}
-
-@media (max-width: 520px) {
-  .tribunal-judge-avatar {
-    width: 72px;
-    height: 72px;
-  }
-}
-
 .tribunal-laws,
 .tribunal-history {
   display: grid;
@@ -129,22 +78,6 @@
   line-height: 1.55;
 }
 
-.tribunal-law small {
-  display: block;
-  margin-top: 6px;
-  color: #879188;
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.tribunal-pending {
-  color: #8a6d2b !important;
-}
-
-.tribunal-history-line {
-  color: #879188 !important;
-}
-
 .tribunal-advogado {
   color: #314438 !important;
 }
@@ -164,53 +97,9 @@
   line-height: 1.55;
 }
 
-.tribunal-temptation {
-  color: #66736a !important;
-  font-style: italic;
-}
-
-.tribunal-resolve {
-  color: #4f8057 !important;
-}
-
 .tribunal-safety {
   color: #879188 !important;
   font-size: 10px !important;
-}
-
-.tribunal-votes {
-  display: grid;
-  gap: 6px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.tribunal-votes li {
-  padding: 8px 10px;
-  border: 1px solid #e5ede3;
-  border-radius: 7px;
-  background: #fbfcfa;
-  color: #66736a;
-  font-size: 11px;
-  line-height: 1.55;
-}
-
-.tribunal-flag {
-  color: #8a6d2b !important;
-}
-
-#tribunal-advogado {
-  min-height: 48px;
-}
-
-#tribunal-jury-box {
-  margin-bottom: 12px;
-}
-
-#tribunal-jury-box strong {
-  display: block;
-  margin-bottom: 8px;
 }
 
 .tribunal-reason {
@@ -222,26 +111,6 @@
   color: #879188;
   font-size: 11px;
   line-height: 1.5;
-}
-
-.tribunal-verdict {
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px solid #b8d8bc;
-  border-radius: 9px;
-  background: #f3faf1;
-}
-
-.tribunal-verdict strong {
-  color: #356d40;
-  font-size: 13px;
-}
-
-.tribunal-verdict p {
-  margin: 6px 0 0;
-  color: #47594a;
-  font-size: 11px;
-  line-height: 1.55;
 }
 
 .tribunal-case .subtle-button {
@@ -268,77 +137,6 @@
   }
 }
 
-.tribunal-report-outcomes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.tribunal-report-outcomes legend {
-  margin-bottom: 6px;
-  color: #66746a;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.tribunal-report-chip {
-  flex: 1 1 30%;
-  min-width: 96px;
-  min-height: 48px;
-  padding: 8px 10px;
-  border: 1px solid #e0e6df;
-  border-radius: 9px;
-  background: #fbfcfa;
-  color: #435248;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.tribunal-report-chip[aria-pressed="true"] {
-  border-color: #b9d1bb;
-  background: #edf5eb;
-  color: #356d40;
-  font-weight: 700;
-}
-
-/* Fase 21 — Tribunal de verdade: 3 passos do caso, selo da instância,
-   revisão da sentença e arquivo. Mobile-first, alvos de toque de no
-   mínimo 48px; os detalhes vivem atrás de botões "Ver mais", fechados
-   por padrão. */
-.tribunal-step {
-  color: #314438 !important;
-  font-weight: 700;
-}
-
-.tribunal-instance-badge {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 3px 9px;
-  border: 1px solid #d8cfae;
-  border-radius: 20px;
-  background: #f8f6ec;
-  color: #4c4a33;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.tribunal-details-toggle {
-  min-height: 48px;
-  margin-top: 10px;
-}
-
-.tribunal-case-details {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px dashed #e0e6df;
-}
-
-.tribunal-review-box,
-.tribunal-instance-box,
 .tribunal-appeal-box {
   display: grid;
   gap: 6px;
@@ -349,17 +147,12 @@
   background: #fbfcfa;
 }
 
-.tribunal-review-box label,
-.tribunal-instance-box label,
 .tribunal-appeal-box label {
   color: #66746a;
   font-size: 11px;
   font-weight: 700;
 }
 
-.tribunal-review-box textarea,
-.tribunal-instance-box textarea,
-.tribunal-instance-box select,
 .tribunal-appeal-box textarea,
 .tribunal-appeal-box select {
   width: 100%;
@@ -371,8 +164,6 @@
   font: 12px "DM Sans", sans-serif;
 }
 
-.tribunal-review-box .subtle-button,
-.tribunal-instance-box .subtle-button,
 .tribunal-appeal-box .subtle-button {
   min-height: 48px;
   margin-top: 4px;

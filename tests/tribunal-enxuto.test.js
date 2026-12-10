@@ -108,7 +108,7 @@ describe("Tribunal enxuto — o cartão mínimo do caso (Fase 22)", () => {
     expect(card).toContain("tribunalInstanceBadge(caseRecord)");
   });
 
-  it("o cartão enxuto NÃO mostra os elementos removidos — eles vivem atrás do botão Detalhes", () => {
+  it("o cartão NÃO mostra os elementos removidos — eles saíram da tela (Fase 23: sem botão Detalhes)", () => {
     const card = extractFunction(app, "tribunalMinimalCaseElement");
     for (const removed of [
       "tribunal-step",
@@ -127,19 +127,16 @@ describe("Tribunal enxuto — o cartão mínimo do caso (Fase 22)", () => {
     ]) {
       expect(card).not.toContain(removed);
     }
-    // Um único botão "Detalhes", fechado por padrão, abre o resto.
-    expect(card).toContain('tribunalDetailsToggle("Detalhes")');
-    expect(card).toContain("tribunalCaseDetailsElement(caseRecord, today)");
-    // E os detalhes continuam existindo atrás dele — nada foi apagado.
-    const details = extractFunction(app, "tribunalCaseDetailsElement");
-    expect(details).toContain("Critérios:");
-    expect(details).toContain("Julgar às cegas");
-    expect(details).toContain("Pessoa de confiança");
-    expect(details).toContain("Segunda opinião externa");
-    expect(details).toContain("Fontes consultadas");
-    expect(details).toContain("Revisão pedida em");
-    expect(details).toContain("ª instância · ");
-    expect(details).toContain('box.className = "tribunal-case-details hidden"');
+    // Fase 23 — não há mais botão "Detalhes": o resto saiu da tela de
+    // vez (os dados continuam salvos, para voltarem aos poucos depois).
+    expect(card).not.toContain('tribunalDetailsToggle("Detalhes")');
+    expect(card).not.toContain("tribunalCaseDetailsElement");
+    expect(card).not.toContain("Detalhes");
+    expect(app).not.toContain("function tribunalCaseDetailsElement(");
+    expect(app).not.toContain("function tribunalDetailsToggle(");
+    expect(app).not.toContain("function tribunalWireDetailsToggle(");
+    expect(css).not.toContain(".tribunal-case-details");
+    expect(css).not.toContain(".tribunal-details-toggle");
   });
 
   it("o cartão enxuto é usado na lista de casos e no arquivo, com os mesmos quatro elementos", () => {
@@ -152,7 +149,10 @@ describe("Tribunal enxuto — o cartão mínimo do caso (Fase 22)", () => {
     expect(css).toContain(".tribunal-appeal-box");
     expect(page).toContain('id="tribunal-history-list"');
     expect(page).toContain('id="tribunal-archive-list"');
-    expect(page).toContain("Só o essencial por caso: a decisão do juiz, o botão de recorrer com o motivo, o dia do julgamento e se arquivou ou não.");
+    expect(page).toContain('id="tribunal-advogado-analysis"');
+    expect(page).toContain('id="tribunal-story-form"');
+    expect(page).not.toContain("Detalhes");
+    expect(page).not.toContain("tribunal-case-details");
   });
 });
 
@@ -207,49 +207,50 @@ describe("Tribunal enxuto — o recurso é o único movimento do caso arquivado 
     expect(page).not.toContain('id="tribunal-appeal-status"');
     expect(app).not.toContain("function submitTribunalAppeal(");
     expect(app).not.toContain("Recorrer desta decisão");
-    // A função do recurso antigo continua para os casos já recorridos e
-    // para as audiências marcadas — as audiências continuam na pauta.
+    // A função do recurso antigo continua para os casos já recorridos —
+    // os dados das audiências continuam salvos, só a pauta saiu da tela.
     expect(app).toContain("function tribunalAppeal(");
-    expect(page).toContain('id="tribunal-hearings-list"');
+    expect(page).not.toContain('id="tribunal-hearings-list"');
   });
 });
 
 describe("Tribunal enxuto — a tela principal continua enxuta (Fase 22)", () => {
-  it("as leis aparecem só com o título, uma linha cada; o resto fica atrás do Ver mais de mudar a lei", () => {
+  it("as leis aparecem só com o título, uma linha cada; mudar a lei saiu da tela (Fase 23)", () => {
     expect(page).toContain('id="tribunal-laws-list"');
-    expect(page).toContain('id="tribunal-laws-details"');
+    expect(page).not.toContain('id="tribunal-laws-details"');
+    expect(page).not.toContain('id="tribunal-law-change-form"');
+    expect(page).not.toContain("Ver mais — mudar uma lei");
     expect(app).toContain('item.className = "tribunal-law tribunal-law-line"');
-    expect(app).toContain('byId("tribunal-laws-details")');
+    expect(app).not.toContain('byId("tribunal-laws-details")');
     const lawsLoop = app.slice(app.indexOf("function renderTribunal()"));
     expect(lawsLoop).toContain("Em vigor");
   });
 
-  it("a tela principal tem só leis, casos e Advogado; o resto fica atrás de Ver mais fechados", () => {
+  it("a tela principal tem só leis, casos e Advogado — sem Ver mais (Fase 23)", () => {
     expect(page).toContain('id="tribunal-laws-list"');
     expect(page).toContain('id="tribunal-history-list"');
     expect(page).toContain('id="tribunal-advogado-analysis"');
     expect(page).toContain('id="tribunal-story-form"');
     expect(page).toContain('id="tribunal-archive-list"');
-    for (const [button, details] of [
-      ["tribunal-law-change-toggle", "tribunal-law-change-details"],
-      ["tribunal-weekly-review-toggle", "tribunal-weekly-review-details"],
-      ["tribunal-diary-toggle", "tribunal-diary-details"],
-      ["tribunal-reports-toggle", "tribunal-reports-details"],
-      ["tribunal-breaches-toggle", "tribunal-breaches-details"],
-      ["tribunal-hearing-form-toggle", "tribunal-hearing-form-details"],
-      ["tribunal-archive-toggle", "tribunal-archive-details"]
+    for (const id of [
+      "tribunal-law-change-toggle", "tribunal-law-change-details",
+      "tribunal-weekly-review-toggle", "tribunal-weekly-review-details",
+      "tribunal-diary-toggle", "tribunal-diary-details",
+      "tribunal-reports-toggle", "tribunal-reports-details",
+      "tribunal-breaches-toggle", "tribunal-breaches-details",
+      "tribunal-hearing-form-toggle", "tribunal-hearing-form-details",
+      "tribunal-archive-toggle", "tribunal-archive-details"
     ]) {
-      expect(page).toContain(`id="${button}"`);
-      expect(page).toContain(`aria-controls="${details}"`);
-      expect(page).toContain(`id="${details}" class="hidden"`);
+      expect(page).not.toContain(`id="${id}"`);
     }
   });
 
-  it("o detalhe da pauta de audiências também fica atrás de um Detalhes fechado", () => {
+  it("a pauta de audiências saiu da tela (Fase 23)", () => {
     const render = app.slice(app.indexOf("function renderTribunal()"));
-    expect(render).toContain("Veredito em julgamento: ");
-    expect(render).toContain('tribunalDetailsToggle("Detalhes")');
-    expect(render).toContain('hearingMeta.className = "tribunal-case-details hidden"');
+    expect(render).not.toContain("tribunal-hearings-list");
+    expect(render).not.toContain("Veredito em julgamento: ");
+    expect(page).not.toContain('id="tribunal-hearings-list"');
+    expect(page).not.toContain("PAUTA DE AUDIÊNCIAS");
   });
 
   it("a cabeça fria continua: o veredito só aparece no dia seguinte, e o Advogado continua com a história e a análise", () => {

@@ -210,14 +210,14 @@ describe("banco de causas na página e nos dados (Fase 11)", () => {
     expect(normalizeTribunalData({ causesVersion: 1, laws: [], cases: [], breaches: [] }).causesVersion).toBe(1);
   });
 
-  it("o avatar do juiz e o formulário de pergunta existem na página", () => {
-    expect(page).toContain('src="tribunal-juiz-avatar.webp"');
-    expect(page).toContain('alt="Avatar do Juiz do Controle');
-    expect(page).toContain('id="tribunal-ask-form"');
-    expect(page).toContain('id="tribunal-ask-question"');
-    expect(page).toContain('id="tribunal-ask-answer"');
-    expect(page).toContain('id="tribunal-ask-to-case"');
-    expect(page).toContain("Perguntar ao juiz");
+  it("o avatar do juiz e o formulário de pergunta saíram da tela (Fase 23) — o banco de causas continua", () => {
+    expect(page).not.toContain('src="tribunal-juiz-avatar.webp"');
+    expect(page).not.toContain('alt="Avatar do Juiz do Controle');
+    expect(page).not.toContain('id="tribunal-ask-form"');
+    expect(page).not.toContain('id="tribunal-ask-question"');
+    expect(page).not.toContain('id="tribunal-ask-answer"');
+    expect(page).not.toContain('id="tribunal-ask-to-case"');
+    expect(page).not.toContain("Perguntar ao juiz");
     expect(app).toContain("function submitTribunalAsk(");
     expect(app).toContain("function tribunalAskJudge(");
     expect(app).toContain('const TRIBUNAL_STORAGE_KEY = "meus-estudos-tribunal-v1"');

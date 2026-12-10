@@ -183,28 +183,28 @@ describe("diário do tribunal — funciona só local, sem Supabase (Fase 15b)", 
 });
 
 describe("a página do diário (Fase 15b)", () => {
-  it("o formulário do diário pede o texto, a data, a persona e o tipo, e tem busca", () => {
-    expect(page).toContain('id="tribunal-diary-form"');
-    expect(page).toContain('id="tribunal-diary-text"');
-    expect(page).toContain('id="tribunal-diary-date"');
-    expect(page).toContain('id="tribunal-diary-persona"');
-    expect(page).toContain('value="juiz"');
-    expect(page).toContain("Juiz</option>");
-    expect(page).toContain('id="tribunal-diary-kind"');
-    expect(page).toContain('id="tribunal-diary-search"');
-    expect(page).toContain('id="tribunal-diary-search-button"');
-    expect(page).toContain('id="tribunal-diary-list"');
-    expect(page).toContain("DIÁRIO DO TRIBUNAL");
+  it("o formulário do diário saiu da tela (Fase 23) — a lógica do diário continua", () => {
+    expect(page).not.toContain('id="tribunal-diary-form"');
+    expect(page).not.toContain('id="tribunal-diary-text"');
+    expect(page).not.toContain('id="tribunal-diary-date"');
+    expect(page).not.toContain('id="tribunal-diary-persona"');
+    expect(page).not.toContain('id="tribunal-diary-kind"');
+    expect(page).not.toContain('id="tribunal-diary-search"');
+    expect(page).not.toContain('id="tribunal-diary-search-button"');
+    expect(page).not.toContain('id="tribunal-diary-list"');
+    expect(page).not.toContain("DIÁRIO DO TRIBUNAL");
     expect(app).toContain("function submitTribunalDiary(");
     expect(app).toContain("function tribunalDiaryAdd(");
     expect(app).toContain("function tribunalDiarySearch(");
     expect(app).toContain("function tribunalDiaryTriggerSummary(");
   });
 
-  it("a tela deixa claro que o diário sincroniza pelo login dele e que o Bem-estar não entra nele", () => {
-    expect(page).toContain("tribunal_sync");
-    expect(page).toContain("Os registros de Bem-estar continuam somente neste dispositivo e nunca entram no diário.");
-    expect(page).toContain("O Advogado usa o diário na hora de julgar");
-    expect(page).toContain("O Advogado cita o relato depois");
+  it("o diário continua sincronizando pelo login, sem expor o Bem-estar (Fase 23)", () => {
+    expect(page).toContain('id="tribunal-sync-status"');
+    expect(page).not.toContain("tribunal_sync");
+    expect(page).not.toContain("Os registros de Bem-estar continuam somente neste dispositivo e nunca entram no diário.");
+    expect(page).not.toContain("O Advogado usa o diário na hora de julgar");
+    expect(page).not.toContain("O Advogado cita o relato depois");
+    expect(app).toContain("tribunal_sync");
   });
 });

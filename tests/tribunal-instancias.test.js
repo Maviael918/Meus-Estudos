@@ -176,7 +176,9 @@ describe("Tribunal de verdade — o caso em 3 passos (Fase 21)", () => {
     expect(app).toContain("function tribunalCaseNextStep(");
     expect(app).not.toContain("Passo ${step} de 3");
     expect(app).toContain("function tribunalMinimalCaseElement(");
-    expect(page).toContain("Casos em andamento");
+    expect(page).toContain("Em andamento");
+    expect(page).toContain("Arquivo");
+    expect(page).not.toContain("Casos em andamento");
     expect(page).not.toContain("1) História, 2) Análise do Advogado, 3) Decisão do juiz/banca");
   });
 });
@@ -308,10 +310,10 @@ describe("Tribunal de verdade — arquivo e instâncias (Fase 21)", () => {
 
   it("a tela mostra o arquivo separado, com selo de instância e botão de recorrer (Fase 21, cartão enxuto na Fase 22)", () => {
     expect(page).toContain('id="tribunal-archive-list"');
-    expect(page).toContain('id="tribunal-archive-title"');
-    expect(page).toContain("Arquivo — casos julgados");
-    expect(page).toContain("não reabre na 1ª instância");
-    expect(page).toContain("trânsito em julgado");
+    expect(page).toContain("Arquivo");
+    expect(page).not.toContain('id="tribunal-archive-title"');
+    expect(page).not.toContain("Arquivo — casos julgados");
+    expect(page).not.toContain("não reabre na 1ª instância");
     expect(app).toContain("function tribunalArchiveCase(");
     expect(app).toContain("function tribunalCanReopen(");
     expect(app).toContain("function tribunalMoveInstance(");
@@ -324,48 +326,48 @@ describe("Tribunal de verdade — arquivo e instâncias (Fase 21)", () => {
 });
 
 describe("Tribunal de verdade — tela limpa (Fase 21)", () => {
-  it("o secundário fica atrás de botões Ver mais, fechados por padrão", () => {
-    for (const [button, details] of [
-      ["tribunal-law-change-toggle", "tribunal-law-change-details"],
-      ["tribunal-weekly-review-toggle", "tribunal-weekly-review-details"],
-      ["tribunal-diary-toggle", "tribunal-diary-details"],
-      ["tribunal-reports-toggle", "tribunal-reports-details"],
-      ["tribunal-breaches-toggle", "tribunal-breaches-details"],
-      ["tribunal-hearing-form-toggle", "tribunal-hearing-form-details"],
-      ["tribunal-archive-toggle", "tribunal-archive-details"]
+  it("não há mais botões Ver mais no Tribunal — o secundário saiu da tela (Fase 23)", () => {
+    for (const id of [
+      "tribunal-law-change-toggle", "tribunal-law-change-details",
+      "tribunal-weekly-review-toggle", "tribunal-weekly-review-details",
+      "tribunal-diary-toggle", "tribunal-diary-details",
+      "tribunal-reports-toggle", "tribunal-reports-details",
+      "tribunal-breaches-toggle", "tribunal-breaches-details",
+      "tribunal-hearing-form-toggle", "tribunal-hearing-form-details",
+      "tribunal-archive-toggle", "tribunal-archive-details"
     ]) {
-      expect(page).toContain(`id="${button}"`);
-      expect(page).toContain(`aria-controls="${details}"`);
-      expect(page).toContain(`id="${details}" class="hidden"`);
+      expect(page).not.toContain(`id="${id}"`);
     }
-    expect(page).toContain('aria-expanded="false"');
+    expect(app).not.toContain('wireTribunalToggle("tribunal-');
+    // O ajudante genérico continua no código, para voltar aos poucos.
     expect(app).toContain("function wireTribunalToggle(");
     expect(app).toContain("function toggleTribunalSection(");
-    expect(app).toContain('wireTribunalToggle("tribunal-archive-toggle", "tribunal-archive-details"');
   });
 
-  it("os detalhes de cada caso ficam atrás do botão Detalhes do caso (Fase 21: Ver mais; Fase 22: Detalhes)", () => {
-    expect(app).toContain("function tribunalCaseDetailsElement(");
-    expect(app).toContain('tribunalDetailsToggle("Detalhes")');
-    expect(app).toContain("tribunal-case-details hidden");
-    expect(css).toContain(".tribunal-details-toggle");
-    expect(css).toContain(".tribunal-case-details");
-    expect(css).toContain(".tribunal-step");
-    expect(css).toContain(".tribunal-instance-badge");
-    expect(css).toContain(".tribunal-review-box");
-    expect(css).toContain(".tribunal-instance-box");
+  it("não há mais botão Detalhes no caso — os detalhes saíram da tela (Fase 23)", () => {
+    expect(app).not.toContain("function tribunalCaseDetailsElement(");
+    expect(app).not.toContain('tribunalDetailsToggle("Detalhes")');
+    expect(app).not.toContain("tribunal-case-details hidden");
+    expect(css).not.toContain(".tribunal-details-toggle");
+    expect(css).not.toContain(".tribunal-case-details");
+    expect(css).not.toContain(".tribunal-step");
+    expect(css).not.toContain(".tribunal-instance-badge");
+    expect(css).not.toContain(".tribunal-review-box");
+    expect(css).not.toContain(".tribunal-instance-box");
     expect(css).toContain(".tribunal-appeal-box");
     expect(css).toContain(".tribunal-case-minimal");
   });
 
-  it("a tela principal continua com o que importa: leis, casos, sentença e Advogado", () => {
+  it("a tela principal tem só o que importa: leis, casos e Advogado (Fase 23)", () => {
     expect(page).toContain('id="tribunal-laws-list"');
     expect(page).toContain('id="tribunal-history-list"');
+    expect(page).toContain('id="tribunal-archive-list"');
     expect(page).toContain('id="tribunal-advogado-analysis"');
-    expect(page).toContain('id="tribunal-case-form"');
-    expect(page).toContain('id="tribunal-hearings-list"');
+    expect(page).toContain('id="tribunal-story-form"');
     expect(page).toContain("O Advogado");
-    expect(page).toContain("Banca do Tribunal");
+    expect(page).not.toContain('id="tribunal-case-form"');
+    expect(page).not.toContain('id="tribunal-hearings-list"');
+    expect(page).not.toContain("Banca do Tribunal");
   });
 });
 
