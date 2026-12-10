@@ -338,7 +338,8 @@
 }
 
 .tribunal-review-box,
-.tribunal-instance-box {
+.tribunal-instance-box,
+.tribunal-appeal-box {
   display: grid;
   gap: 6px;
   margin-top: 10px;
@@ -349,7 +350,8 @@
 }
 
 .tribunal-review-box label,
-.tribunal-instance-box label {
+.tribunal-instance-box label,
+.tribunal-appeal-box label {
   color: #66746a;
   font-size: 11px;
   font-weight: 700;
@@ -357,7 +359,9 @@
 
 .tribunal-review-box textarea,
 .tribunal-instance-box textarea,
-.tribunal-instance-box select {
+.tribunal-instance-box select,
+.tribunal-appeal-box textarea,
+.tribunal-appeal-box select {
   width: 100%;
   min-height: 48px;
   padding: 10px;
@@ -368,7 +372,30 @@
 }
 
 .tribunal-review-box .subtle-button,
-.tribunal-instance-box .subtle-button {
+.tribunal-instance-box .subtle-button,
+.tribunal-appeal-box .subtle-button {
   min-height: 48px;
   margin-top: 4px;
+}
+
+/* Fase 22 — Tribunal enxuto: o cartão do caso mostra só o essencial.
+   A decisão fica em destaque, o dia do julgamento e o arquivamento em
+   linhas próprias, e o recurso é uma caixa só com a decisão da próxima
+   instância, o motivo e o botão Recorrer. */
+.tribunal-case-minimal .tribunal-decision {
+  color: #314438 !important;
+  font-weight: 700;
+}
+
+.tribunal-judgment-date {
+  color: #66736a !important;
+}
+
+.tribunal-archived-status {
+  color: #4c4a33 !important;
+  font-weight: 700;
+}
+
+.tribunal-law-line {
+  padding: 8px 12px;
 }

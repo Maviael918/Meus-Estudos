@@ -503,6 +503,7 @@
               <div id="tribunal-law-change-details" class="hidden">
               <h4 class="bemestar-subheading">Mudar uma lei</h4>
               <p class="bemestar-card-note">Mudar uma lei na hora da vontade seria trapacear você mesmo. O pedido fica registrado — com motivo, quem pediu e quando — e só vale depois de 24h de reflexão. O histórico das mudanças fica visível abaixo da lei.</p>
+              <ul class="tribunal-laws" id="tribunal-laws-details"></ul>
               <form class="bemestar-form" id="tribunal-law-change-form">
                 <label>Lei<select id="tribunal-law-change-id"><option value="lei-alcool-zero-1ano">Lei do álcool zero</option></select></label>
                 <label>Nova data de fim<input id="tribunal-law-change-end" type="date"></label>
@@ -558,20 +559,12 @@
             </section>
             <section class="panel bemestar-card" aria-labelledby="tribunal-history-title">
               <p class="eyebrow">JURISPRUDÊNCIA</p><h3 id="tribunal-history-title">Casos em andamento</h3>
-              <p class="bemestar-card-note">Cada caso passa por 3 passos: 1) História, 2) Análise do Advogado, 3) Decisão do juiz/banca. Enquanto o veredito está aberto, o Advogado pode pedir a revisão da sentença, com motivo — a banca vota de novo.</p>
+              <p class="bemestar-card-note">Só o essencial por caso: a decisão do juiz, o botão de recorrer com o motivo, o dia do julgamento e se arquivou ou não. Os detalhes ficam atrás do botão Detalhes do caso.</p>
               <ul class="tribunal-history" id="tribunal-history-list"></ul>
-              <h4 class="bemestar-subheading">Recurso — um por caso</h4>
-              <p class="bemestar-card-note">O recurso não muda o veredito na hora: o caso vai para audiência em até 3 dias úteis, e a decisão final vira precedente.</p>
-              <form class="bemestar-form" id="tribunal-appeal-form">
-                <input id="tribunal-appeal-case-id" type="hidden">
-                <label class="bemestar-wide-field">Seu argumento<textarea id="tribunal-appeal-argument" maxlength="280" rows="2" placeholder="Por que o veredito deveria mudar?"></textarea></label>
-                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Enviar recurso</button></div>
-              </form>
-              <p class="bemestar-status" id="tribunal-appeal-status" aria-live="polite"></p>
             </section>
             <section class="panel bemestar-card" aria-labelledby="tribunal-archive-title">
               <p class="eyebrow">ARQUIVO</p><h3 id="tribunal-archive-title">Arquivo — casos julgados</h3>
-              <p class="bemestar-card-note">Quando o veredito aparece, o caso vem para o arquivo e não reabre na 1ª instância. Dá para levar à 2ª instância e, depois, à 3ª — que é a última: trânsito em julgado, decisão final.</p>
+              <p class="bemestar-card-note">Quando o veredito aparece, o caso vem para o arquivo e não reabre na 1ª instância. O único movimento é o recurso: com o motivo escrito, o caso vai à 2ª instância e, depois, à 3ª — que é a última: trânsito em julgado, decisão final.</p>
               <div class="bemestar-form-actions"><button class="subtle-button" id="tribunal-archive-toggle" type="button" aria-expanded="false" aria-controls="tribunal-archive-details">Ver mais — arquivo de casos julgados</button></div>
               <div id="tribunal-archive-details" class="hidden">
               <ul class="tribunal-history" id="tribunal-archive-list"></ul>
