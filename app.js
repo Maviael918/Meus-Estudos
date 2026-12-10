@@ -810,6 +810,13 @@ function showSection(section) {
     mainContent.classList.add("tribunal-view");
   }
   document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.hash === `#${normalized}`));
+  // Fase 24 — Ícones 3D do Tribunal: o Three.js só é baixado quando o
+  // Tribunal abre; sair da seção pausa a cena (o loop para sozinho e o
+  // tribunal3dPause garante que nada fique rodando em segundo plano).
+  if (typeof tribunal3dEnsureStarted === "function" && typeof tribunal3dPause === "function") {
+    if (normalized === "tribunal") tribunal3dEnsureStarted();
+    else tribunal3dPause();
+  }
   const breadcrumbTitle = document.querySelector(".breadcrumb strong");
   if (breadcrumbTitle) breadcrumbTitle.textContent = sectionTitles[normalized];
   if (normalized === "financas") setActiveReminderSystem("finance");
@@ -3177,6 +3184,10 @@ function showFinanceSavedAlert(message = "Salvo com sucesso!") {
 const FEEDBACK_SOUND_STORAGE_KEY = "meus-estudos-sons-v1";
 const FEEDBACK_SOUND_VOLUME = 0.14;
 const FEEDBACK_SOUND_SEQUENCES = {
+  // Fase 24 — toque curto ao tocar em um ícone 3D do Tribunal.
+  tap: [
+    { frequency: 880, delay: 0, duration: 0.08, type: "sine" }
+  ],
   correct: [
     { frequency: 523.25, delay: 0, duration: 0.12, type: "sine" },
     { frequency: 783.99, delay: 0.09, duration: 0.2, type: "sine" }

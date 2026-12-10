@@ -190,3 +190,45 @@
 .tribunal-law-line {
   padding: 8px 12px;
 }
+
+/* Fase 24 — Ícones 3D no Tribunal: uma cena pequena e leve no topo da
+   seção, com os ícones estáticos como fallback (visíveis até o 3D ligar
+   ou quando ele não pode rodar). Um só canvas, altura fixa de 140px. */
+.tribunal-icons-3d {
+  position: relative;
+  height: 140px;
+  margin: 0 0 14px;
+  overflow: hidden;
+  border: 1px solid #e5ede3;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #fbfcfa 0%, #f3f0e2 100%);
+}
+
+.tribunal-icons-3d canvas {
+  display: block;
+  width: 100%;
+  height: 140px;
+}
+
+.tribunal-icons-3d-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  height: 100%;
+  font-size: 40px;
+  line-height: 1;
+}
+
+.tribunal-icons-3d-fallback span {
+  display: inline-block;
+}
+
+.tribunal-icons-3d-toggle {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
