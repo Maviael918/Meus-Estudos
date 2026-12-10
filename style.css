@@ -48,3 +48,11 @@
     padding-bottom: calc(28px + 108px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Fase 28 — Status do jogo na Central (tema Veredito: azul-marinho + dourado). */
+.jogo-vida-status{margin-top:14px;padding:18px;background:linear-gradient(145deg,#0b1e3a,#12294d);border-color:#2a4a7a;color:#f4efe2}
+.jogo-vida-status .eyebrow{color:#d4af37}
+.jogo-vida-status h3{margin:0 0 6px;color:#f0c75e;font:800 16px Nunito,sans-serif}
+.jogo-vida-status-text{margin:0 0 12px;color:#b9c4d6;font-size:12px;line-height:1.55}
+.jogo-vida-open{display:inline-block;min-height:48px;line-height:48px;padding:0 18px;background:#d4af37;color:#1a1405;text-decoration:none}
+.jogo-vida-open:hover{background:#e3c25a}
