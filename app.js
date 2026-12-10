@@ -666,6 +666,37 @@ function updateCentralFinanceSummary() {
   summary.textContent = `Saldo do mês ${formatBRL(totals.balanceCents)} · Despesas ${formatBRL(totals.expenseCents)}`;
 }
 
+// Fase 28 — Status do jogo na Central: lê a mesma chave do simulador
+// ("meus-estudos-jogo-vida-v1"), só leitura, local. Sem Supabase.
+const JOGO_VIDA_STATUS_FALLBACK = "Nenhum jogo salvo ainda. Abra o simulador e comece seu primeiro dia.";
+function jogoVidaStatusText(saved) {
+  if (!saved || typeof saved !== "object") return JOGO_VIDA_STATUS_FALLBACK;
+  const xp = Number.isSafeInteger(saved.xp) && saved.xp > 0 ? saved.xp : 0;
+  const streak = Number.isSafeInteger(saved.streak) && saved.streak > 0 ? saved.streak : 0;
+  const ranks = ["Estagiário", "Advogado Júnior", "Advogado Pleno", "Lenda da Justiça"];
+  const thresholds = [0, 100, 250, 500];
+  let level = 0;
+  for (let index = 0; index < thresholds.length; index += 1) {
+    if (xp >= thresholds[index]) level = index;
+  }
+  const stats = saved.stats && typeof saved.stats === "object" ? saved.stats : {};
+  const statText = (field) => Number.isFinite(stats[field]) ? Math.round(stats[field]) : 0;
+  const next = thresholds[level + 1];
+  const nextText = next === undefined ? "nível máximo" : `faltam ${next - xp} XP para ${ranks[level + 1]}`;
+  return `${ranks[level]} · ${xp} XP · 🔥 ${streak} ${streak === 1 ? "dia" : "dias"} seguidos · Energia ${statText("energia")} · Foco ${statText("foco")} · ${nextText}`;
+}
+function updateJogoVidaStatusCard() {
+  const summary = byId("jogo-vida-status-text");
+  if (!summary) return;
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem("meus-estudos-jogo-vida-v1") || "null");
+  } catch (error) {
+    saved = null;
+  }
+  summary.textContent = jogoVidaStatusText(saved);
+}
+
 function renderPersonalFinance() {
   const selectedMonth = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
   const monthTransactions = personalFinanceTransactions.filter((item) => item.date.slice(0, 7) === selectedMonth);
@@ -828,6 +859,7 @@ function showSection(section) {
   // reinicia nem pausa o prazo dos lembretes de estudo.
   else if (normalized === "bemestar") setActiveReminderSystem("bemestar");
   else if (normalized === "tribunal") setActiveReminderSystem("tribunal");
+  else if (normalized === "central") updateJogoVidaStatusCard();
   else setActiveReminderSystem("study");
   if (normalized === "financas") {
     renderFinanceSettings();
@@ -7737,6 +7769,7 @@ renderFinanceTransactionTypeFields(); renderFinanceSettings(); renderPersonalFin
 byId("car-record-date").value = localDateInputValue(); renderCarSystem(); renderBemestar();
 populateStudySubjects(); renderStudy(); setAccountButton();
 updateCentralFinanceSummary();
+updateJogoVidaStatusCard();
 applyFeedbackSoundPreference();
 byId("sound-toggle").addEventListener("click", () => {
   const enabled = setFeedbackSoundEnabled(!feedbackSoundOn);

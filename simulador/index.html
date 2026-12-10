@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1e3a">
+  <title>Jogo da Vida Real — Meus Estudos</title>
+  <link rel="stylesheet" href="simulador.css">
+</head>
+<body>
+  <main class="jogo-page">
+    <header class="jogo-header">
+      <p class="jogo-eyebrow">MEUS ESTUDOS · SIMULADOR</p>
+      <h1>⚖️ Jogo da Vida Real</h1>
+      <p class="jogo-intro">Um dia tem três turnos — manhã, tarde e noite. Em cada turno, uma ação. Escolhas arriscadas vão para o Tribunal. Descansar nunca tira ponto.</p>
+      <p class="jogo-nav"><a href="../index.html#central">← Voltar para a Central</a></p>
+    </header>
+
+    <section class="jogo-panel" aria-labelledby="jogo-status-title">
+      <div class="jogo-status-head">
+        <div>
+          <h2 id="jogo-status-title"><span id="jogo-day">Dia 1</span> · <span id="jogo-rank">Estagiário</span></h2>
+          <p id="jogo-turn">Turno: Manhã</p>
+        </div>
+        <p class="jogo-streak" id="jogo-streak">🔥 0 dias seguidos</p>
+      </div>
+      <p class="jogo-xp" id="jogo-xp">0 XP</p>
+      <div id="jogo-stats" aria-label="Seus números"></div>
+      <p class="jogo-record" id="jogo-record">Vitórias: 0 · Parciais: 0 · Derrotas: 0</p>
+      <p class="jogo-verdict" id="jogo-last-verdict" hidden></p>
+    </section>
+
+    <p class="jogo-message" id="jogo-message" role="status" aria-live="polite">Seu primeiro dia começa agora. Escolha uma ação por turno.</p>
+
+    <section class="jogo-panel jogo-event" id="jogo-event" aria-labelledby="jogo-event-title" hidden>
+      <p class="jogo-eyebrow">EVENTO DO DIA</p>
+      <h2 id="jogo-event-title"></h2>
+      <p id="jogo-event-text"></p>
+      <div class="jogo-choices" id="jogo-event-choices"></div>
+    </section>
+
+    <section class="jogo-panel jogo-tribunal" id="jogo-tribunal" aria-labelledby="jogo-case-title" hidden>
+      <p class="jogo-eyebrow">TRIBUNAL · O ADVOGADO OUVE VOCÊ</p>
+      <h2 id="jogo-case-title"></h2>
+      <p id="jogo-case-text"></p>
+      <div class="jogo-choices" id="jogo-case-choices"></div>
+    </section>
+
+    <section class="jogo-panel" aria-labelledby="jogo-actions-title">
+      <h2 id="jogo-actions-title">O que você faz agora?</h2>
+      <div class="jogo-actions" id="jogo-actions"></div>
+    </section>
+
+    <div class="jogo-day-actions">
+      <button class="jogo-primary-button" id="jogo-end-day" type="button">🌙 Encerrar o dia</button>
+      <button class="jogo-secondary-button" id="jogo-checkin" type="button">🌿 Check-in rápido de saúde</button>
+      <button class="jogo-ghost-button" id="jogo-reset" type="button">Recomeçar do zero</button>
+    </div>
+
+    <section class="jogo-panel" aria-labelledby="jogo-log-title">
+      <h2 id="jogo-log-title">Diário</h2>
+      <ul class="jogo-log" id="jogo-log"></ul>
+    </section>
+
+    <footer class="jogo-footer">
+      <p>Seu progresso fica só neste aparelho (localStorage). Nada vai para a nuvem. O check-in de saúde é voluntário — só quando você quiser.</p>
+      <p><a href="../index.html#central">← Voltar para a Central</a></p>
+    </footer>
+  </main>
+  <script src="simulador.js"></script>
+</body>
+</html>

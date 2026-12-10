@@ -1,4 +1,4 @@
-const CACHE_NAME = "meus-estudos-v19";
+const CACHE_NAME = "meus-estudos-v20";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,6 +12,9 @@ const APP_SHELL = [
   "./tribunal-veredito-advogado.webp",
   "./tribunal-veredito-testemunha.webp",
   "./pernambuco-question-bank.js",
+  "./simulador/index.html",
+  "./simulador/simulador.js",
+  "./simulador/simulador.css",
   "./supabase-config.js",
   "./supabase-client.js",
   "./manifest.webmanifest",

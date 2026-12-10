@@ -1,0 +1,106 @@
+/* Jogo da Vida Real — tema Veredito: azul-marinho escuro + dourado. Mobile-first. */
+* { box-sizing: border-box; }
+:root {
+  --jogo-navy: #0b1e3a;
+  --jogo-navy-2: #12294d;
+  --jogo-navy-3: #1a3560;
+  --jogo-gold: #d4af37;
+  --jogo-gold-light: #f0c75e;
+  --jogo-text: #f4efe2;
+  --jogo-muted: #b9c4d6;
+  --jogo-line: #2a4a7a;
+  --jogo-danger: #e57373;
+}
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--jogo-navy);
+  color: var(--jogo-text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+a { color: var(--jogo-gold-light); }
+.jogo-page { max-width: 560px; margin: 0 auto; padding: 16px 14px 48px; }
+.jogo-header h1 { margin: 4px 0 8px; font-size: 1.6rem; color: var(--jogo-gold-light); }
+.jogo-eyebrow { margin: 0; font-size: 0.72rem; letter-spacing: 0.14em; color: var(--jogo-gold); font-weight: 700; }
+.jogo-intro { color: var(--jogo-muted); margin: 0 0 8px; }
+.jogo-nav { margin: 0 0 4px; }
+.jogo-panel {
+  background: var(--jogo-navy-2);
+  border: 1px solid var(--jogo-line);
+  border-radius: 14px;
+  padding: 16px;
+  margin: 14px 0;
+}
+.jogo-panel h2 { margin: 2px 0 8px; font-size: 1.15rem; color: var(--jogo-gold-light); }
+.jogo-status-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.jogo-status-head h2 { margin: 0; }
+.jogo-status-head p { margin: 2px 0 0; color: var(--jogo-muted); }
+.jogo-streak { margin: 0; white-space: nowrap; font-weight: 700; color: var(--jogo-gold-light); }
+.jogo-xp { margin: 10px 0; font-weight: 700; }
+.jogo-stat { margin: 10px 0; }
+.jogo-stat-head { display: flex; justify-content: space-between; font-size: 0.92rem; }
+.jogo-bar { height: 10px; background: var(--jogo-navy); border-radius: 6px; overflow: hidden; margin-top: 4px; }
+.jogo-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--jogo-gold), var(--jogo-gold-light)); border-radius: 6px; }
+.jogo-record { color: var(--jogo-muted); margin: 8px 0 0; font-size: 0.92rem; }
+.jogo-verdict { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--jogo-gold); border-radius: 10px; background: var(--jogo-navy-3); }
+.jogo-message {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--jogo-line);
+  background: var(--jogo-navy-2);
+  min-height: 48px;
+}
+.jogo-message[data-kind="erro"] { border-color: var(--jogo-danger); }
+.jogo-message[data-kind="tribunal"] { border-color: var(--jogo-gold); }
+.jogo-event, .jogo-tribunal { border-color: var(--jogo-gold); }
+.jogo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.jogo-action-button, .jogo-choice-button {
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--jogo-gold);
+  background: var(--jogo-navy-3);
+  color: var(--jogo-text);
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.jogo-action-button small { font-weight: 400; color: var(--jogo-gold-light); font-size: 0.8rem; }
+.jogo-action-button:active, .jogo-choice-button:active { background: var(--jogo-line); }
+.jogo-choices { display: grid; gap: 10px; margin-top: 12px; }
+.jogo-choice-button { flex-direction: row; width: 100%; }
+.jogo-day-actions { display: grid; gap: 10px; margin: 14px 0; }
+.jogo-primary-button, .jogo-secondary-button, .jogo-ghost-button {
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 12px 16px;
+}
+.jogo-primary-button { background: var(--jogo-gold); border: 1px solid var(--jogo-gold); color: #1a1405; }
+.jogo-primary-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.jogo-secondary-button { background: transparent; border: 1px solid var(--jogo-gold); color: var(--jogo-gold-light); }
+.jogo-secondary-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.jogo-ghost-button { background: transparent; border: 1px solid var(--jogo-line); color: var(--jogo-muted); }
+.jogo-log { margin: 0; padding-left: 18px; }
+.jogo-log li { margin: 6px 0; color: var(--jogo-muted); }
+.jogo-footer { color: var(--jogo-muted); font-size: 0.9rem; text-align: center; }
+@media (max-width: 390px) {
+  .jogo-page { padding: 12px 10px 40px; }
+  .jogo-header h1 { font-size: 1.4rem; }
+  .jogo-panel { padding: 14px 12px; }
+}
+@media (min-width: 480px) {
+  .jogo-actions { grid-template-columns: 1fr 1fr 1fr; }
+  .jogo-day-actions { grid-template-columns: 1fr 1fr; }
+  .jogo-ghost-button { grid-column: 1 / -1; }
+}

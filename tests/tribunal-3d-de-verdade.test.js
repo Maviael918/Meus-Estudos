@@ -101,7 +101,7 @@ describe("Ícones 3D de verdade — causa raiz da Fase 24 (Fase 25)", () => {
     expect(icons3d).toContain("function tribunal3dLoadSources(");
     // O service worker guarda o arquivo local no cache do app.
     expect(sw).toContain('"./three.min.js"');
-    expect(sw).toContain("meus-estudos-v19");
+    expect(sw).toContain("meus-estudos-v20");
   });
 
   it("a falha de carregamento não fica guardada: dá para tentar de novo", () => {
