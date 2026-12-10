@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="game-journey.css">
     <link rel="stylesheet" href="saude-leve.css">
     <link rel="stylesheet" href="tribunal.css">
+    <link rel="stylesheet" href="tribunal-veredito.css">
   </head>
   <body>
     <div class="app-shell study-shell">
@@ -505,6 +506,18 @@
             </form>
             <p class="bemestar-status" id="tribunal-story-status" aria-live="polite"></p>
           </section>
+          <div class="tribunal-veredito" id="tribunal-veredito">
+            <p class="eyebrow">DRAMA DE TRIBUNAL</p>
+            <h3 id="tribunal-veredito-title">Jogar o caso</h3>
+            <p class="tribunal-veredito-intro">Defenda o seu caso como num drama de tribunal: ouça a história, apresente a prova, interrogue a testemunha e grite PROTESTO! na hora certa. O jogo usa só os seus casos e registros de verdade — e não tira ponto por descansar.</p>
+            <p class="tribunal-veredito-career" id="tribunal-veredito-career" aria-live="polite"></p>
+            <div class="tribunal-veredito-actions">
+              <button class="primary-button" id="tribunal-veredito-daily" type="button">Caso do dia — jogar</button>
+              <label class="tribunal-veredito-pick">Escolher caso<select id="tribunal-veredito-case-select"></select></label>
+              <button class="subtle-button" id="tribunal-veredito-play" type="button">Jogar o caso</button>
+            </div>
+            <div class="tribunal-veredito-stage" id="tribunal-veredito-stage" aria-live="polite"></div>
+          </div>
         </section>
         <section class="finance-system" id="financas" aria-labelledby="finance-system-title">
           <div class="section-heading finance-system-heading">

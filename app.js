@@ -2588,8 +2588,258 @@ function tribunalStoryAdd(entries, input, today) {
   const entry = { id: `historia-${Date.now()}-${Math.random().toString(16).slice(2)}`, date, createdAt: new Date().toISOString(), persona: "todas", kind: "historia", forAdvogado: true, situation, text, caseId };
   return { ok: true, entry, entries: [...list, entry] };
 }
+// Fase 26 — Tribunal estilo Veredito: drama de tribunal com os casos
+// de verdade. O caso vira uma peça curta em cenas — A História (o que
+// ele contou ao Advogado), A Prova (as provas que o diário e a lei
+// dão), A Audiência (3 perguntas que testam as contradições da
+// testemunha) e o PROTESTO! (na hora certa, com a prova certa). O
+// desfecho tem três fins — vitória total, vitória parcial ou derrota —
+// e a carreira avança com as vitórias totais. Tudo vive dentro do
+// estado do Tribunal (mesma chave meus-estudos-tribunal-v1, mesma
+// tabela tribunal_sync da Fase 12, sem migração). Não tira ponto por
+// descansar ou pular: perder um caso só não soma vitória. Os registros
+// de Bem-estar nunca são lidos aqui.
+const TRIBUNAL_VEREDITO_RANKS = [
+  { name: "Estagiário", victories: 0 },
+  { name: "Advogado Júnior", victories: 3 },
+  { name: "Advogado Pleno", victories: 7 },
+  { name: "Lenda da Justiça", victories: 15 }
+];
+const TRIBUNAL_VEREDITO_XP = { total: 100, parcial: 50, derrota: 20 };
+const TRIBUNAL_VEREDITO_COINS = { total: 30, parcial: 15, derrota: 5 };
+const TRIBUNAL_VEREDITO_DAILY_BONUS_XP = 50;
+const TRIBUNAL_VEREDITO_DAILY_BONUS_COINS = 20;
+const TRIBUNAL_VEREDITO_PORTRAITS = {
+  juiz: "tribunal-veredito-juiz.webp",
+  advogado: "tribunal-veredito-advogado.webp",
+  testemunha: "tribunal-veredito-testemunha.webp"
+};
+function tribunalVereditoDefault() {
+  return { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 };
+}
+function tribunalVereditoClean(value) {
+  const base = tribunalVereditoDefault();
+  if (!value || typeof value !== "object") return base;
+  const num = (field) => Number.isSafeInteger(value[field]) && value[field] >= 0 ? value[field] : 0;
+  return {
+    xp: num("xp"), coins: num("coins"), streak: num("streak"),
+    lastDailyDate: tribunalIsValidDate(value.lastDailyDate) ? value.lastDailyDate : "",
+    casesPlayed: num("casesPlayed"), totalVictories: num("totalVictories"),
+    partialVictories: num("partialVictories"), defeats: num("defeats"), stars: num("stars")
+  };
+}
+function tribunalVereditoRank(totalVictories) {
+  const victories = Number.isSafeInteger(totalVictories) && totalVictories > 0 ? totalVictories : 0;
+  let level = 0;
+  for (let index = 0; index < TRIBUNAL_VEREDITO_RANKS.length; index += 1) {
+    if (victories >= TRIBUNAL_VEREDITO_RANKS[index].victories) level = index;
+  }
+  const current = TRIBUNAL_VEREDITO_RANKS[level];
+  const next = TRIBUNAL_VEREDITO_RANKS[level + 1] || null;
+  return { name: current.name, level, victories, nextName: next ? next.name : "", nextVictories: next ? next.victories : 0, victoriesToNext: next ? next.victories - victories : 0, maxed: !next };
+}
+function tribunalVereditoEndingLabel(ending) {
+  return ending === "total" ? "Vitória total" : ending === "parcial" ? "Vitória parcial" : "Derrota";
+}
+function tribunalVereditoCredibility(correct, total) {
+  const safeTotal = Number.isSafeInteger(total) && total > 0 ? total : 0;
+  const safeCorrect = Number.isSafeInteger(correct) ? Math.max(0, Math.min(correct, safeTotal)) : 0;
+  if (!safeTotal) return 0;
+  return Math.round((safeCorrect / safeTotal) * 100);
+}
+function tribunalVereditoDayOfYear(date) {
+  if (!tribunalIsValidDate(date)) return 0;
+  const year = Number(date.slice(0, 4));
+  const start = Date.UTC(year, 0, 1);
+  const day = Date.UTC(year, Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10)));
+  return Math.floor((day - start) / 86400000);
+}
+function tribunalVereditoYesterday(today) {
+  if (!tribunalIsValidDate(today)) return "";
+  const date = new Date(`${today}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+function tribunalVereditoDailyCase(cases, today) {
+  const open = (Array.isArray(cases) ? cases : []).filter((item) => item && typeof item === "object" && !item.archived);
+  if (!open.length) return null;
+  const sorted = [...open].sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || String(a.id || "").localeCompare(String(b.id || "")));
+  return sorted[tribunalVereditoDayOfYear(today) % sorted.length];
+}
+function tribunalVereditoIsDailyDone(veredito, today) {
+  const base = tribunalVereditoClean(veredito);
+  return tribunalIsValidDate(today) && base.lastDailyDate === today;
+}
+// A Prova: as provas do caso saem dos registros de verdade — a
+// história contada ao Advogado, a última vitória, o que a lei diz e o
+// padrão do diário. Sem história e sem registros, a prova é a própria
+// descrição do caso, e o jogo avisa que contar a história deixa a
+// defesa mais forte.
+function tribunalVereditoEvidenceForCase(caseRecord, context) {
+  const safe = caseRecord && typeof caseRecord === "object" ? caseRecord : {};
+  const ctx = context && typeof context === "object" ? context : {};
+  const diary = Array.isArray(ctx.diary) ? ctx.diary : [];
+  const laws = Array.isArray(ctx.laws) ? ctx.laws : tribunalDefaultLaws();
+  const today = typeof ctx.today === "string" ? ctx.today : "";
+  const analysis = tribunalAdvogadoAnalise({ type: safe.type, description: safe.description }, { diary, laws, today });
+  const evidence = [];
+  if (analysis.latestStory) evidence.push({ id: "historia", title: "A sua história", text: `Você contou ao Advogado: "${analysis.latestStory.text}"`, source: "historia" });
+  if (analysis.lastVictory) evidence.push({ id: "vitoria", title: "A sua última vitória", text: `Em ${tribunalFormatDate(analysis.lastVictory.date)} você resistiu: "${(analysis.lastVictory.text || "").slice(0, 120)}"`, source: "relato" });
+  if (analysis.lawLine) evidence.push({ id: "lei", title: "O que a lei diz", text: analysis.lawLine, source: "lei" });
+  if (analysis.patterns && analysis.patterns.topTrigger) evidence.push({ id: "padrao", title: "O padrão do diário", text: `"${analysis.patterns.topTrigger.word}" apareceu ${analysis.patterns.topTrigger.count} vezes como gatilho — é um padrão, não um dia isolado.`, source: "diario" });
+  if (!evidence.length) evidence.push({ id: "historia", title: "A sua história", text: "Este caso ainda não tem história contada ao Advogado — conte a sua história antes de jogar, que ela vira prova.", source: "historia" });
+  return evidence;
+}
+// O PROTESTO! acerta quando a prova contradiz a testemunha: a última
+// vitória prova que ele já resistiu; sem vitória registrada, vale a
+// própria história, com as palavras dele.
+function tribunalVereditoProtestoEvidenceId(evidence) {
+  const list = Array.isArray(evidence) ? evidence : [];
+  if (list.some((item) => item && item.id === "vitoria")) return "vitoria";
+  if (list.some((item) => item && item.id === "historia")) return "historia";
+  return list.length && list[0] && typeof list[0].id === "string" ? list[0].id : "";
+}
+function tribunalVereditoBuildDrama(caseRecord, context) {
+  const safe = caseRecord && typeof caseRecord === "object" ? caseRecord : {};
+  const ctx = context && typeof context === "object" ? context : {};
+  const diary = Array.isArray(ctx.diary) ? ctx.diary : [];
+  const laws = Array.isArray(ctx.laws) ? ctx.laws : tribunalDefaultLaws();
+  const today = typeof ctx.today === "string" ? ctx.today : "";
+  const analysis = tribunalAdvogadoAnalise({ type: safe.type, description: safe.description }, { diary, laws, today });
+  const evidence = tribunalVereditoEvidenceForCase(caseRecord, { diary, laws, today });
+  const storyText = analysis.latestStory ? analysis.latestStory.text : "";
+  const storyLine = storyText
+    ? `Você contou ao Advogado: "${storyText}"`
+    : "Este caso ainda não tem história contada ao Advogado — conte a sua história e volte para jogar, que a defesa fica mais forte.";
+  const questions = [];
+  questions.push({
+    id: "historia",
+    prompt: "A testemunha diz que você cedeu na hora, sem pensar. O que a sua história diz?",
+    options: [
+      { id: "a", text: "Que eu cedi na hora, sem pensar." },
+      { id: "b", text: storyText ? `"${storyText}"` : "Que o caso aconteceu como está descrito." },
+      { id: "c", text: "Que não aconteceu nada naquela data." }
+    ],
+    correct: "b"
+  });
+  if (analysis.lawLine) {
+    questions.push({
+      id: "lei",
+      prompt: "A testemunha diz que a lei permite um gole em festa. O que a lei diz?",
+      options: [
+        { id: "a", text: analysis.lawLine },
+        { id: "b", text: "Que a lei permite um gole em festa." },
+        { id: "c", text: "Que a lei só vale para bebida destilada." }
+      ],
+      correct: "a"
+    });
+  } else if (analysis.patterns && analysis.patterns.topTrigger) {
+    questions.push({
+      id: "padrao",
+      prompt: "A testemunha diz que foi um dia isolado, sem padrão. O que o diário mostra?",
+      options: [
+        { id: "a", text: `"${analysis.patterns.topTrigger.word}" apareceu ${analysis.patterns.topTrigger.count} vezes como gatilho — é um padrão, não um dia isolado.` },
+        { id: "b", text: "Que foi um dia isolado, sem padrão." },
+        { id: "c", text: "Que o diário não tem nenhum registro." }
+      ],
+      correct: "a"
+    });
+  } else {
+    questions.push({
+      id: "registros",
+      prompt: "A testemunha diz que você nunca resistiu. O que os relatos mostram?",
+      options: [
+        { id: "a", text: `Você resistiu ${analysis.patterns.resisted} ${analysis.patterns.resisted === 1 ? "vez" : "vezes"} e cedeu ${analysis.patterns.ceded} ${analysis.patterns.ceded === 1 ? "vez" : "vezes"}.` },
+        { id: "b", text: "Que você nunca resistiu." },
+        { id: "c", text: "Que não há nenhum relato registrado." }
+      ],
+      correct: "a"
+    });
+  }
+  if (analysis.lastVictory) {
+    questions.push({
+      id: "vitoria",
+      prompt: "A testemunha diz que a sua última vitória foi há muito tempo e não conta. Quando foi?",
+      options: [
+        { id: "a", text: "Você nunca resistiu." },
+        { id: "b", text: "A última vitória foi há mais de um ano." },
+        { id: "c", text: `Em ${tribunalFormatDate(analysis.lastVictory.date)}: "${(analysis.lastVictory.text || "").slice(0, 120)}"` }
+      ],
+      correct: "c"
+    });
+  } else {
+    questions.push({
+      id: "recomendacao",
+      prompt: "A testemunha diz que o Advogado não tem nada a dizer. O que o Advogado recomenda?",
+      options: [
+        { id: "a", text: "Que o Advogado não tem nada a dizer." },
+        { id: "b", text: "Que o caso deve ser esquecido." },
+        { id: "c", text: analysis.recommendation }
+      ],
+      correct: "c"
+    });
+  }
+  return {
+    caseId: typeof safe.id === "string" ? safe.id : "",
+    title: `${tribunalTypeLabel(safe.type)} — ${(typeof safe.description === "string" ? safe.description : "").slice(0, 60) || "Caso sem descrição"}`,
+    story: storyLine,
+    evidence,
+    questions,
+    protesto: {
+      statement: "A testemunha jura: “ele nunca resistiu — na festa, bebeu como todo mundo.”",
+      correctEvidenceId: tribunalVereditoProtestoEvidenceId(evidence)
+    }
+  };
+}
+// O desfecho sai das 4 decisões-chave: 3 perguntas da audiência + o
+// PROTESTO!. 4 acertos é vitória total (3 estrelas); 2 ou 3 é vitória
+// parcial (1 ou 2 estrelas); 0 ou 1 é derrota (0 estrelas, sem perder
+// nada — só não soma vitória).
+function tribunalVereditoScorePlay(result) {
+  const safe = result && typeof result === "object" ? result : {};
+  const interrogationCorrect = Number.isSafeInteger(safe.interrogationCorrect) ? Math.max(0, Math.min(3, safe.interrogationCorrect)) : 0;
+  const protestoCorrect = safe.protestoCorrect === true;
+  const correct = interrogationCorrect + (protestoCorrect ? 1 : 0);
+  const total = 4;
+  let ending = "derrota";
+  let stars = 0;
+  if (correct === 4) { ending = "total"; stars = 3; }
+  else if (correct === 3) { ending = "parcial"; stars = 2; }
+  else if (correct === 2) { ending = "parcial"; stars = 1; }
+  return { interrogationCorrect, protestoCorrect, correct, total, ending, stars, xp: TRIBUNAL_VEREDITO_XP[ending], coins: TRIBUNAL_VEREDITO_COINS[ending], credibility: tribunalVereditoCredibility(correct, total) };
+}
+// O caso do dia vale bônus e alimenta a sequência: só conta um por
+// dia, e a sequência só continua se o dia anterior também teve caso
+// do dia. Perder um dia zera a sequência, sem tirar XP nem moedas.
+function tribunalVereditoApplyEnding(veredito, ending, options) {
+  const base = tribunalVereditoClean(veredito);
+  const safe = ending && typeof ending === "object" ? ending : {};
+  const kind = ["total", "parcial", "derrota"].includes(safe.ending) ? safe.ending : "derrota";
+  const opts = options && typeof options === "object" ? options : {};
+  const today = typeof opts.today === "string" ? opts.today : "";
+  const isDaily = opts.isDaily === true && tribunalIsValidDate(today);
+  const xpGain = (Number.isSafeInteger(safe.xp) ? safe.xp : 0) + (isDaily ? TRIBUNAL_VEREDITO_DAILY_BONUS_XP : 0);
+  const coinGain = (Number.isSafeInteger(safe.coins) ? safe.coins : 0) + (isDaily ? TRIBUNAL_VEREDITO_DAILY_BONUS_COINS : 0);
+  const stars = Number.isSafeInteger(safe.stars) ? safe.stars : 0;
+  let streak = base.streak;
+  let lastDailyDate = base.lastDailyDate;
+  if (isDaily && base.lastDailyDate !== today) {
+    streak = base.lastDailyDate === tribunalVereditoYesterday(today) ? base.streak + 1 : 1;
+    lastDailyDate = today;
+  }
+  return {
+    xp: base.xp + xpGain, coins: base.coins + coinGain, streak, lastDailyDate,
+    casesPlayed: base.casesPlayed + 1,
+    totalVictories: base.totalVictories + (kind === "total" ? 1 : 0),
+    partialVictories: base.partialVictories + (kind === "parcial" ? 1 : 0),
+    defeats: base.defeats + (kind === "derrota" ? 1 : 0),
+    stars: base.stars + stars
+  };
+}
 function initialTribunalData() {
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [] };
+  // Fase 26 — o Veredito nasce zerado, com o objeto literal aqui
+  // dentro, para o estado novo não depender de outra função.
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -2699,7 +2949,19 @@ function normalizeTribunalData(value) {
     caseId: typeof item.caseId === "string" ? item.caseId.slice(0, 80) : "",
     where: cleanText(item.where, 80)
   })) : [];
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary };
+  // Fase 26 — o Veredito viaja junto na mesma chave e na mesma tabela
+  // tribunal_sync, sem migração. A limpeza fica aqui dentro, sem
+  // chamar outra função, para os dados antigos normalizarem do mesmo
+  // jeito de sempre.
+  const rawVeredito = value.veredito && typeof value.veredito === "object" ? value.veredito : {};
+  const cleanVereditoNumber = (field) => Number.isSafeInteger(rawVeredito[field]) && rawVeredito[field] >= 0 ? rawVeredito[field] : 0;
+  const cleanVeredito = {
+    xp: cleanVereditoNumber("xp"), coins: cleanVereditoNumber("coins"), streak: cleanVereditoNumber("streak"),
+    lastDailyDate: typeof rawVeredito.lastDailyDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawVeredito.lastDailyDate) ? rawVeredito.lastDailyDate : "",
+    casesPlayed: cleanVereditoNumber("casesPlayed"), totalVictories: cleanVereditoNumber("totalVictories"),
+    partialVictories: cleanVereditoNumber("partialVictories"), defeats: cleanVereditoNumber("defeats"), stars: cleanVereditoNumber("stars")
+  };
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, veredito: cleanVeredito };
 }
 function loadTribunalData() {
   try {
@@ -5740,6 +6002,14 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     ? `Arquivado${caseRecord.archivedAt ? ` em ${tribunalFormatDate(caseRecord.archivedAt)}` : ""}${caseRecord.transitoEmJulgado === true ? " · trânsito em julgado — decisão final, sem mais recursos" : ""}`
     : "Não arquivado — em andamento";
   item.append(archivedStatus);
+  if (!archived) {
+    const playButton = document.createElement("button");
+    playButton.className = "subtle-button tribunal-play-case";
+    playButton.type = "button";
+    playButton.textContent = "▶ Jogar o caso";
+    playButton.addEventListener("click", () => tribunalVereditoStart(caseRecord.id, false));
+    item.append(playButton);
+  }
   if (archived && caseRecord.transitoEmJulgado !== true) {
     const nextLevel = (Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 && caseRecord.instance <= 2 ? caseRecord.instance : 1) + 1;
     const appealBox = document.createElement("div");
@@ -5853,6 +6123,251 @@ function renderTribunal() {
       option.textContent = `${tribunalTypeLabel(caseRecord.type)} · ${tribunalCaseDateLabel(caseRecord)} — ${caseRecord.description.slice(0, 40)}`;
       storyCaseSelect.append(option);
     }
+  }
+  renderTribunalVeredito();
+}
+// Fase 26 — a peça do Tribunal estilo Veredito, na tela. A sessão do
+// drama vive só na memória (não é salva): o que fica guardado é o
+// resultado — XP, moedas, sequência, vitórias e estrelas — dentro do
+// estado do Tribunal. As cenas: 0 história, 1 prova, 2–4 audiência
+// (uma pergunta por cena), 5 PROTESTO!, 6 veredito do drama.
+let tribunalVereditoSession = null;
+function tribunalVereditoCareerText(veredito) {
+  const base = tribunalVereditoClean(veredito);
+  const rank = tribunalVereditoRank(base.totalVictories);
+  const next = rank.maxed ? "carreira completa" : `faltam ${rank.victoriesToNext} ${rank.victoriesToNext === 1 ? "vitória total" : "vitórias totais"} para ${rank.nextName}`;
+  return `${rank.name} · ${base.xp} XP · ${base.coins} moedas · sequência: ${base.streak} ${base.streak === 1 ? "dia" : "dias"} · ${base.casesPlayed} ${base.casesPlayed === 1 ? "caso jogado" : "casos jogados"} · ${base.stars} ★ — ${next}.`;
+}
+function renderTribunalVeredito() {
+  const career = byId("tribunal-veredito-career");
+  if (career) career.textContent = tribunalVereditoCareerText(tribunalData.veredito);
+  const today = studyDateValue();
+  const dailyButton = byId("tribunal-veredito-daily");
+  if (dailyButton) {
+    const dailyCase = tribunalVereditoDailyCase(tribunalData.cases, today);
+    const done = tribunalVereditoIsDailyDone(tribunalData.veredito, today);
+    dailyButton.disabled = !dailyCase || done;
+    dailyButton.textContent = !dailyCase ? "Caso do dia — sem caso em andamento" : done ? "Caso do dia feito hoje — volte amanhã" : "Caso do dia — jogar";
+  }
+  const select = byId("tribunal-veredito-case-select");
+  if (select) {
+    const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today));
+    select.replaceChildren();
+    if (!openCases.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "Nenhum caso em andamento";
+      select.append(option);
+    }
+    for (const caseRecord of [...openCases].reverse().slice(0, 10)) {
+      const option = document.createElement("option");
+      option.value = caseRecord.id;
+      option.textContent = `${tribunalTypeLabel(caseRecord.type)} — ${caseRecord.description.slice(0, 50)}`;
+      select.append(option);
+    }
+  }
+  const playButton = byId("tribunal-veredito-play");
+  if (playButton) playButton.disabled = !tribunalData.cases.some((item) => !tribunalIsArchived(item, today));
+}
+function tribunalVereditoDialogue(stage, speaker, portrait, text) {
+  const figure = document.createElement("figure");
+  figure.className = "veredito-scene";
+  const image = document.createElement("img");
+  image.className = "veredito-portrait";
+  image.src = portrait;
+  image.alt = `Retrato de ${speaker}`;
+  image.loading = "lazy";
+  figure.append(image);
+  const panel = document.createElement("div");
+  panel.className = "veredito-dialogue";
+  const tag = document.createElement("span");
+  tag.className = "veredito-speaker";
+  tag.textContent = speaker;
+  panel.append(tag);
+  const line = document.createElement("p");
+  line.textContent = text;
+  panel.append(line);
+  figure.append(panel);
+  stage.append(figure);
+  return panel;
+}
+function tribunalVereditoCredibilityBar(stage, answered, correct) {
+  const wrap = document.createElement("div");
+  wrap.className = "veredito-credibility";
+  const label = document.createElement("p");
+  label.className = "veredito-credibility-label";
+  const value = answered ? 100 - Math.round((correct / answered) * 100) : 100;
+  label.textContent = `Credibilidade da testemunha: ${value}%`;
+  const track = document.createElement("div");
+  track.className = "veredito-credibility-track";
+  const fill = document.createElement("div");
+  fill.className = "veredito-credibility-fill";
+  fill.style.width = `${value}%`;
+  track.append(fill);
+  wrap.append(label, track);
+  stage.append(wrap);
+}
+function tribunalVereditoStart(caseId, isDaily) {
+  const caseRecord = tribunalData.cases.find((item) => item.id === caseId);
+  if (!caseRecord) { showToast("Escolha um caso em andamento para jogar."); return; }
+  const today = studyDateValue();
+  tribunalVereditoSession = {
+    caseId, isDaily: isDaily === true, today,
+    drama: tribunalVereditoBuildDrama(caseRecord, { diary: tribunalData.diary, laws: tribunalData.laws, today }),
+    step: 0, questionIndex: 0, interrogationCorrect: 0, protestoCorrect: false, protestoPicked: false, answered: false
+  };
+  tribunalVereditoRenderScene();
+  byId("tribunal-veredito-stage").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function tribunalVereditoNextButton(stage, label, onClick) {
+  const button = document.createElement("button");
+  button.className = "primary-button veredito-next";
+  button.type = "button";
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  stage.append(button);
+  return button;
+}
+function tribunalVereditoRenderScene() {
+  const stage = byId("tribunal-veredito-stage");
+  if (!stage || !tribunalVereditoSession) return;
+  const session = tribunalVereditoSession;
+  const drama = session.drama;
+  stage.replaceChildren();
+  const title = document.createElement("h4");
+  title.className = "veredito-case-title";
+  title.textContent = drama.title;
+  stage.append(title);
+  if (session.step === 0) {
+    tribunalVereditoDialogue(stage, "Advogado", TRIBUNAL_VEREDITO_PORTRAITS.advogado, drama.story);
+    tribunalVereditoNextButton(stage, "Ver as provas", () => { session.step = 1; tribunalVereditoRenderScene(); });
+  } else if (session.step === 1) {
+    tribunalVereditoDialogue(stage, "Advogado", TRIBUNAL_VEREDITO_PORTRAITS.advogado, "Estas são as provas que o seu diário e a sua lei dão. Guarde a mais forte — ela vira o caso na hora do PROTESTO!.");
+    const list = document.createElement("ul");
+    list.className = "veredito-evidence-list";
+    drama.evidence.forEach((item, index) => {
+      const card = document.createElement("li");
+      card.className = "veredito-evidence";
+      if (index === 0) {
+        const seal = document.createElement("span");
+        seal.className = "veredito-seal";
+        seal.textContent = "NOVA PROVA";
+        card.append(seal);
+      }
+      const heading = document.createElement("strong");
+      heading.textContent = item.title;
+      const text = document.createElement("p");
+      text.textContent = item.text;
+      card.append(heading, text);
+      list.append(card);
+    });
+    stage.append(list);
+    tribunalVereditoNextButton(stage, "Ir para a audiência", () => { session.step = 2; session.questionIndex = 0; session.answered = false; tribunalVereditoRenderScene(); });
+  } else if (session.step >= 2 && session.step <= 4) {
+    const question = drama.questions[session.questionIndex];
+    tribunalVereditoCredibilityBar(stage, session.questionIndex, session.interrogationCorrect);
+    tribunalVereditoDialogue(stage, "Testemunha", TRIBUNAL_VEREDITO_PORTRAITS.testemunha, question.prompt);
+    const options = document.createElement("div");
+    options.className = "veredito-options";
+    for (const option of question.options) {
+      const button = document.createElement("button");
+      button.className = "veredito-option";
+      button.type = "button";
+      button.textContent = `${option.id.toUpperCase()}) ${option.text}`;
+      button.addEventListener("click", () => {
+        if (session.answered) return;
+        session.answered = true;
+        const right = option.id === question.correct;
+        if (right) session.interrogationCorrect += 1;
+        for (const other of options.querySelectorAll(".veredito-option")) other.disabled = true;
+        button.classList.add(right ? "veredito-option-right" : "veredito-option-wrong");
+        const feedback = document.createElement("p");
+        feedback.className = "veredito-feedback";
+        feedback.textContent = right ? "Contradição encontrada — a testemunha perdeu credibilidade." : "A testemunha manteve a versão dela desta vez.";
+        stage.append(feedback);
+        const last = session.questionIndex === drama.questions.length - 1;
+        tribunalVereditoNextButton(stage, last ? "Chegou a hora do PROTESTO!" : "Próxima pergunta", () => {
+          session.answered = false;
+          if (last) { session.step = 5; }
+          else { session.questionIndex += 1; }
+          tribunalVereditoRenderScene();
+        });
+      });
+      options.append(button);
+    }
+    stage.append(options);
+  } else if (session.step === 5) {
+    tribunalVereditoCredibilityBar(stage, drama.questions.length, session.interrogationCorrect);
+    tribunalVereditoDialogue(stage, "Testemunha", TRIBUNAL_VEREDITO_PORTRAITS.testemunha, drama.protesto.statement);
+    const protestButton = document.createElement("button");
+    protestButton.className = "veredito-protesto";
+    protestButton.type = "button";
+    protestButton.textContent = "PROTESTO!";
+    protestButton.setAttribute("aria-label", "Protesto! Escolher a prova que contradiz a testemunha");
+    protestButton.addEventListener("click", () => {
+      if (session.protestoPicked) return;
+      protestButton.disabled = true;
+      const picker = document.createElement("div");
+      picker.className = "veredito-options";
+      const hint = document.createElement("p");
+      hint.className = "veredito-feedback";
+      hint.textContent = "Qual prova contradiz o que a testemunha acabou de jurar?";
+      picker.append(hint);
+      for (const item of drama.evidence) {
+        const button = document.createElement("button");
+        button.className = "veredito-option";
+        button.type = "button";
+        button.textContent = `${item.title}: ${item.text}`;
+        button.addEventListener("click", () => {
+          if (session.protestoPicked) return;
+          session.protestoPicked = true;
+          const right = item.id === drama.protesto.correctEvidenceId;
+          session.protestoCorrect = right;
+          for (const other of picker.querySelectorAll(".veredito-option")) other.disabled = true;
+          button.classList.add(right ? "veredito-option-right" : "veredito-option-wrong");
+          const result = document.createElement("p");
+          result.className = "veredito-feedback";
+          result.textContent = right ? "PROTESTO aceito! A prova virou o caso — defesa forte." : "PROTESTO negado. Essa prova não contradiz a testemunha — defesa fraca.";
+          stage.append(result);
+          if (right && typeof playSituationSound === "function") playSituationSound("tribunal");
+          tribunalVereditoNextButton(stage, "Ver o veredito", () => { session.step = 6; tribunalVereditoRenderScene(); });
+        });
+        picker.append(button);
+      }
+      stage.append(picker);
+    });
+    stage.append(protestButton);
+  } else {
+    const score = tribunalVereditoScorePlay({ interrogationCorrect: session.interrogationCorrect, protestoCorrect: session.protestoCorrect });
+    let xpGain = score.xp + (session.isDaily ? TRIBUNAL_VEREDITO_DAILY_BONUS_XP : 0);
+    let coinGain = score.coins + (session.isDaily ? TRIBUNAL_VEREDITO_DAILY_BONUS_COINS : 0);
+    let updated = tribunalData.veredito;
+    if (!session.finished) {
+      updated = tribunalVereditoApplyEnding(tribunalData.veredito, score, { isDaily: session.isDaily, today: session.today });
+      tribunalData.veredito = updated;
+      saveTribunalData();
+      session.finished = true;
+    }
+    tribunalVereditoDialogue(stage, "Juiz", TRIBUNAL_VEREDITO_PORTRAITS.juiz, `O tribunal decide: ${tribunalVereditoEndingLabel(score.ending)}. Você acertou ${score.correct} de ${score.total} decisões-chave. O veredito de verdade do caso continua valendo a regra de sempre — ele só aparece amanhã, com a cabeça fria.`);
+    const stars = document.createElement("p");
+    stars.className = "veredito-stars";
+    stars.setAttribute("aria-label", `${score.stars} de 3 estrelas`);
+    stars.textContent = "★".repeat(score.stars) + "☆".repeat(3 - score.stars);
+    stage.append(stars);
+    const gains = document.createElement("p");
+    gains.className = "veredito-gains";
+    gains.textContent = `+${xpGain} XP · +${coinGain} moedas${session.isDaily ? " (inclui o bônus do caso do dia)" : ""} · credibilidade da testemunha no fim: ${score.credibility}% das contradições encontradas.`;
+    stage.append(gains);
+    const rank = tribunalVereditoRank(updated.totalVictories);
+    const rankLine = document.createElement("p");
+    rankLine.className = "veredito-gains";
+    rankLine.textContent = rank.maxed ? `Você é ${rank.name} — carreira completa.` : `Você é ${rank.name} — ${rank.victoriesToNext} ${rank.victoriesToNext === 1 ? "vitória total" : "vitórias totais"} para ${rank.nextName}.`;
+    stage.append(rankLine);
+    tribunalVereditoNextButton(stage, "Encerrar", () => {
+      tribunalVereditoSession = null;
+      stage.replaceChildren();
+      renderTribunal();
+    });
   }
 }
 function submitTribunalAsk(event) {
@@ -7001,6 +7516,14 @@ byId("bemestar-back-to-central").addEventListener("click", () => showSection("ce
 byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));
 byId("tribunal-story-form").addEventListener("submit", submitTribunalStory);
 byId("tribunal-sync-now").addEventListener("click", () => tribunalSyncNow({ manual: true }));
+byId("tribunal-veredito-daily").addEventListener("click", () => {
+  const dailyCase = tribunalVereditoDailyCase(tribunalData.cases, studyDateValue());
+  if (dailyCase) tribunalVereditoStart(dailyCase.id, true);
+});
+byId("tribunal-veredito-play").addEventListener("click", () => {
+  const selected = byId("tribunal-veredito-case-select").value;
+  if (selected) tribunalVereditoStart(selected, false);
+});
 byId("bemestar-checkin-form").addEventListener("submit", saveBemestarCheckin);
 byId("bemestar-trigger-form").addEventListener("submit", saveBemestarTrigger);
 byId("bemestar-alcohol-form").addEventListener("submit", saveBemestarAlcohol);

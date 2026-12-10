@@ -1,0 +1,306 @@
+/* Fase 26 — Tribunal estilo Veredito: drama de tribunal com gráficos.
+   Arte original no mesmo estilo: azul-marinho escuro + dourado, sala de
+   audiência de madeira escura com luz âmbar quente, painéis de diálogo
+   escuros com borda dourada fina, nome em etiqueta amarela, barra de
+   credibilidade e o PROTESTO! vermelho em estrela. Só vale dentro do
+   bloco do Veredito — a tela limpa da Fase 23 continua igual. */
+.tribunal-veredito {
+  margin-top: 18px;
+  padding: 16px 14px;
+  border: 1px solid #c9a227;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #131c33 0%, #0b1122 100%);
+  color: #f2ead8;
+}
+
+.tribunal-veredito .eyebrow {
+  color: #e8c85a;
+}
+
+.tribunal-veredito h3 {
+  margin: 2px 0 8px;
+  color: #f7efdc;
+}
+
+.tribunal-veredito-intro {
+  margin: 0 0 12px;
+  color: #d8d2c0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.tribunal-veredito-career {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #c9a227;
+  border-radius: 10px;
+  background: #0a0f1e;
+  color: #f5c518;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.tribunal-veredito-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.tribunal-veredito-actions .primary-button,
+.tribunal-veredito-actions .subtle-button {
+  min-height: 48px;
+}
+
+.tribunal-veredito-pick {
+  display: grid;
+  gap: 6px;
+  color: #e8c85a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tribunal-veredito-pick select {
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #c9a227;
+  border-radius: 10px;
+  background: #0a0f1e;
+  color: #f2ead8;
+  font-size: 15px;
+}
+
+.tribunal-veredito-stage {
+  margin-top: 14px;
+}
+
+.tribunal-veredito-stage:empty {
+  display: none;
+}
+
+.veredito-case-title {
+  margin: 0 0 12px;
+  color: #f5c518;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.veredito-scene {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+.veredito-portrait {
+  display: block;
+  width: 148px;
+  max-width: 55%;
+  height: auto;
+  border: 2px solid #c9a227;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+
+.veredito-dialogue {
+  position: relative;
+  padding: 26px 14px 14px;
+  border: 1px solid #c9a227;
+  border-radius: 12px;
+  background: #10182e;
+}
+
+.veredito-dialogue p {
+  margin: 0;
+  color: #f2ead8;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.veredito-speaker {
+  position: absolute;
+  top: -11px;
+  left: 12px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: #f5c518;
+  color: #1a1405;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.veredito-credibility {
+  margin: 0 0 12px;
+}
+
+.veredito-credibility-label {
+  margin: 0 0 6px;
+  color: #e8c85a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.veredito-credibility-track {
+  height: 12px;
+  overflow: hidden;
+  border: 1px solid #c9a227;
+  border-radius: 999px;
+  background: #0a0f1e;
+}
+
+.veredito-credibility-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e23b3b, #f5c518);
+  transition: width 0.4s ease;
+}
+
+.veredito-evidence-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.veredito-evidence {
+  position: relative;
+  padding: 14px;
+  border: 1px solid #c9a227;
+  border-radius: 12px;
+  background: #1a2417;
+  background: linear-gradient(180deg, #1c2a4a 0%, #121a30 100%);
+}
+
+.veredito-evidence strong {
+  display: block;
+  margin-bottom: 4px;
+  color: #f5c518;
+  font-size: 14px;
+}
+
+.veredito-evidence p {
+  margin: 0;
+  color: #f2ead8;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.veredito-seal {
+  position: absolute;
+  top: -10px;
+  right: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #c9a227;
+  color: #1a1405;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  transform: rotate(3deg);
+}
+
+.veredito-options {
+  display: grid;
+  gap: 10px;
+}
+
+.veredito-option {
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #c9a227;
+  border-radius: 12px;
+  background: #0a0f1e;
+  color: #f2ead8;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+
+.veredito-option:disabled {
+  cursor: default;
+  opacity: 0.75;
+}
+
+.veredito-option-right {
+  border-color: #3fae5a;
+  background: #12351d;
+}
+
+.veredito-option-wrong {
+  border-color: #e23b3b;
+  background: #3a1414;
+}
+
+.veredito-feedback {
+  margin: 12px 0 0;
+  color: #f5c518;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.veredito-next {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 12px;
+}
+
+.veredito-protesto {
+  display: block;
+  width: 210px;
+  height: 210px;
+  margin: 18px auto 6px;
+  padding: 0 18px;
+  border: none;
+  background: #d21f1f;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  clip-path: polygon(50.0% 0.0%, 57.8% 10.8%, 69.1% 3.8%, 72.2% 16.7%, 85.4% 14.6%, 83.3% 27.8%, 96.2% 30.9%, 89.2% 42.2%, 100.0% 50.0%, 89.2% 57.8%, 96.2% 69.1%, 83.3% 72.2%, 85.4% 85.4%, 72.2% 83.3%, 69.1% 96.2%, 57.8% 89.2%, 50.0% 100.0%, 42.2% 89.2%, 30.9% 96.2%, 27.8% 83.3%, 14.6% 85.4%, 16.7% 72.2%, 3.8% 69.1%, 10.8% 57.8%, 0.0% 50.0%, 10.8% 42.2%, 3.8% 30.9%, 16.7% 27.8%, 14.6% 14.6%, 27.8% 16.7%, 30.9% 3.8%, 42.2% 10.8%);
+}
+
+.veredito-protesto:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.veredito-stars {
+  margin: 14px 0 6px;
+  color: #f5c518;
+  font-size: 44px;
+  letter-spacing: 0.12em;
+  text-align: center;
+}
+
+.veredito-gains {
+  margin: 6px 0;
+  color: #d8d2c0;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.tribunal-play-case {
+  margin-top: 10px;
+}
+
+@media (min-width: 640px) {
+  .veredito-scene {
+    grid-template-columns: 148px 1fr;
+    align-items: start;
+  }
+
+  .veredito-portrait {
+    width: 148px;
+    max-width: none;
+  }
+
+  .tribunal-veredito-actions {
+    grid-template-columns: auto 1fr auto;
+    align-items: end;
+  }
+}
