@@ -499,6 +499,24 @@
             <h4 class="bemestar-subheading">Arquivo</h4>
             <ul class="tribunal-history" id="tribunal-archive-list"></ul>
           </section>
+          <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-hearings-title">
+            <p class="eyebrow">PAUTA DE AUDIÊNCIAS</p><h3 id="tribunal-hearings-title">Audiências marcadas</h3>
+            <p class="bemestar-card-note">Recorreu? A audiência é marcada em até 3 dias úteis. Quem decide é um júri de 5 — o disciplinado, o cauteloso, o amigo, o contador e quem já passou pelo mesmo — por maioria. A decisão final vira precedente e ensina o tribunal.</p>
+            <ul class="tribunal-history" id="tribunal-hearings-list"></ul>
+            <div id="tribunal-hearing-form-box" class="hidden">
+              <h4 class="bemestar-subheading">Realizar audiência</h4>
+              <div class="tribunal-verdict hidden" id="tribunal-jury-box" aria-live="polite"></div>
+              <form class="bemestar-form" id="tribunal-hearing-form">
+                <input id="tribunal-hearing-id" type="hidden">
+                <label>Decisão da audiência<select id="tribunal-hearing-decision"><option value="mantido">Manter o veredito</option><option value="condicoes">Mudar para permitido com condições</option><option value="permitido">Mudar para permitido</option></select></label>
+                <label class="bemestar-wide-field">Motivo da decisão<textarea id="tribunal-hearing-reason" maxlength="400" rows="2" placeholder="Por que a decisão final é essa?" required></textarea></label>
+                <label class="bemestar-wide-field">Segunda opinião externa (opcional)<textarea id="tribunal-hearing-external" maxlength="400" rows="2" placeholder="Se houve segunda opinião externa, resuma aqui o que foi dito."></textarea></label>
+                <label class="bemestar-wide-field">Fontes consultadas (opcional)<textarea id="tribunal-hearing-sources" maxlength="400" rows="2" placeholder="Ex.: AA — aa.org.br; cartilha de saúde; orientação do contador. Anote só fontes reais que foram consultadas."></textarea></label>
+                <div class="bemestar-form-actions"><button class="primary-button" type="submit">Registrar decisão da audiência</button></div>
+              </form>
+            </div>
+            <p class="bemestar-status" id="tribunal-hearing-status" aria-live="polite"></p>
+          </section>
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-advogado-title">
             <p class="eyebrow">DEFESA</p><h3 id="tribunal-advogado-title">O Advogado</h3>
             <div class="tribunal-advogado-analysis" id="tribunal-advogado-analysis" aria-live="polite"></div>

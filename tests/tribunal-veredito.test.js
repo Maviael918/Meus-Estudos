@@ -239,7 +239,7 @@ describe("Tribunal estilo Veredito — o estado novo vive na mesma chave, sem mi
 });
 
 describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
-  it("o bloco do Veredito fica no Tribunal sem virar um quarto bloco da tela limpa", () => {
+  it("o bloco do Veredito fica no Tribunal como div, sem virar um bloco panel a mais", () => {
     const tribunalSection = page.slice(page.indexOf('id="tribunal"'), page.indexOf('id="financas"'));
     expect(tribunalSection).toContain('id="tribunal-veredito"');
     expect(tribunalSection).toContain('id="tribunal-veredito-career"');
@@ -250,7 +250,9 @@ describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
     expect(tribunalSection).toContain("Caso do dia");
     expect(tribunalSection).toContain("Jogar o caso");
     expect(tribunalSection).toContain("não tira ponto por descansar");
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(3);
+    // Quatro blocos panel: leis, causas, audiências (Fase 29) e Advogado —
+    // o Veredito continua sendo um div, não um quinto bloco.
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(4);
     expect(page).toContain('<link rel="stylesheet" href="tribunal-veredito.css">');
   });
 

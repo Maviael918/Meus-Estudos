@@ -225,8 +225,8 @@ describe("Ícones 3D de verdade — cabem os três no celular (Fase 25)", () => 
     expect(css).toMatch(/\.tribunal-icons-3d-toggle \{[^}]*min-height: 48px;/);
   });
 
-  it("a tela limpa da Fase 23 continua: só os três blocos do Tribunal", () => {
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(3);
+  it("a tela limpa da Fase 23 continua: só os blocos pedidos do Tribunal (a pauta voltou na Fase 29)", () => {
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(4);
     expect(tribunalSection.indexOf('id="tribunal-icons-3d"')).toBeLessThan(tribunalSection.indexOf('id="tribunal-laws-list"'));
   });
 

@@ -59,18 +59,20 @@ const judgedCase = {
   archived: true, archivedAt: TODAY, instance: 1, instances: [], transitoEmJulgado: false
 };
 
-describe("Tribunal só o pedido — a tela tem só três blocos (Fase 23)", () => {
-  it("são só três blocos, nesta ordem: leis, causas, Advogado", () => {
+describe("Tribunal só o pedido — a tela tem só os blocos pedidos (Fase 23 + Fase 29)", () => {
+  it("são quatro blocos, nesta ordem: leis, causas, audiências, Advogado", () => {
     expect(tribunalSection).toContain('id="tribunal-laws-list"');
     expect(tribunalSection).toContain('id="tribunal-history-list"');
     expect(tribunalSection).toContain('id="tribunal-archive-list"');
+    expect(tribunalSection).toContain('id="tribunal-hearings-list"');
     expect(tribunalSection).toContain('id="tribunal-advogado-analysis"');
     expect(tribunalSection).toContain('id="tribunal-story-form"');
-    const order = ["tribunal-laws-list", "tribunal-history-list", "tribunal-archive-list", "tribunal-advogado-analysis"];
+    const order = ["tribunal-laws-list", "tribunal-history-list", "tribunal-archive-list", "tribunal-hearings-list", "tribunal-advogado-analysis"];
     const positions = order.map((id) => tribunalSection.indexOf(`id="${id}"`));
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(3);
+    // Fase 29 — a pauta de audiências voltou, por pedido: é o quarto bloco.
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(4);
     // A sincronização e o aviso de segurança continuam, em uma linha cada.
     expect(tribunalSection).toContain('id="tribunal-sync-status"');
     expect(tribunalSection).toContain('id="tribunal-sync-now"');
@@ -80,17 +82,22 @@ describe("Tribunal só o pedido — a tela tem só três blocos (Fase 23)", () =
   it("nada do que saiu da tela continua na seção do Tribunal", () => {
     for (const gone of [
       'id="tribunal-ask-form"', 'id="tribunal-case-form"', 'id="tribunal-diary-form"',
-      'id="tribunal-report-form"', 'id="tribunal-breach-form"', 'id="tribunal-hearing-form"',
+      'id="tribunal-report-form"', 'id="tribunal-breach-form"',
       'id="tribunal-law-change-form"', 'id="tribunal-laws-details"',
-      'id="tribunal-hearings-list"', 'id="tribunal-weekly-review-list"',
+      'id="tribunal-weekly-review-list"',
       'id="tribunal-diary-list"', 'id="tribunal-reports-list"', 'id="tribunal-breaches-list"',
       'id="tribunal-advogado-report-button"', 'id="tribunal-advogado-case-button"',
-      "Detalhes", "Ver mais", "PAUTA DE AUDIÊNCIAS", "DIÁRIO DO TRIBUNAL",
+      "Detalhes", "Ver mais", "DIÁRIO DO TRIBUNAL",
       "REVISÃO SEMANAL", "Banca do Tribunal", "Juiz do Controle",
       "tribunal-juiz-avatar.webp", "Relatar o que aconteceu", "Perguntar ao juiz"
     ]) {
       expect(tribunalSection).not.toContain(gone);
     }
+    // Fase 29 — a pauta de audiências voltou por pedido, então ela e o
+    // formulário de realizar audiência estão na tela (só eles).
+    expect(tribunalSection).toContain('id="tribunal-hearings-list"');
+    expect(tribunalSection).toContain('id="tribunal-hearing-form"');
+    expect(tribunalSection).toContain("PAUTA DE AUDIÊNCIAS");
   });
 
   it("o cartão do caso tem só os quatro elementos, sem botão Detalhes e sem conteúdo secundário", () => {

@@ -249,14 +249,15 @@ describe("Tribunal real — os dados antigos sobrevivem (Fase 20)", () => {
     expect(data.diary[1].resolveSaid).toBe("Lembrei da lei");
   });
 
-  it("o Tribunal sério continua: só leis, causas e Advogado na página (Fase 23)", () => {
+  it("o Tribunal sério continua: só leis, causas, audiências e Advogado na página (Fase 23 + Fase 29)", () => {
     expect(page).toContain('id="tribunal-laws-list"');
     expect(page).toContain('id="tribunal-history-list"');
     expect(page).toContain('id="tribunal-archive-list"');
     expect(page).toContain('id="tribunal-advogado-analysis"');
     expect(page).toContain('id="tribunal-story-form"');
     expect(page).not.toContain('id="tribunal-case-form"');
-    expect(page).not.toContain('id="tribunal-hearings-list"');
+    // Fase 29 — só a pauta de audiências voltou; o resto continua fora.
+    expect(page).toContain('id="tribunal-hearings-list"');
     expect(page).not.toContain('id="tribunal-weekly-review-list"');
     expect(page).not.toContain('id="tribunal-diary-list"');
     expect(page).not.toContain('id="tribunal-reports-list"');

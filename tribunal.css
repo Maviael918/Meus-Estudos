@@ -178,6 +178,40 @@
   font-weight: 700;
 }
 
+/* Fase 29 — a pauta de audiências voltou: os votos do júri de 5 e o
+   botão de realizar a audiência (alvo de toque de pelo menos 48px). */
+.tribunal-votes {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tribunal-votes li {
+  padding: 8px 10px;
+  border: 1px solid #e5ede3;
+  border-radius: 7px;
+  background: #fbfcfa;
+  color: #66736a;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+#tribunal-jury-box {
+  margin-bottom: 12px;
+}
+
+#tribunal-jury-box strong {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.tribunal-hearing-hold {
+  min-height: 48px;
+  margin-top: 8px;
+}
+
 .tribunal-report-box {
   display: grid;
   gap: 6px;
