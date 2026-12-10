@@ -191,13 +191,18 @@
   padding: 8px 12px;
 }
 
-/* Fase 24 — Ícones 3D no Tribunal: uma cena pequena e leve no topo da
+/* Fase 24/25 — Ícones 3D no Tribunal: uma cena pequena e leve no topo da
    seção, com os ícones estáticos como fallback (visíveis até o 3D ligar
-   ou quando ele não pode rodar). Um só canvas, altura fixa de 140px. */
+   ou quando ele não pode rodar). Um só canvas, altura fixa de 170px.
+   Correção da Fase 25: o canvas e o fallback são position:absolute e
+   se cobrem — na Fase 24 o canvas era anexado no fluxo, depois dos
+   ícones estáticos, e ficava cortado para fora da caixa; e o
+   display:flex do fallback anulava o atributo hidden, então os ícones
+   estáticos nunca sumiam. */
 .tribunal-icons-3d {
   position: relative;
-  height: 140px;
-  margin: 0 0 14px;
+  height: 170px;
+  margin: 0 0 8px;
   overflow: hidden;
   border: 1px solid #e5ede3;
   border-radius: 10px;
@@ -205,19 +210,41 @@
 }
 
 .tribunal-icons-3d canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
-  height: 140px;
+  height: 170px;
 }
 
 .tribunal-icons-3d-fallback {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 28px;
+  gap: 12px;
   height: 100%;
   font-size: 40px;
   line-height: 1;
+}
+
+.tribunal-icons-3d-fallback[hidden] {
+  display: none;
+}
+
+.tribunal-icons-3d-fallback figure {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-width: 76px;
+  margin: 0;
+}
+
+.tribunal-icons-3d-fallback figcaption {
+  font-size: 10px;
+  font-weight: 700;
+  color: #758078;
 }
 
 .tribunal-icons-3d-fallback span {
@@ -225,10 +252,32 @@
 }
 
 .tribunal-icons-3d-toggle {
-  position: absolute;
-  right: 8px;
-  bottom: 8px;
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: 48px;
+  padding: 7px 12px;
   font-size: 11px;
+}
+
+.tribunal-icons-3d-status,
+.tribunal-icons-3d-tilt {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #758078;
+}
+
+.tribunal-icons-3d-tilt {
+  margin-bottom: 14px;
+  font-weight: 700;
+  color: #4f8057;
+}
+
+@media (max-width: 360px) {
+  .tribunal-icons-3d-fallback {
+    gap: 6px;
+  }
+
+  .tribunal-icons-3d-fallback figure {
+    min-width: 64px;
+  }
 }

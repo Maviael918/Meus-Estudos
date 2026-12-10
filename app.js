@@ -5810,6 +5810,10 @@ function renderTribunal() {
     lawsList.append(item);
   }
   const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today));
+  // Fase 25 — a balança 3D inclina para o lado do último relato.
+  if (typeof tribunal3dSetOutcome === "function" && typeof tribunal3dLatestOutcome === "function") {
+    tribunal3dSetOutcome(tribunal3dLatestOutcome(tribunalData.diary));
+  }
   const archivedCases = tribunalData.cases.filter((item) => tribunalIsArchived(item, today));
   const historyList = byId("tribunal-history-list");
   historyList.replaceChildren();
