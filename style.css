@@ -56,3 +56,12 @@
 .jogo-vida-status-text{margin:0 0 12px;color:#b9c4d6;font-size:12px;line-height:1.55}
 .jogo-vida-open{display:inline-block;min-height:48px;line-height:48px;padding:0 18px;background:#d4af37;color:#1a1405;text-decoration:none}
 .jogo-vida-open:hover{background:#e3c25a}
+
+/* Fase 37 — selo negativo vermelho: erros de estudo para revisar. O selo
+   só aparece quando há erros não corrigidos (contagem > 0); quando zera,
+   o elemento fica escondido (classe hidden). Vermelho forte com texto
+   legível: branco sobre #dc2626 e #b91c1c sobre fundo claro. */
+.study-error-seal-row{border:1px solid #f0b4b4;background:#fdf0ef;border-radius:7px;padding:8px 10px}
+.study-error-seal-row span{color:#b91c1c;font-weight:800}
+.study-error-seal-row strong{color:#b91c1c}
+.central-error-seal{display:inline-block;margin-top:2px;padding:3px 8px;border-radius:20px;background:#dc2626;color:#fff;font-size:9px;font-weight:800}

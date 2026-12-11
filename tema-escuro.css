@@ -25,6 +25,9 @@
   --tema-campo: #0a1830;
   --tema-verde: #7cc48a;
   --tema-verde-forte: #4f925f;
+  --tema-vermelho: #f87171;
+  --tema-vermelho-forte: #ef4444;
+  --tema-vermelho-texto: #fca5a5;
 }
 
 /* ---- Base: fundo azul-marinho, texto claro, fonte maior ---- */
@@ -1406,4 +1409,21 @@ a {
     transition-duration: .01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Fase 37 — selo negativo vermelho no tema escuro: vermelho vivo legível
+   sobre o azul-marinho. O texto claro (#fca5a5) sobre o fundo escuro com
+   véu vermelho tem contraste alto; o selo da Central mantém branco sobre
+   #dc2626, como no tema claro. */
+.study-error-seal-row {
+  background: rgb(239 68 68 / 16%);
+  border-color: var(--tema-vermelho-forte);
+}
+.study-error-seal-row span,
+.study-error-seal-row strong {
+  color: var(--tema-vermelho-texto);
+}
+.central-error-seal {
+  background: #dc2626;
+  color: #fff;
 }

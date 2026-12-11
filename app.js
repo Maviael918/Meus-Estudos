@@ -75,7 +75,67 @@ const studyDateValue = (date = new Date()) => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 function initialStudyProgress() {
-  return { version: 1, adminCursor: 0, achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0, missionDay: null, missionsToday: { answered: 0, correct: 0, minutes: 0 } } };
+  return { version: 1, adminCursor: 0, errorReview: [], achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0, missionDay: null, missionsToday: { answered: 0, correct: 0, minutes: 0 } } };
+}
+// Fase 37 — selo negativo vermelho + revisão espaçada dos erros de estudo.
+// A fila vive dentro de studyProgress.errorReview e sincroniza junto com o
+// resto do progresso (study_progress.progress, JSONB) — nenhuma migração.
+// Uma questão errada entra na fila; errar de novo não duplica, só aumenta
+// timesWrong e atualiza wrongAt. Ela fica "vencida" 30 minutos depois do
+// erro e, enquanto houver erro vencido, a próxima questão pedida é a revisão
+// dele (a mais antiga primeiro), não um sorteio novo. Acertar a revisão tira
+// a questão da fila; o selo vermelho some quando a fila zera.
+const STUDY_ERROR_REVIEW_DELAY_MS = 1800000;
+const STUDY_ERROR_REVIEW_LABEL = "🔴 Revisão — você errou essa";
+function normalizeStudyErrorReview(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry) => entry && typeof entry === "object"
+    && typeof entry.questionId === "string" && /^admin:\d+$/.test(entry.questionId)
+    && typeof entry.subject === "string"
+    && typeof entry.wrongAt === "string" && Number.isFinite(Date.parse(entry.wrongAt))
+    && Number.isSafeInteger(entry.timesWrong) && entry.timesWrong >= 1
+    && entry.question && typeof entry.question === "object"
+    && typeof entry.question.question === "string"
+    && Array.isArray(entry.question.options) && entry.question.options.length === 4
+    && Number.isSafeInteger(entry.question.correctIndex) && entry.question.correctIndex >= 0 && entry.question.correctIndex < 4
+  ).map((entry) => ({ questionId: entry.questionId, subject: entry.subject, wrongAt: entry.wrongAt, timesWrong: entry.timesWrong, question: entry.question }));
+}
+function studyErrorReviewAdd(queue, question, now = new Date()) {
+  const list = normalizeStudyErrorReview(queue);
+  const questionId = typeof question?.id === "string" ? question.id : "";
+  if (!questionId) return list;
+  const parsed = new Date(now);
+  const wrongAt = Number.isFinite(parsed.getTime()) ? parsed.toISOString() : new Date().toISOString();
+  const existing = list.find((entry) => entry.questionId === questionId);
+  if (existing) {
+    existing.timesWrong += 1;
+    existing.wrongAt = wrongAt;
+    return list;
+  }
+  list.push({
+    questionId,
+    subject: typeof question?.subject === "string" ? question.subject : "",
+    wrongAt,
+    timesWrong: 1,
+    question: { ...question }
+  });
+  return list;
+}
+function studyErrorReviewDue(queue, now = new Date()) {
+  const parsed = new Date(now);
+  const moment = Number.isFinite(parsed.getTime()) ? parsed.getTime() : Date.now();
+  return normalizeStudyErrorReview(queue)
+    .filter((entry) => Date.parse(entry.wrongAt) + STUDY_ERROR_REVIEW_DELAY_MS <= moment)
+    .sort((a, b) => Date.parse(a.wrongAt) - Date.parse(b.wrongAt));
+}
+function studyErrorReviewNext(queue, now = new Date()) {
+  return studyErrorReviewDue(queue, now)[0] || null;
+}
+function studyErrorReviewRemove(queue, questionId) {
+  return normalizeStudyErrorReview(queue).filter((entry) => entry.questionId !== questionId);
+}
+function studyErrorReviewCount(queue) {
+  return normalizeStudyErrorReview(queue).length;
 }
 function normalizeStudyProgress(value) {
   if (!value || typeof value !== "object") return initialStudyProgress();
@@ -86,6 +146,7 @@ function normalizeStudyProgress(value) {
   return {
     version: 1,
     adminCursor: nonnegative(value.adminCursor),
+    errorReview: normalizeStudyErrorReview(value.errorReview),
     achievements: {
       totalAnswered: nonnegative(achievements.totalAnswered), subjectResponses,
       correctStreak: nonnegative(achievements.correctStreak), bestCorrectStreak: nonnegative(achievements.bestCorrectStreak),
@@ -4243,6 +4304,25 @@ function renderAchievementGallery(highlightBadgeId) {
   reminderButton.textContent = studyRemindersEnabled ? "Desativar lembretes" : `Ativar lembretes a cada ${intervalLabel}`;
   reminderButton.setAttribute("aria-pressed", String(studyRemindersEnabled));
   renderStudyTimer();
+  renderStudyErrorSeal();
+}
+// Fase 37 — selo negativo vermelho: mostra quantos erros ainda não foram
+// corrigidos na revisão. Só aparece quando a contagem é maior que zero;
+// quando zera, o selo some. Visível em Estudos (perto da pontuação, no
+// painel "Meu progresso") e na Central (no cartão de Meus Estudos).
+function renderStudyErrorSeal() {
+  const count = studyErrorReviewCount(studyProgress.errorReview);
+  const studyRow = byId("study-error-seal-row");
+  if (studyRow) {
+    studyRow.classList.toggle("hidden", count === 0);
+    const countLabel = byId("study-error-seal-count");
+    if (countLabel) countLabel.textContent = `${formatNumber(count)} ${count === 1 ? "erro" : "erros"}`;
+  }
+  const centralSeal = byId("central-error-seal");
+  if (centralSeal) {
+    centralSeal.classList.toggle("hidden", count === 0);
+    centralSeal.textContent = `🔴 Revisar: ${formatNumber(count)}`;
+  }
 }
 function dayDistance(previous, current) {
   if (!previous || !current) return null;
@@ -4957,14 +5037,25 @@ function startAdminPractice() {
   if (!requireStudyAccess()) return;
   try {
     const subjectFilter = byId("study-subject-filter").value;
-    const question = window.pernambucoQuestionBank.nextQuestion(studyProgress.adminCursor, subjectFilter);
-    studyProgress.adminCursor = question.nextCursor;
-    activeStudyQuestion = { question, subjectFilter }; selectedAnswer = null;
+    // Fase 37 — revisão espaçada: se há um erro vencido (30 min depois do
+    // erro), a próxima questão é a revisão dele, não um sorteio novo. O
+    // cursor do sorteio não avança na revisão.
+    const reviewEntry = studyErrorReviewNext(studyProgress.errorReview, Date.now());
+    let question;
+    let isReview = false;
+    if (reviewEntry) {
+      question = { ...reviewEntry.question, nextCursor: studyProgress.adminCursor, poolSize: window.pernambucoQuestionBank.poolSize, isReview: true };
+      isReview = true;
+    } else {
+      question = window.pernambucoQuestionBank.nextQuestion(studyProgress.adminCursor, subjectFilter);
+      studyProgress.adminCursor = question.nextCursor;
+    }
+    activeStudyQuestion = { question, subjectFilter: isReview ? question.subject : subjectFilter }; selectedAnswer = null;
     byId("study-question-subject").textContent = question.subject;
-    byId("study-question-sequence").textContent = `QUESTÃO ${formatNumber(question.nextCursor)} DE ${formatNumber(question.poolSize)}`;
-    byId("study-question-title").textContent = "Prática de estudos";
+    byId("study-question-sequence").textContent = isReview ? "REVISÃO" : `QUESTÃO ${formatNumber(question.nextCursor)} DE ${formatNumber(question.poolSize)}`;
+    byId("study-question-title").textContent = isReview ? "Revisão de erro" : "Prática de estudos";
     byId("study-question-icon").replaceChildren(createStudyIcon(subjectBadgeIcon(question.subject.toLocaleUpperCase("pt-BR"))));
-    byId("study-question-intro").textContent = "Leia o enunciado, escolha uma alternativa e confira a explicação.";
+    byId("study-question-intro").textContent = isReview ? `${STUDY_ERROR_REVIEW_LABEL}. Acerte para tirar da fila.` : "Leia o enunciado, escolha uma alternativa e confira a explicação.";
     const reference = question.reference; const hasReference = Boolean(reference?.url);
     byId("study-reference").classList.toggle("hidden", !hasReference);
     if (hasReference) {
@@ -4993,6 +5084,16 @@ function submitStudyAnswer() {
   if (!requireStudyAccess() || !activeStudyQuestion || selectedAnswer === null) return;
   const { question } = activeStudyQuestion; const correct = selectedAnswer === question.correctIndex;
   const pointsAwarded = recordStudyResponse(question, correct);
+  // Fase 37 — fila de revisão dos erros: errar entra na fila (sem duplicar
+  // a questão; errar de novo só aumenta timesWrong). Acertar de primeira
+  // nunca entra na fila; acertar uma revisão tira a questão dela. A
+  // pontuação continua a normal, via recordStudyResponse().
+  if (correct) {
+    if (question.isReview) studyProgress.errorReview = studyErrorReviewRemove(studyProgress.errorReview, question.id);
+  } else {
+    studyProgress.errorReview = studyErrorReviewAdd(studyProgress.errorReview, question, new Date());
+  }
+  saveStudyProgress(); renderStudyErrorSeal();
   if (cloudUser) void saveCloudStudyAnswer(pointsAwarded);
   if (studyChallenge?.active && studyChallenge.lastCountedQuestionId !== question.id) {
     studyChallenge.lastCountedQuestionId = question.id;
