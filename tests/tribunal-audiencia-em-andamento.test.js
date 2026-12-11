@@ -38,8 +38,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalIsVerdictRevealed") + ";" +
   extractFunction(app, "tribunalPendingHearing") + ";" +
   extractFunction(app, "tribunalHasPendingHearing") + ";" +
+  extractFunction(app, "tribunalDecidedHearing") + ";" +
   extractFunction(app, "tribunalIsArchived") + ";" +
-  extractFunction(app, "tribunalArchiveCase") + ";" +
   extractFunction(app, "tribunalCanReopen") + ";" +
   extractFunction(app, "tribunalMoveInstance") + ";" +
   extractFunction(app, "tribunalReportAdd") + ";" +
@@ -52,12 +52,12 @@ const tribunal = new Function(
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   extractFunction(app, "tribunalResolveSync") + ";" +
-  "return { tribunalDefaultLaws, tribunalIsValidDate, tribunalIsVerdictRevealed, tribunalPendingHearing, tribunalHasPendingHearing, tribunalIsArchived, tribunalArchiveCase, tribunalCanReopen, tribunalMoveInstance, tribunalReportAdd, tribunalVereditoDailyCase, tribunalSyncStateHasContent, initialTribunalData, normalizeTribunalData, tribunalResolveSync };"
+  "return { tribunalDefaultLaws, tribunalIsValidDate, tribunalIsVerdictRevealed, tribunalPendingHearing, tribunalHasPendingHearing, tribunalIsArchived, tribunalCanReopen, tribunalMoveInstance, tribunalReportAdd, tribunalVereditoDailyCase, tribunalSyncStateHasContent, initialTribunalData, normalizeTribunalData, tribunalResolveSync };"
 )();
 
 const {
   tribunalIsValidDate, tribunalIsVerdictRevealed, tribunalPendingHearing,
-  tribunalHasPendingHearing, tribunalIsArchived, tribunalArchiveCase,
+  tribunalHasPendingHearing, tribunalIsArchived,
   tribunalCanReopen, tribunalMoveInstance, tribunalReportAdd,
   tribunalVereditoDailyCase, tribunalSyncStateHasContent,
   initialTribunalData, normalizeTribunalData, tribunalResolveSync
@@ -113,11 +113,14 @@ describe("Fase 27 — caso com audiência pendente está em andamento", () => {
     expect(tribunalIsArchived(judgedCase, TODAY)).toBe(true);
   });
 
-  it("audiência no dia e audiência futura seguram o caso; audiência passada, não", () => {
+  it("audiência no dia, audiência futura e audiência atrasada seguram o caso — só a realizada solta", () => {
     expect(tribunalIsArchived(judgedCase, HEARING_DAY, hearings)).toBe(false);
     expect(tribunalIsArchived(judgedCase, TODAY, [{ ...pendingHearing, hearingDate: "2026-12-18" }])).toBe(false);
-    expect(tribunalIsArchived(judgedCase, TODAY, [pastHearing])).toBe(true);
-    expect(tribunalHasPendingHearing(judgedCase, TODAY, [pastHearing])).toBe(false);
+    // Fase 32 — a data passar sem realizar não fecha o caso: a
+    // audiência atrasada continua pendente até ser realizada.
+    expect(tribunalIsArchived(judgedCase, TODAY, [pastHearing])).toBe(false);
+    expect(tribunalHasPendingHearing(judgedCase, TODAY, [pastHearing])).toBe(true);
+    expect(tribunalPendingHearing(judgedCase, TODAY, [pastHearing])).toBe(pastHearing);
   });
 
   it("depois que a audiência é realizada, o caso volta a ser arquivo", () => {
@@ -130,12 +133,6 @@ describe("Fase 27 — caso com audiência pendente está em andamento", () => {
     expect(tribunalIsArchived(openCase, TODAY, hearings)).toBe(false);
     expect(tribunalIsArchived(archivedCase, TODAY, [])).toBe(true);
     expect(tribunalIsArchived(archivedCase, TODAY, hearings)).toBe(true);
-  });
-
-  it("não arquiva enquanto a audiência está pendente, e depois dela arquiva", () => {
-    expect(tribunalArchiveCase(judgedCase, TODAY, hearings)).toEqual({ ok: false, error: "audiencia-pendente" });
-    expect(tribunalArchiveCase(judgedCase, TODAY, [heldHearing]).ok).toBe(true);
-    expect(tribunalArchiveCase(judgedCase, TODAY, []).ok).toBe(true);
   });
 
   it("com audiência pendente o caso pode subir de instância; sem audiência e sem arquivo, não", () => {

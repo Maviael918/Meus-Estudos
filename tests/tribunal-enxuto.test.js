@@ -43,8 +43,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalJudgmentDateLabel") + ";" +
   extractFunction(app, "tribunalPendingHearing") + ";" +
   extractFunction(app, "tribunalHasPendingHearing") + ";" +
+  extractFunction(app, "tribunalDecidedHearing") + ";" +
   extractFunction(app, "tribunalIsArchived") + ";" +
-  extractFunction(app, "tribunalArchiveCase") + ";" +
   extractFunction(app, "tribunalCanReopen") + ";" +
   extractFunction(app, "tribunalMoveInstance") + ";" +
   extractFunction(app, "tribunalInstanceBadge") + ";" +
@@ -53,12 +53,12 @@ const tribunal = new Function(
   extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
-  "return { tribunalDefaultLaws, tribunalJudgmentDateLabel, tribunalVerdictDisplay, tribunalIsArchived, tribunalArchiveCase, tribunalCanReopen, tribunalMoveInstance, tribunalInstanceBadge, tribunalAppeal, initialTribunalData, normalizeTribunalData };"
+  "return { tribunalDefaultLaws, tribunalJudgmentDateLabel, tribunalVerdictDisplay, tribunalIsArchived, tribunalCanReopen, tribunalMoveInstance, tribunalInstanceBadge, tribunalAppeal, initialTribunalData, normalizeTribunalData };"
 )();
 
 const {
   tribunalDefaultLaws, tribunalJudgmentDateLabel, tribunalVerdictDisplay,
-  tribunalIsArchived, tribunalArchiveCase, tribunalCanReopen,
+  tribunalIsArchived, tribunalCanReopen,
   tribunalMoveInstance, tribunalInstanceBadge, tribunalAppeal,
   initialTribunalData, normalizeTribunalData
 } = tribunal;
@@ -111,10 +111,13 @@ describe("Tribunal enxuto — o cartão mínimo do caso (Fase 22)", () => {
     // Botão de recorrer + motivo escrito.
     expect(card).toContain('appealButton.textContent = "Recorrer"');
     expect(card).toContain("Motivo do recurso (obrigatório)");
-    expect(card).toContain("tribunalMoveInstance(caseRecord, decisionSelect.value, reasonInput.value, today, hearings)");
+    // Fase 32 — com audiência decidida, o recurso não tem seletor de
+    // decisão: só o motivo, e a nova audiência é marcada.
+    expect(card).toContain("tribunalMoveInstance(caseRecord, decidedHearing ? null : decisionSelect.value, reasonInput.value, today, hearings)");
+    expect(card).toContain("Esta decisão foi do júri em audiência — o recurso agenda uma nova audiência com um novo júri.");
     // Dia do julgamento.
     expect(card).toContain("Dia do julgamento: ");
-    expect(card).toContain("tribunalJudgmentDateLabel(caseRecord)");
+    expect(card).toContain("tribunalJudgmentDateLabel(caseRecord, decidedHearing)");
     // Se arquivou ou não.
     expect(card).toContain("Arquivado");
     expect(card).toContain("Não arquivado — em andamento");

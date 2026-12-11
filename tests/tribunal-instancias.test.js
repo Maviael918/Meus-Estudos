@@ -59,8 +59,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalRequestReview") + ";" +
   extractFunction(app, "tribunalPendingHearing") + ";" +
   extractFunction(app, "tribunalHasPendingHearing") + ";" +
+  extractFunction(app, "tribunalDecidedHearing") + ";" +
   extractFunction(app, "tribunalIsArchived") + ";" +
-  extractFunction(app, "tribunalArchiveCase") + ";" +
   extractFunction(app, "tribunalCanReopen") + ";" +
   extractFunction(app, "tribunalMoveInstance") + ";" +
   extractFunction(app, "tribunalInstanceBadge") + ";" +
@@ -68,13 +68,13 @@ const tribunal = new Function(
   extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
-  "return { tribunalDefaultLaws, tribunalAdvogadoAnalise, tribunalStoryAdd, tribunalCaseStep, tribunalCaseStepLabel, tribunalCaseNextStep, tribunalRequestReview, tribunalIsArchived, tribunalArchiveCase, tribunalCanReopen, tribunalMoveInstance, tribunalInstanceBadge, initialTribunalData, normalizeTribunalData };"
+  "return { tribunalDefaultLaws, tribunalAdvogadoAnalise, tribunalStoryAdd, tribunalCaseStep, tribunalCaseStepLabel, tribunalCaseNextStep, tribunalRequestReview, tribunalIsArchived, tribunalCanReopen, tribunalMoveInstance, tribunalInstanceBadge, initialTribunalData, normalizeTribunalData };"
 )();
 
 const {
   tribunalDefaultLaws, tribunalAdvogadoAnalise, tribunalStoryAdd,
   tribunalCaseStep, tribunalCaseStepLabel, tribunalCaseNextStep,
-  tribunalRequestReview, tribunalIsArchived, tribunalArchiveCase,
+  tribunalRequestReview, tribunalIsArchived,
   tribunalCanReopen, tribunalMoveInstance, tribunalInstanceBadge,
   initialTribunalData, normalizeTribunalData
 } = tribunal;
@@ -252,26 +252,6 @@ describe("Tribunal de verdade — revisão da sentença (Fase 21)", () => {
 });
 
 describe("Tribunal de verdade — arquivo e instâncias (Fase 21)", () => {
-  it("caso com veredito ainda fechado não arquiva", () => {
-    expect(tribunalArchiveCase(openCase, TODAY)).toEqual({ ok: false, error: "veredito-ainda-fechado" });
-  });
-
-  it("caso com veredito revelado arquiva, na 1ª instância", () => {
-    const revealed = { ...openCase, voteDate: YESTERDAY };
-    const result = tribunalArchiveCase(revealed, TODAY);
-    expect(result.ok).toBe(true);
-    expect(result.case.archived).toBe(true);
-    expect(result.case.archivedAt).toBe(TODAY);
-    expect(result.case.instance).toBe(1);
-    expect(result.case.instances).toEqual([]);
-    expect(result.case.description).toBe(openCase.description);
-  });
-
-  it("caso já arquivado não arquiva de novo", () => {
-    const archived = { ...openCase, archived: true, archivedAt: TODAY };
-    expect(tribunalArchiveCase(archived, TODAY)).toEqual({ ok: false, error: "caso-ja-arquivado" });
-  });
-
   it("caso arquivado não reabre na 1ª instância; caso aberto reabre", () => {
     expect(tribunalCanReopen(openCase, TODAY)).toEqual({ ok: true });
     expect(tribunalCanReopen({ ...openCase, archived: true }, TODAY)).toEqual({ ok: false, reason: "caso-arquivado" });
@@ -328,7 +308,10 @@ describe("Tribunal de verdade — arquivo e instâncias (Fase 21)", () => {
     expect(page).not.toContain('id="tribunal-archive-title"');
     expect(page).not.toContain("Arquivo — casos julgados");
     expect(page).not.toContain("não reabre na 1ª instância");
-    expect(app).toContain("function tribunalArchiveCase(");
+    // Fase 32 — tribunalArchiveCase saiu: nunca era chamada em lugar
+    // nenhum (o arquivo acontece pelo veredito revelado, pela audiência
+    // decidida e pela subida de instância); não fica código morto.
+    expect(app).not.toContain("function tribunalArchiveCase(");
     expect(app).toContain("function tribunalCanReopen(");
     expect(app).toContain("function tribunalMoveInstance(");
     expect(app).toContain("function tribunalInstanceBadge(");
