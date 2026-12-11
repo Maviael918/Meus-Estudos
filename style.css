@@ -65,3 +65,18 @@
 .study-error-seal-row span{color:#b91c1c;font-weight:800}
 .study-error-seal-row strong{color:#b91c1c}
 .central-error-seal{display:inline-block;margin-top:2px;padding:3px 8px;border-radius:20px;background:#dc2626;color:#fff;font-size:9px;font-weight:800}
+
+/* Fase 38 — Aprender com slides e analogias */
+.study-lesson-list{display:grid;gap:8px;text-align:left;margin-top:6px}
+.study-lesson-item{min-height:48px;font-size:13px;line-height:1.4}
+.study-lesson-item strong{display:block;font-size:13px}
+.study-lesson-item span{font-size:11px}
+.study-lesson-slide{margin-bottom:12px}
+.study-lesson-analogy{margin:12px 0 0;padding:10px;border-radius:8px;background:#fdf6e3;border:1px solid #f0dfa8;font-size:12px;line-height:1.5;color:#6b5a1e;text-align:left}
+.study-lesson-dots{display:flex;justify-content:center;gap:6px;margin:4px 0 12px}
+.study-lesson-dot{width:8px;height:8px;border-radius:50%;background:#cfd8cd}
+.study-lesson-dot.active{background:#397d53}
+.study-lesson-nav{display:flex;gap:8px;margin-top:4px}
+.study-lesson-nav .subtle-button{flex:1;min-height:48px}
+.study-lesson-nav .subtle-button:disabled{opacity:.45;cursor:not-allowed}
+#study-lesson-practice{min-height:48px}

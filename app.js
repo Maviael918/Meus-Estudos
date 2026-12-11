@@ -5240,6 +5240,102 @@ function closeStudyFlashcards() {
   modal.setAttribute("aria-hidden", "true");
   activeStudyFlashcard = null;
 }
+// Fase 38 — Aprender com slides e analogias: navegação pura do deck.
+// Ler uma aula não dá nem tira ponto; só a prática (questões) pontua.
+const STUDY_LESSON_SLIDES_PER_LESSON = 5;
+let activeLesson = null;
+let activeLessonSlide = 0;
+function lessonSlideCount(lesson) { return Array.isArray(lesson?.slides) ? lesson.slides.length : 0; }
+function lessonNextIndex(current, total) { return Math.min(current + 1, total - 1); }
+function lessonPrevIndex(current) { return Math.max(current - 1, 0); }
+function lessonProgressLabel(current, total) { return `Slide ${current + 1} de ${total}`; }
+function lessonFindBySubject(lessons, subject) {
+  const wanted = typeof subject === "string" ? subject.trim().toLocaleUpperCase("pt-BR") : "";
+  if (!wanted) return null;
+  return (lessons || []).find((lesson) => lesson.subject.toLocaleUpperCase("pt-BR") === wanted) || null;
+}
+function openStudyLessons() {
+  renderStudyLessonList();
+  byId("study-lesson-list-view").classList.remove("hidden");
+  byId("study-lesson-deck-view").classList.add("hidden");
+  const modal = byId("study-lesson-modal");
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+  byId("close-study-lesson").focus();
+}
+function closeStudyLessons() {
+  const modal = byId("study-lesson-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+  activeLesson = null; activeLessonSlide = 0;
+  byId("open-study-lessons").focus();
+}
+function renderStudyLessonList() {
+  const list = byId("study-lesson-list"); list.replaceChildren();
+  (window.studyLessons || []).forEach((lesson, index) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "quiz-option study-lesson-item";
+    const subject = document.createElement("strong"); subject.textContent = lesson.subject;
+    const title = document.createElement("span"); title.textContent = lesson.title;
+    button.append(subject, title);
+    button.addEventListener("click", () => openStudyLesson(index));
+    list.append(button);
+  });
+}
+function openStudyLesson(index) {
+  const lesson = (window.studyLessons || [])[index];
+  if (!lesson) return;
+  activeLesson = lesson; activeLessonSlide = 0;
+  byId("study-lesson-list-view").classList.add("hidden");
+  byId("study-lesson-deck-view").classList.remove("hidden");
+  renderStudyLessonSlide();
+}
+function renderStudyLessonSlide() {
+  if (!activeLesson) return;
+  const slide = activeLesson.slides[activeLessonSlide];
+  if (!slide) return;
+  byId("study-lesson-subject").textContent = activeLesson.subject.toLocaleUpperCase("pt-BR");
+  byId("study-lesson-title").textContent = slide.title;
+  byId("study-lesson-text").textContent = slide.text;
+  const analogyBox = byId("study-lesson-analogy");
+  analogyBox.classList.toggle("hidden", !slide.analogy);
+  if (slide.analogy) byId("study-lesson-analogy-text").textContent = slide.analogy;
+  byId("study-lesson-progress").textContent = lessonProgressLabel(activeLessonSlide, activeLesson.slides.length);
+  const dots = byId("study-lesson-dots"); dots.replaceChildren();
+  activeLesson.slides.forEach((_, index) => {
+    const dot = document.createElement("span");
+    dot.className = "study-lesson-dot" + (index === activeLessonSlide ? " active" : "");
+    dots.append(dot);
+  });
+  const last = activeLessonSlide === activeLesson.slides.length - 1;
+  byId("study-lesson-next").classList.toggle("hidden", last);
+  byId("study-lesson-practice").classList.toggle("hidden", !last);
+  byId("study-lesson-prev").disabled = activeLessonSlide === 0;
+}
+function studyLessonNext() {
+  if (!activeLesson) return;
+  activeLessonSlide = lessonNextIndex(activeLessonSlide, activeLesson.slides.length);
+  renderStudyLessonSlide();
+}
+function studyLessonPrev() {
+  if (!activeLesson) return;
+  activeLessonSlide = lessonPrevIndex(activeLessonSlide);
+  renderStudyLessonSlide();
+}
+function backToStudyLessonList() {
+  activeLesson = null; activeLessonSlide = 0;
+  byId("study-lesson-deck-view").classList.add("hidden");
+  byId("study-lesson-list-view").classList.remove("hidden");
+  renderStudyLessonList();
+}
+function studyLessonPractice() {
+  if (!activeLesson) return;
+  byId("study-subject-filter").value = activeLesson.subject.toLocaleUpperCase("pt-BR");
+  updateSelectedQuestionCount();
+  closeStudyLessons();
+  startAdminPractice();
+}
 function setAccountButton() { byId("account-label").textContent = cloudUser ? "Sair" : "Entrar"; byId("account-button").setAttribute("aria-label", cloudUser ? "Sair da conta" : "Entrar ou criar conta"); }
 function showAuthModal() { byId("auth-feedback").textContent = ""; byId("auth-feedback").className = "auth-feedback"; byId("auth-modal").classList.remove("hidden"); byId("auth-modal").setAttribute("aria-hidden", "false"); byId("auth-email").focus(); }
 function closeAuthModal() { byId("auth-modal").classList.add("hidden"); byId("auth-modal").setAttribute("aria-hidden", "true"); }
@@ -8799,6 +8895,13 @@ byId("study-badge-modal").addEventListener("click", (event) => { if (event.targe
 byId("close-study-flashcard").addEventListener("click", closeStudyFlashcards);
 byId("study-flashcard-flip").addEventListener("click", flipStudyFlashcard);
 byId("study-flashcard-next").addEventListener("click", loadNextStudyFlashcard);
+byId("open-study-lessons").addEventListener("click", openStudyLessons);
+byId("close-study-lesson").addEventListener("click", closeStudyLessons);
+byId("study-lesson-modal").addEventListener("click", (event) => { if (event.target === byId("study-lesson-modal")) closeStudyLessons(); });
+byId("study-lesson-next").addEventListener("click", studyLessonNext);
+byId("study-lesson-prev").addEventListener("click", studyLessonPrev);
+byId("study-lesson-practice").addEventListener("click", studyLessonPractice);
+byId("study-lesson-back-to-list").addEventListener("click", backToStudyLessonList);
 byId("study-flashcard-modal").addEventListener("click", (event) => { if (event.target === byId("study-flashcard-modal")) closeStudyFlashcards(); });
 byId("study-question-modal").addEventListener("click", (event) => { if (event.target === byId("study-question-modal")) closeStudyQuestion(); });
 byId("open-my-studies").addEventListener("click", () => showSection("estudos"));

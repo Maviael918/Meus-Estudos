@@ -222,6 +222,7 @@
               <button class="primary-button study-start-button" id="start-study-practice" type="button">Começar a estudar <span>→</span></button>
               <button class="subtle-button study-challenge-button" id="start-study-challenge" type="button">⏱ Desafio relâmpago · 5 min</button>
               <button class="subtle-button study-flashcard-button" id="start-study-flashcards" type="button">🗂 Flashcards</button>
+              <button class="subtle-button study-lesson-button" id="open-study-lessons" type="button">📚 Aprender</button>
               <button class="text-button study-reminder-button" id="study-reminder-toggle" type="button" aria-pressed="false">Ativar lembretes</button>
               <button class="text-button study-reminder-settings-toggle" id="study-reminder-settings-toggle" type="button" aria-expanded="false" aria-controls="study-reminder-settings">⚙ Configurar notificações</button>
               <button class="primary-button" id="study-reminder-settings-test" type="button">Testar notificação</button>
@@ -751,6 +752,32 @@
         <button class="text-button" id="study-flashcard-next" type="button">Próxima carta →</button>
       </div>
     </div>
+    <div class="modal-backdrop hidden" id="study-lesson-modal" role="dialog" aria-modal="true" aria-labelledby="study-lesson-modal-title" aria-hidden="true">
+      <div class="quiz-card study-lesson-card">
+        <button class="modal-close" id="close-study-lesson" type="button" aria-label="Fechar aulas">×</button>
+        <div id="study-lesson-list-view">
+          <div class="quiz-kicker"><span class="quiz-subject">APRENDER</span><span>9 AULAS</span></div>
+          <div class="study-icon" aria-hidden="true">📚</div>
+          <h2 id="study-lesson-modal-title">Aprender com analogias</h2>
+          <p class="quiz-intro">Escolha uma matéria. Cada aula tem 5 slides curtos, com uma analogia para entender de verdade — e no final você pratica as questões.</p>
+          <div class="study-lesson-list" id="study-lesson-list"></div>
+        </div>
+        <div id="study-lesson-deck-view" class="hidden">
+          <div class="quiz-kicker"><span class="quiz-subject" id="study-lesson-subject">MATÉRIA</span><span id="study-lesson-progress">Slide 1 de 5</span></div>
+          <h2 id="study-lesson-title"></h2>
+          <div class="question-box study-lesson-slide"><p id="study-lesson-text"></p>
+            <p class="study-lesson-analogy hidden" id="study-lesson-analogy"><strong>💡 Analogia:</strong> <span id="study-lesson-analogy-text"></span></p>
+          </div>
+          <div class="study-lesson-dots" id="study-lesson-dots" aria-hidden="true"></div>
+          <button class="primary-button quiz-submit hidden" id="study-lesson-practice" type="button">Praticar questões desta matéria →</button>
+          <div class="study-lesson-nav">
+            <button class="subtle-button" id="study-lesson-prev" type="button">← Voltar</button>
+            <button class="subtle-button" id="study-lesson-next" type="button">Avançar →</button>
+          </div>
+          <button class="text-button" id="study-lesson-back-to-list" type="button">← Voltar às aulas</button>
+        </div>
+      </div>
+    </div>
     <div class="modal-backdrop hidden" id="bemestar-breathing-modal" role="dialog" aria-modal="true" aria-labelledby="bemestar-breathing-title" aria-hidden="true">
       <div class="quiz-card bemestar-modal-card">
         <button class="modal-close" id="bemestar-close-breathing" type="button" aria-label="Fechar respiração">×</button>
@@ -861,6 +888,7 @@
     <script src="supabase-config.js"></script>
     <script src="supabase-client.js"></script>
     <script src="pernambuco-question-bank.js"></script>
+    <script src="study-lessons.js"></script>
     <script src="tribunal-icons-3d.js"></script>
     <script src="app.js"></script>
   </body>

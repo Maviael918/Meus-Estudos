@@ -1427,3 +1427,16 @@ a {
   background: #dc2626;
   color: #fff;
 }
+
+/* Fase 38 — Aprender com slides e analogias (tema escuro) */
+.study-lesson-analogy {
+  background: rgb(212 175 55 / 12%);
+  border-color: var(--tema-ouro);
+  color: var(--tema-ouro-claro);
+}
+.study-lesson-dot {
+  background: var(--tema-texto-fraco);
+}
+.study-lesson-dot.active {
+  background: var(--tema-ouro);
+}
