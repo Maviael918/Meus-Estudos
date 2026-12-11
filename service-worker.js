@@ -1,4 +1,4 @@
-const CACHE_NAME = "meus-estudos-v20";
+const CACHE_NAME = "meus-estudos-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const APP_SHELL = [
   "./tribunal-icons-3d.js",
   "./three.min.js",
   "./tribunal-veredito.css",
+  "./tema-escuro.css",
   "./tribunal-veredito-juiz.webp",
   "./tribunal-veredito-advogado.webp",
   "./tribunal-veredito-testemunha.webp",
