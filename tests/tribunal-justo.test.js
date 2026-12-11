@@ -11,6 +11,10 @@ function extractFunction(source, name) {
 }
 
 function extractConst(source, name) {
+  // Tenta primeiro a forma de uma linha (ex.: ["negado", ...]); se não
+  // for de uma linha, cai na forma multi-linha terminada por "\n];".
+  const single = source.match(new RegExp(`const ${name} = \\[[^\\]]*\\];`))?.[0];
+  if (single) return single;
   const found = source.match(new RegExp(`const ${name} = \\[[\\s\\S]*?\\n\\];`))?.[0];
   expect(found).toBeTruthy();
   return found;
@@ -20,8 +24,6 @@ const lawIdSource = app.match(/const TRIBUNAL_ALCOHOL_LAW_ID = "[^"]+";/)?.[0];
 expect(lawIdSource).toBeTruthy();
 const situationLabelsSource = app.match(/const TRIBUNAL_REPORT_SITUATION_LABELS = \{[^}]+\};/)?.[0];
 expect(situationLabelsSource).toBeTruthy();
-const cooldownSource = app.match(/const TRIBUNAL_LAW_CHANGE_COOLDOWN_MS = [^;]+;/)?.[0];
-expect(cooldownSource).toBeTruthy();
 const hearingDaysSource = app.match(/const TRIBUNAL_HEARING_MAX_BUSINESS_DAYS = [^;]+;/)?.[0];
 expect(hearingDaysSource).toBeTruthy();
 const hearingDecisionsSource = app.match(/const TRIBUNAL_HEARING_DECISIONS = \[[^\]]+\];/)?.[0];
@@ -29,7 +31,7 @@ expect(hearingDecisionsSource).toBeTruthy();
 
 // Concatenação (não template literal): as funções usam crases e ${}.
 const tribunal = new Function(
-  lawIdSource + ";" + cooldownSource + ";" + hearingDaysSource + ";" +
+  lawIdSource + ";" + hearingDaysSource + ";" +
   hearingDecisionsSource + ";" + situationLabelsSource + ";" +
   extractConst(app, "TRIBUNAL_BENCH") + ";" +
   extractConst(app, "TRIBUNAL_JURY") + ";" +
@@ -46,7 +48,11 @@ const tribunal = new Function(
   extractFunction(app, "tribunalHoldHearing") + ";" +
   extractFunction(app, "tribunalHearingTodayLine") + ";" +
   extractFunction(app, "tribunalRequestLawChange") + ";" +
-  extractFunction(app, "tribunalApplyPendingLawChanges") + ";" +
+  extractFunction(app, "tribunalLawPowerLabel") + ";" +
+  extractFunction(app, "tribunalLawNextPower") + ";" +
+  extractFunction(app, "tribunalLawAllApproved") + ";" +
+  extractFunction(app, "tribunalLawVote") + ";" +
+  extractFunction(app, "tribunalApproveLawChange") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +
   extractFunction(app, "tribunalMajorityVerdict") + ";" +
   extractFunction(app, "tribunalBenchJudge") + ";" +
@@ -66,13 +72,16 @@ const tribunal = new Function(
   extractFunction(app, "tribunalDiaryFindRelevant") + ";" +
   extractFunction(app, "tribunalDiaryTriggerSummary") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
-  "return { tribunalDefaultLaws, tribunalJudgeCase, tribunalAppeal, tribunalHoldHearing, tribunalRequestLawChange, tribunalApplyPendingLawChanges, tribunalCriteriaScore, tribunalMajorityVerdict, tribunalBenchJudge, tribunalBothSides, tribunalAdvogadoAnalise, tribunalBlindCaseText, tribunalCompareBlind, tribunalSimilarCases, tribunalCoherenceCheck, tribunalIsVerdictRevealed, tribunalVerdictDisplay, tribunalJuryVotes, tribunalWeeklyReview, tribunalHearingDecisionLine, initialTribunalData, normalizeTribunalData };"
+  "return { tribunalDefaultLaws, tribunalJudgeCase, tribunalAppeal, tribunalHoldHearing, tribunalRequestLawChange, tribunalApproveLawChange, tribunalCriteriaScore, tribunalMajorityVerdict, tribunalBenchJudge, tribunalBothSides, tribunalAdvogadoAnalise, tribunalBlindCaseText, tribunalCompareBlind, tribunalSimilarCases, tribunalCoherenceCheck, tribunalIsVerdictRevealed, tribunalVerdictDisplay, tribunalJuryVotes, tribunalWeeklyReview, tribunalHearingDecisionLine, initialTribunalData, normalizeTribunalData };"
 )();
 
 const {
   tribunalDefaultLaws, tribunalAppeal, tribunalHoldHearing,
-  tribunalRequestLawChange, tribunalApplyPendingLawChanges,
+  tribunalRequestLawChange, tribunalApproveLawChange,
   tribunalCriteriaScore, tribunalMajorityVerdict, tribunalBenchJudge,
   tribunalBothSides, tribunalAdvogadoAnalise,
   tribunalBlindCaseText,
@@ -206,10 +215,10 @@ describe("Advogado — um só, sério, lê os relatos e aconselha (Fase 20)", ()
       { type: "alcool", description: "Beber uma cerveja na festa" },
       { today: "2026-12-07", laws, diary }
     );
-    expect(result.lawLine).toContain("Lei do álcool zero");
+    expect(result.lawLine).toContain("Lei Seca");
     expect(result.lawLine).toContain("07/12/2027");
     expect(result.recommendation).toContain("manter a lei como está");
-    expect(result.text).toContain("Lei do álcool zero");
+    expect(result.text).toContain("Lei Seca");
   });
 
   it("sem relatos, a análise diz que não há padrão ainda — sem inventar nada", () => {
@@ -360,11 +369,17 @@ describe("lei não muda na hora — motivo escrito e histórico (Fase 15)", () =
     const requested = tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00-03:00"), "Quero testar o controle em festas.");
     expect(requested.pendingChange.reason).toBe("Quero testar o controle em festas.");
     expect(requested.pendingChange.requestedBy).toBe("você");
-    const applied = tribunalApplyPendingLawChanges([requested], new Date("2026-12-08T11:00:00-03:00"));
-    expect(applied[0].history).toHaveLength(1);
-    expect(applied[0].history[0].reason).toBe("Quero testar o controle em festas.");
-    expect(applied[0].history[0].requestedBy).toBe("você");
-    expect(applied[0].history[0].appliedAt.slice(0, 10)).toBe("2026-12-08");
+    // Fase 30 — a correção só vale depois dos 3 poderes aprovarem em
+    // 3 dias; a antiga regra das 24h não vale mais.
+    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede.", "2026-12-07");
+    expect(day1.law.history || []).toHaveLength(0);
+    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A ciência confirma.", "2026-12-08");
+    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2026-12-09");
+    expect(day3.law.history).toHaveLength(1);
+    expect(day3.law.history[0].reason).toBe("Quero testar o controle em festas.");
+    expect(day3.law.history[0].requestedBy).toBe("você");
+    expect(day3.law.history[0].appliedAt.slice(0, 10)).toBe("2026-12-09");
+    expect(day3.law.history[0].effectiveDate).toBe("2026-12-09");
   });
 });
 
@@ -461,12 +476,26 @@ describe("dados da Fase 15 viajam na mesma chave (Fase 15)", () => {
 
   it("a lei preserva o histórico de mudanças e o motivo do pedido pendente", () => {
     const data = normalizeTribunalData({
-      laws: [{ ...laws[0], pendingChange: { patch: { endDate: "2027-06-07" }, requestedAt: "2026-12-07T10:00:00.000Z", reason: "Quero testar.", requestedBy: "você" }, history: [{ requestedAt: "2026-12-01T10:00:00.000Z", requestedBy: "você", reason: "Primeira mudança.", appliedAt: "2026-12-02T11:00:00.000Z", patch: { endDate: "2027-06-07" } }] }],
+      laws: [{ ...laws[0], pendingChange: { patch: { endDate: "2027-06-07" }, requestedAt: "2026-12-07T10:00:00.000Z", reason: "Quero testar.", requestedBy: "você", votes: {} }, history: [{ requestedAt: "2026-12-01T10:00:00.000Z", requestedBy: "você", reason: "Primeira mudança.", appliedAt: "2026-12-02T11:00:00.000Z", patch: { endDate: "2027-06-07" } }] }],
       cases: [], breaches: [], hearings: []
     });
     expect(data.laws[0].pendingChange.reason).toBe("Quero testar.");
+    expect(data.laws[0].pendingChange.votes).toEqual({});
     expect(data.laws[0].history).toHaveLength(1);
     expect(data.laws[0].history[0].reason).toBe("Primeira mudança.");
+  });
+
+  it("a correção só vale depois dos 3 poderes aprovarem em 3 dias (Fase 30)", () => {
+    const requested = tribunalRequestLawChange(laws[0], { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00.000Z"), "Quero testar.");
+    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede.", "2026-12-07");
+    expect(day1.outcome).toBe("aguardando");
+    expect(day1.law.endDate).toBe("2027-12-07");
+    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A ciência confirma.", "2026-12-08");
+    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2026-12-09");
+    expect(day3.outcome).toBe("aprovado");
+    expect(day3.law.endDate).toBe("2027-06-07");
+    expect(day3.law.history[0].outcome).toBe("aprovado");
+    expect(day3.law.history[0].effectiveDate).toBe("2026-12-09");
   });
 });
 

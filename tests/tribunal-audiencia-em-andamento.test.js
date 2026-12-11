@@ -11,6 +11,16 @@ function extractFunction(source, name) {
   return found;
 }
 
+function extractConst(source, name) {
+  // Tenta primeiro a forma de uma linha (ex.: ["negado", ...]); se não
+  // for de uma linha, cai na forma multi-linha terminada por "\n];".
+  const single = source.match(new RegExp(`const ${name} = \\[[^\\]]*\\];`))?.[0];
+  if (single) return single;
+  const found = source.match(new RegExp(`const ${name} = \\[[\\s\\S]*?\\n\\];`))?.[0];
+  expect(found).toBeTruthy();
+  return found;
+}
+
 const lawIdSource = app.match(/const TRIBUNAL_ALCOHOL_LAW_ID = "[^"]+";/)?.[0];
 expect(lawIdSource).toBeTruthy();
 const situationLabelsSource = app.match(/const TRIBUNAL_REPORT_SITUATION_LABELS = \{[^}]+\};/)?.[0];
@@ -38,6 +48,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalSyncStateHasContent") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   extractFunction(app, "tribunalResolveSync") + ";" +
   "return { tribunalDefaultLaws, tribunalIsValidDate, tribunalIsVerdictRevealed, tribunalPendingHearing, tribunalHasPendingHearing, tribunalIsArchived, tribunalArchiveCase, tribunalCanReopen, tribunalMoveInstance, tribunalReportAdd, tribunalVereditoDailyCase, tribunalSyncStateHasContent, initialTribunalData, normalizeTribunalData, tribunalResolveSync };"

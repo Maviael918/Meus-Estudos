@@ -112,9 +112,9 @@ describe("morningTelegramMessage (Fase 7)", () => {
     expect(message).toContain("R$ 160,00");
   });
 
-  it("lembra da lei do álcool zero enquanto ela está em vigor, e some depois que vence", () => {
-    expect(morningTelegramMessage("2026-12-07")).toContain("⚖️ O tribunal lembra: lei do álcool zero valendo até 07/12/2027.");
-    expect(morningTelegramMessage("2027-12-07")).toContain("⚖️ O tribunal lembra: lei do álcool zero valendo até 07/12/2027.");
+  it("lembra da Lei Seca enquanto ela está em vigor, e some depois que vence", () => {
+    expect(morningTelegramMessage("2026-12-07")).toContain("⚖️ O tribunal lembra: Lei Seca valendo até 07/12/2027.");
+    expect(morningTelegramMessage("2027-12-07")).toContain("⚖️ O tribunal lembra: Lei Seca valendo até 07/12/2027.");
     expect(morningTelegramMessage("2027-12-08")).not.toContain("tribunal lembra");
     expect(morningTelegramMessage("2027-12-08").length).toBeLessThan(800);
   });

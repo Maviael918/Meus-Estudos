@@ -11,6 +11,16 @@ function extractFunction(source, name) {
   return found;
 }
 
+function extractConst(source, name) {
+  // Tenta primeiro a forma de uma linha (ex.: ["negado", ...]); se não
+  // for de uma linha, cai na forma multi-linha terminada por "\n];".
+  const single = source.match(new RegExp(`const ${name} = \\[[^\\]]*\\];`))?.[0];
+  if (single) return single;
+  const found = source.match(new RegExp(`const ${name} = \\[[\\s\\S]*?\\n\\];`))?.[0];
+  expect(found).toBeTruthy();
+  return found;
+}
+
 const lawIdSource = app.match(/const TRIBUNAL_ALCOHOL_LAW_ID = "[^"]+";/)?.[0];
 expect(lawIdSource).toBeTruthy();
 const situationLabelsSource = app.match(/const TRIBUNAL_REPORT_SITUATION_LABELS = \{[^}]+\};/)?.[0];
@@ -35,6 +45,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalReportAdd") + ";" +
   extractFunction(app, "tribunalAdvogadoAnalise") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalDefaultLaws, tribunalAdvogadoAnalise, tribunalDiaryAdd, tribunalReportAdd, initialTribunalData, normalizeTribunalData };"
 )();
@@ -157,10 +169,10 @@ describe("Tribunal real — um só Advogado (Fase 20)", () => {
       { type: "alcool", description: "Beber uma cerveja na festa" },
       { today: "2026-12-07", laws, diary }
     );
-    expect(result.lawLine).toContain("Lei do álcool zero");
+    expect(result.lawLine).toContain("Lei Seca");
     expect(result.lawLine).toContain("07/12/2027");
     expect(result.recommendation).toContain("manter a lei como está");
-    expect(result.text).toContain("Lei do álcool zero");
+    expect(result.text).toContain("Lei Seca");
   });
 
   it("a análise é sóbria: sem tentação, sem personagens e sem inventar padrão", () => {
@@ -263,7 +275,7 @@ describe("Tribunal real — os dados antigos sobrevivem (Fase 20)", () => {
     expect(page).not.toContain('id="tribunal-reports-list"');
     expect(page).not.toContain("Banca do Tribunal");
     expect(page).not.toContain("Relatar o que aconteceu");
-    expect(app).toContain("Lei do álcool zero");
+    expect(app).toContain("Lei Seca");
     expect(app).toContain("function tribunalBenchJudge(");
     expect(app).toContain("function tribunalJuryVotes(");
     expect(app).toContain("function tribunalWeeklyReview(");

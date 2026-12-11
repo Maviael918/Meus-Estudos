@@ -11,6 +11,10 @@ function extractFunction(source, name) {
 }
 
 function extractConst(source, name) {
+  // Tenta primeiro a forma de uma linha (ex.: ["negado", ...]); se não
+  // for de uma linha, cai na forma multi-linha terminada por "\n];".
+  const single = source.match(new RegExp(`const ${name} = \\[[^\\]]*\\];`))?.[0];
+  if (single) return single;
   const found = source.match(new RegExp(`const ${name} = \\[[\\s\\S]*?\\n\\];`))?.[0];
   expect(found).toBeTruthy();
   return found;
@@ -36,6 +40,8 @@ const tribunal = new Function(
   extractFunction(app, "tribunalAskJudge") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { TRIBUNAL_CAUSES, tribunalNormalizeText, tribunalParseAmountCents, tribunalAskJudge, initialTribunalData, normalizeTribunalData };"
 )();
@@ -53,7 +59,7 @@ const context = (overrides = {}) => ({
 
 // As leis padrão são recriadas aqui porque tribunalDefaultLaws só existe
 // dentro do `new Function` acima, não no escopo deste módulo.
-const laws = [{ id: "lei-alcool-zero-1ano", title: "Lei do álcool zero", text: "Nenhuma bebida alcoólica de nenhum tipo, nem para degustar, por 1 ano.", reason: "Alto índice de descontrole com álcool.", startDate: "2026-12-07", endDate: "2027-12-07", status: "ativa", pendingChange: null }];
+const laws = [{ id: "lei-alcool-zero-1ano", title: "Lei Seca", text: "Nenhuma bebida alcoólica de nenhum tipo, nem para degustar, por 1 ano.", reason: "Alto índice de descontrole com álcool.", startDate: "2026-12-07", endDate: "2027-12-07", status: "ativa", pendingChange: null }];
 
 describe("banco de causas do juiz (Fase 11)", () => {
   it("tem dezenas de entradas cobrindo bebidas, finanças e estudos", () => {
@@ -94,7 +100,7 @@ describe("perguntar ao juiz: bebidas (Fase 11)", () => {
     expect(result.source).toBe("causa");
     expect(result.entryId).toBe("vinho-tempero");
     expect(result.verdict).toBe("negado");
-    expect(result.reason).toContain("Lei do álcool zero");
+    expect(result.reason).toContain("Lei Seca");
     expect(result.suggestion).toContain("suco de uva");
   });
 
@@ -114,7 +120,7 @@ describe("perguntar ao juiz: bebidas (Fase 11)", () => {
     const result = tribunalAskJudge("Posso beber uma cerveja na festa?", context({ laws }));
     expect(result.matched).toBe(true);
     expect(result.verdict).toBe("negado");
-    expect(result.reason).toContain("Lei do álcool zero");
+    expect(result.reason).toContain("Lei Seca");
   });
 
   it("sinônimos caem no tema álcool: cerveja e beber levam ao veredito da festa", () => {
