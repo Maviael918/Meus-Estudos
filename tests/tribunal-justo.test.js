@@ -51,6 +51,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalLawPowerLabel") + ";" +
   extractFunction(app, "tribunalLawNextPower") + ";" +
   extractFunction(app, "tribunalLawAllApproved") + ";" +
+  extractFunction(app, "tribunalLawVoteTally") + ";" +
   extractFunction(app, "tribunalLawVote") + ";" +
   extractFunction(app, "tribunalApproveLawChange") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +

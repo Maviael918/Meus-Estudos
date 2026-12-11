@@ -56,6 +56,7 @@ const tribunal = new Function(
   extractFunction(app, "tribunalLawPowerLabel") + ";" +
   extractFunction(app, "tribunalLawNextPower") + ";" +
   extractFunction(app, "tribunalLawAllApproved") + ";" +
+  extractFunction(app, "tribunalLawVoteTally") + ";" +
   extractFunction(app, "tribunalLawVote") + ";" +
   extractFunction(app, "tribunalApproveLawCreation") + ";" +
   extractFunction(app, "tribunalApproveLawChange") + ";" +
@@ -85,12 +86,12 @@ const tribunal = new Function(
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   extractFunction(app, "tribunalSyncStateHasContent") + ";" +
-  "return { tribunalDefaultLaws, tribunalLawStatus, tribunalLawNumberLabel, tribunalNextLawNumber, tribunalLawPowerLabel, tribunalLawNextPower, tribunalLawAllApproved, tribunalLawVote, tribunalApproveLawCreation, tribunalApproveLawChange, tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalAccusationAdd, tribunalLinkedLawConflict, tribunalCreateLaw, tribunalAccusationOpenCase, tribunalReportAdd, tribunalAdvogadoAnalise, tribunalRequestLawChange, initialTribunalData, normalizeTribunalData, tribunalSyncStateHasContent };"
+  "return { tribunalDefaultLaws, tribunalLawStatus, tribunalLawNumberLabel, tribunalNextLawNumber, tribunalLawPowerLabel, tribunalLawNextPower, tribunalLawAllApproved, tribunalLawVoteTally, tribunalLawVote, tribunalApproveLawCreation, tribunalApproveLawChange, tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalAccusationAdd, tribunalLinkedLawConflict, tribunalCreateLaw, tribunalAccusationOpenCase, tribunalReportAdd, tribunalAdvogadoAnalise, tribunalRequestLawChange, initialTribunalData, normalizeTribunalData, tribunalSyncStateHasContent };"
 )();
 
 const {
   tribunalDefaultLaws, tribunalLawStatus, tribunalLawNumberLabel, tribunalNextLawNumber,
-  tribunalLawPowerLabel, tribunalLawNextPower, tribunalLawAllApproved, tribunalLawVote,
+  tribunalLawPowerLabel, tribunalLawNextPower, tribunalLawAllApproved, tribunalLawVoteTally, tribunalLawVote,
   tribunalApproveLawCreation, tribunalApproveLawChange,
   tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalAccusationAdd, tribunalLinkedLawConflict,
   tribunalCreateLaw, tribunalAccusationOpenCase, tribunalReportAdd, tribunalAdvogadoAnalise,
@@ -118,15 +119,17 @@ const proposeLaw = (overrides = {}) => {
   expect(result.ok).toBe(true);
   return result.law;
 };
+// Fase 33 — com a maioria, um voto contrário não encerra a votação:
+// só a decisão no 3º voto (aprovado, reprovado ou empatado) encerra.
 const voteLaw = (law, votes) => {
   let current = law;
   for (const [powerId, decision, reason, date] of votes) {
     const result = tribunalApproveLawCreation(current, powerId, decision, reason, date);
     expect(result.ok).toBe(true);
-    if (result.outcome === "reprovado") return result;
+    if (result.outcome !== "aguardando") return result;
     current = result.law;
   }
-  return { ok: true, outcome: tribunalLawAllApproved(current.approval.votes) ? "aprovado" : "aguardando", law: current };
+  return { ok: true, outcome: tribunalLawVoteTally(current.approval.votes).decided ? tribunalLawVoteTally(current.approval.votes).outcome : "aguardando", law: current };
 };
 
 // Só a seção do Tribunal, para os "não contém" não pegarem o resto do site.
@@ -402,7 +405,7 @@ describe("Fase 30 — 3 poderes em 3 dias: a lei só vale depois dos 3 aprovarem
     // a valer.
     expect(day3.law.history).toHaveLength(1);
     const entry = day3.law.history[0];
-    expect(entry.reason).toContain("Religião");
+    expect(entry.reason).toContain("maioria");
     expect(entry.votes.religiao.decision).toBe("aprovado");
     expect(entry.votes.ciencia.date).toBe("2026-12-11");
     expect(entry.votes.historia.reason).toContain("festa");
@@ -429,11 +432,11 @@ describe("Fase 30 — 3 poderes em 3 dias: a lei só vale depois dos 3 aprovarem
     expect(tribunalApproveLawCreation(active.law, "religiao", "aprovado", "De novo.", "2026-12-13").error).toBe("lei-nao-proposta");
   });
 
-  it("se um poder reprovar, a lei não entra em vigor e volta como rascunho com o motivo", () => {
+  it("se a maioria reprovar (1 a 2), a lei não entra em vigor e volta como rascunho com o motivo", () => {
     const law = proposeLaw();
     const result = voteLaw(law, [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
-      ["ciencia", "aprovado", "A psicologia confirma.", "2026-12-11"],
+      ["ciencia", "reprovado", "A psicologia não confirma essa regra.", "2026-12-11"],
       ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"]
     ]);
     expect(result.ok).toBe(true);
@@ -447,13 +450,21 @@ describe("Fase 30 — 3 poderes em 3 dias: a lei só vale depois dos 3 aprovarem
     expect(result.draft.votes.historia.decision).toBe("reprovado");
   });
 
-  it("reprovação no Dia 1 já barra — não precisa esperar os outros", () => {
+  it("reprovação no Dia 1 não barra sozinha — a votação continua e a maioria decide no 3º dia", () => {
     const law = proposeLaw();
-    const result = tribunalApproveLawCreation(law, "religiao", "reprovado", "Contra os meus valores.", "2026-12-10");
+    const day1 = tribunalApproveLawCreation(law, "religiao", "reprovado", "Contra os meus valores.", "2026-12-10");
+    expect(day1.ok).toBe(true);
+    expect(day1.outcome).toBe("aguardando");
+    expect(day1.law.status).toBe("proposta");
+    expect(tribunalLawNextPower(day1.law.approval.votes)).toBe("ciencia");
+    const day2 = tribunalApproveLawCreation(day1.law, "ciencia", "reprovado", "A psicologia não confirma.", "2026-12-11");
+    expect(day2.outcome).toBe("aguardando");
+    const result = tribunalApproveLawCreation(day2.law, "historia", "aprovado", "Meu passado mostra que funciona.", "2026-12-12");
     expect(result.ok).toBe(true);
     expect(result.outcome).toBe("reprovado");
-    expect(result.draft.rejectedPower).toBe("religiao");
-    expect(result.draft.rejectedReason).toContain("valores");
+    expect(result.draft.rejectedPower).toBe("ciencia");
+    expect(result.draft.rejectedReason).toContain("psicologia");
+    expect(result.draft.votes.religiao.decision).toBe("reprovado");
   });
 });
 
@@ -514,19 +525,24 @@ describe("Fase 30 — corrigir a lei: trava e 3 poderes em 3 dias (a regra das 2
   it("se um poder reprovar a correção, ela cai, a lei continua como estava e a reprovação fica no histórico", () => {
     const requested = tribunalRequestLawChange(leiSeca(), correctionPatch, new Date("2026-12-10T10:00:00.000Z"), "Ajustar a cota para 2 doses por mês.");
     const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10");
+    expect(day1.outcome).toBe("aguardando");
     const day2 = tribunalApproveLawChange(day1.law, "ciencia", "reprovado", "A psicologia não confirma essa cota.", "2026-12-11");
     expect(day2.ok).toBe(true);
-    expect(day2.outcome).toBe("reprovado");
-    expect(day2.law.pendingChange).toBeNull();
-    expect(day2.law.quotaDosesPerMonth).toBe(1);
-    expect(day2.law.title).toBe("Lei Seca");
-    expect(day2.law.history).toHaveLength(1);
-    expect(day2.law.history[0].outcome).toBe("reprovado");
-    expect(day2.law.history[0].reason).toContain("Ciência");
-    expect(day2.law.history[0].reason).toContain("psicologia");
-    expect(day2.law.history[0].votes.ciencia.decision).toBe("reprovado");
+    expect(day2.outcome).toBe("aguardando");
+    expect(day2.law.pendingChange).not.toBeNull();
+    const day3 = tribunalApproveLawChange(day2.law, "historia", "reprovado", "Meu passado mostra que a cota maior não segura.", "2026-12-12");
+    expect(day3.outcome).toBe("reprovado");
+    expect(day3.law.pendingChange).toBeNull();
+    expect(day3.law.quotaDosesPerMonth).toBe(1);
+    expect(day3.law.title).toBe("Lei Seca");
+    expect(day3.law.history).toHaveLength(1);
+    expect(day3.law.history[0].outcome).toBe("reprovado");
+    expect(day3.law.history[0].reason).toContain("Ciência");
+    expect(day3.law.history[0].reason).toContain("psicologia");
+    expect(day3.law.history[0].votes.ciencia.decision).toBe("reprovado");
+    expect(day3.law.history[0].votes.historia.decision).toBe("reprovado");
     // Sem correção pendente, não dá para votar correção nenhuma.
-    expect(tribunalApproveLawChange(day2.law, "religiao", "aprovado", "Tarde demais.", "2026-12-12").error).toBe("sem-correcao-pendente");
+    expect(tribunalApproveLawChange(day3.law, "religiao", "aprovado", "Tarde demais.", "2026-12-13").error).toBe("sem-correcao-pendente");
   });
 
   it("lei antiga sem número, artigos, cota e poderes normaliza sem perder nada", () => {
