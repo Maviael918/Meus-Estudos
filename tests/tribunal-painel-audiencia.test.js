@@ -151,7 +151,7 @@ function findByClass(el, className) {
 
 function makeHarness(data) {
   const registry = {};
-  for (const id of ["tribunal-hearings-list", "tribunal-hearing-id", "tribunal-jury-box", "tribunal-hearing-decision", "tribunal-hearing-form", "tribunal-hearing-reason", "tribunal-hearing-form-box"]) {
+  for (const id of ["tribunal-hearings-list", "tribunal-hearings-decided-list", "tribunal-hearing-id", "tribunal-jury-box", "tribunal-hearing-decision", "tribunal-hearing-form", "tribunal-hearing-reason", "tribunal-hearing-form-box"]) {
     registry[id] = new FakeElement(id.includes("form") && !id.includes("box") ? "form" : "div");
   }
   registry["tribunal-jury-box"].classList.add("hidden");
@@ -184,6 +184,8 @@ function makeHarness(data) {
 describe("Fase 29 — painel da audiência de volta (só a pauta)", () => {
   it("a pauta está na página, entre Causas e Advogado, com lista e formulário", () => {
     expect(tribunalSection).toContain('id="tribunal-hearings-list"');
+    expect(tribunalSection).toContain('id="tribunal-hearings-decided-list"');
+    expect(tribunalSection).toContain("Audiências julgadas");
     expect(tribunalSection).toContain('id="tribunal-hearing-form"');
     expect(tribunalSection).toContain('id="tribunal-hearing-id"');
     expect(tribunalSection).toContain('id="tribunal-hearing-decision"');
@@ -262,7 +264,7 @@ describe("Fase 29 — painel da audiência de volta (só a pauta)", () => {
     expect(registry["tribunal-hearing-decision"].value).toBe(expectedDecision);
   });
 
-  it("sem audiência, a pauta mostra só a linha curta", () => {
+  it("sem audiência, a pauta mostra só as linhas curtas", () => {
     const { renderTribunalHearings, registry } = makeHarness({ laws, cases: [judgedCase], hearings: [] });
     renderTribunalHearings(TODAY);
     const list = registry["tribunal-hearings-list"];
@@ -270,9 +272,12 @@ describe("Fase 29 — painel da audiência de volta (só a pauta)", () => {
     expect(list.children[0].tagName).toBe("P");
     expect(list.children[0].className).toBe("tribunal-empty");
     expect(list.children[0].textContent).toBe("Nenhuma audiência marcada.");
+    const decidedList = registry["tribunal-hearings-decided-list"];
+    expect(decidedList.children).toHaveLength(1);
+    expect(decidedList.children[0].textContent).toBe("Nenhuma audiência julgada.");
   });
 
-  it("audiência realizada mostra a decisão, as fontes e os votos — sem botão", () => {
+  it("audiência realizada vai para a lista de julgadas, com a data da decisão — sem botão", () => {
     const juryVotes = tribunalJuryVotes(judgedCase, { pastCases: [judgedCase] });
     const held = {
       ...pendingHearing(), status: "realizada", decision: "mantido",
@@ -282,12 +287,18 @@ describe("Fase 29 — painel da audiência de volta (só a pauta)", () => {
     };
     const { renderTribunalHearings, registry } = makeHarness({ laws, cases: [judgedCase], hearings: [held] });
     renderTribunalHearings(HEARING_DAY);
+    // A lista de marcadas fica só com a linha curta: a decidida não
+    // se mistura com as pendentes.
     const list = registry["tribunal-hearings-list"];
-    const text = allText(list);
-    expect(text).toContain("realizada");
+    expect(list.children).toHaveLength(1);
+    expect(list.children[0].textContent).toBe("Nenhuma audiência marcada.");
+    const decidedList = registry["tribunal-hearings-decided-list"];
+    const text = allText(decidedList);
+    expect(text).toContain("Julgada em 11/12/2026 — decisão: ⛔ Negado");
     expect(text).toContain("Decisão da audiência: ⛔ Negado. A lei do álcool zero não abre exceção para degustação.");
     expect(text).toContain("Fontes consultadas: AA — aa.org.br");
     expect(text).toContain("O disciplinado");
+    expect(findButton(decidedList)).toBeNull();
     expect(findButton(list)).toBeNull();
   });
 });

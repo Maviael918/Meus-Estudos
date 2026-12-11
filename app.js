@@ -2239,13 +2239,19 @@ function tribunalAppeal(caseRecord, argument, appealDate) {
   // (tribunalHasPendingHearing): ele volta para "Em andamento" até a
   // audiência acontecer, mesmo com o veredito já revelado.
   if (caseRecord.archived === true) return { ok: false, error: "caso-arquivado" };
-  if (caseRecord.appeal) return { ok: false, error: "recurso-ja-usado" };
+  // Fase 32 — um recurso com audiência ainda aguardando bloqueia outro
+  // recurso; mas depois que a audiência do recurso foi decidida, dá
+  // para recorrer de novo — o novo recurso é da próxima instância, com
+  // o seu próprio id de audiência (audiencia-<caso>-inst<N>).
+  if (caseRecord.appeal && caseRecord.appeal.status !== "decidida") return { ok: false, error: "recurso-ja-usado" };
   if (typeof argument !== "string" || !argument.trim()) return { ok: false, error: "argumento-vazio" };
   const appealedOn = tribunalIsValidDate(appealDate) ? appealDate : new Date().toISOString().slice(0, 10);
   const hearingDate = tribunalAddBusinessDays(appealedOn, TRIBUNAL_HEARING_MAX_BUSINESS_DAYS);
   const cleanArgument = argument.trim().slice(0, 280);
+  const nextLevel = (Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 ? caseRecord.instance : 1) + 1;
+  const hearingId = caseRecord.appeal && caseRecord.appeal.status === "decidida" ? `audiencia-${caseRecord.id}-inst${nextLevel}` : `audiencia-${caseRecord.id}`;
   const hearing = {
-    id: `audiencia-${caseRecord.id}`, caseId: caseRecord.id,
+    id: hearingId, caseId: caseRecord.id,
     caseDescription: typeof caseRecord.description === "string" ? caseRecord.description.slice(0, 280) : "",
     caseType: typeof caseRecord.type === "string" ? caseRecord.type : "outro",
     originalVerdict: caseRecord.verdict, argument: cleanArgument,
@@ -2282,8 +2288,18 @@ function tribunalHoldHearing(hearing, caseRecord, decision, reason, externalRevi
     jury = { votes: juryVotes.map((item) => ({ juror: item.juror, vote: item.vote, reason: typeof item.reason === "string" ? item.reason.slice(0, 280) : "" })), majority: majority.verdict, counts: majority.counts };
   }
   const updatedHearing = { ...hearing, status: "realizada", decision: finalDecision, reason: cleanReason, externalReview: cleanExternal, sources: cleanSources, jury, decidedAt: decidedOn };
+  // Fase 32 — o motivo da audiência é o motivo do caso: sem isto, o
+  // cartão mostrava o motivo antigo do voto da banca, que pode
+  // contradizer o veredito novo da audiência. E o caso é arquivado na
+  // data da decisão da audiência, para o cartão mostrar "Arquivado em
+  // DD/MM". Se a audiência era a de um recurso de instância (Fase 32,
+  // tribunalMoveInstance), o registro daquela instância ganha a decisão
+  // final do júri — o veredito final da audiência.
+  let instances = Array.isArray(caseRecord.instances) ? [...caseRecord.instances] : [];
+  const pendingInstance = instances.findIndex((entry) => entry && typeof entry === "object" && entry.hearingId === hearing.id && entry.decision == null);
+  if (pendingInstance >= 0) instances[pendingInstance] = { ...instances[pendingInstance], decision: finalVerdict, pendingHearing: false };
   const updatedCase = {
-    ...caseRecord, verdict: finalVerdict,
+    ...caseRecord, verdict: finalVerdict, reason: cleanReason, archivedAt: decidedOn, instances,
     appeal: { ...(caseRecord.appeal || {}), status: "decidida", outcome: finalDecision, reason: cleanReason, externalReview: cleanExternal, sources: cleanSources, jury }
   };
   return { ok: true, case: updatedCase, hearing: updatedHearing };
@@ -2683,19 +2699,35 @@ function tribunalRequestReview(caseRecord, reason, context, today) {
 // fecha de vez e não aceita mais nenhum movimento.
 // Fase 27 — caso com audiência pendente volta para "Em andamento".
 // A audiência pendente é a próxima audiência do caso em
-// tribunalData.hearings: status "aguardando", sem decisão registrada e
-// com a data para hoje ou para o futuro. Enquanto ela não acontece, o
-// caso não é arquivo — mesmo com o veredito já revelado — para ele
-// aparecer em "Em andamento", entrar no drama do Veredito e aceitar um
-// relato antes da audiência. Depois que a audiência é realizada (ou a
-// data passa sem ela acontecer), o caso volta a ser arquivo. hearings
-// é explícito nos testes; na tela, sem o parâmetro, vale a pauta do
+// tribunalData.hearings: status "aguardando", sem decisão registrada.
+// Enquanto ela não acontece, o caso não é arquivo — mesmo com o
+// veredito já revelado — para ele aparecer em "Em andamento", entrar
+// no drama do Veredito e aceitar um relato antes da audiência. Depois
+// que a audiência é realizada, o caso volta a ser arquivo. hearings é
+// explícito nos testes; na tela, sem o parâmetro, vale a pauta do
 // Tribunal (tribunalData.hearings).
+// Fase 32 — audiência atrasada continua pendente: uma audiência
+// "aguardando" com a data já passada não fecha o caso sozinha — a data
+// passar não é realização nem desistência. O caso fica em andamento e
+// o cartão avisa "Audiência atrasada — realize quando puder".
 function tribunalPendingHearing(caseRecord, today, hearings) {
   if (!caseRecord || typeof caseRecord !== "object") return null;
   if (!tribunalIsValidDate(today)) return null;
   const list = Array.isArray(hearings) ? hearings : [];
-  return list.find((item) => item && typeof item === "object" && item.caseId === caseRecord.id && item.status === "aguardando" && !item.decision && !item.decidedAt && tribunalIsValidDate(item.hearingDate) && item.hearingDate >= today) || null;
+  return list.find((item) => item && typeof item === "object" && item.caseId === caseRecord.id && item.status === "aguardando" && !item.decision && !item.decidedAt && tribunalIsValidDate(item.hearingDate)) || null;
+}
+// Fase 32 — a audiência decidida do caso (a mais recente, pela data
+// da decisão): o selo JULGADO do cartão, o dia do julgamento e o
+// motivo exibido usam a audiência decidida, não só o voto da banca —
+// inclusive para audiências decididas antes desta fase, já
+// sincronizadas, cujo motivo no caso ainda é o antigo.
+function tribunalDecidedHearing(caseRecord, hearings) {
+  if (!caseRecord || typeof caseRecord !== "object") return null;
+  const list = Array.isArray(hearings) ? hearings : (typeof tribunalData !== "undefined" && tribunalData && Array.isArray(tribunalData.hearings) ? tribunalData.hearings : []);
+  const decided = list.filter((item) => item && typeof item === "object" && item.caseId === caseRecord.id && item.status === "realizada");
+  if (!decided.length) return null;
+  decided.sort((a, b) => (typeof b.decidedAt === "string" ? b.decidedAt : "").localeCompare(typeof a.decidedAt === "string" ? a.decidedAt : ""));
+  return decided[0];
 }
 function tribunalHasPendingHearing(caseRecord, today, hearings) {
   return tribunalPendingHearing(caseRecord, today, hearings) !== null;
@@ -2706,15 +2738,6 @@ function tribunalIsArchived(caseRecord, today, hearings) {
   if (tribunalHasPendingHearing(caseRecord, today, list)) return false;
   if (caseRecord.archived === true) return true;
   return tribunalIsVerdictRevealed(caseRecord, today);
-}
-function tribunalArchiveCase(caseRecord, today, hearings) {
-  if (!caseRecord || typeof caseRecord !== "object") return { ok: false, error: "caso-invalido" };
-  if (caseRecord.archived === true) return { ok: false, error: "caso-ja-arquivado" };
-  const list = Array.isArray(hearings) ? hearings : (typeof tribunalData !== "undefined" && tribunalData && Array.isArray(tribunalData.hearings) ? tribunalData.hearings : []);
-  if (tribunalHasPendingHearing(caseRecord, today, list)) return { ok: false, error: "audiencia-pendente" };
-  if (!tribunalIsVerdictRevealed(caseRecord, today)) return { ok: false, error: "veredito-ainda-fechado" };
-  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
-  return { ok: true, case: { ...caseRecord, archived: true, archivedAt: date, instance: Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 && caseRecord.instance <= 3 ? caseRecord.instance : 1, instances: Array.isArray(caseRecord.instances) ? caseRecord.instances : [] } };
 }
 function tribunalCanReopen(caseRecord, today, hearings) {
   if (!caseRecord || typeof caseRecord !== "object") return { ok: false, reason: "caso-invalido" };
@@ -2732,8 +2755,42 @@ function tribunalMoveInstance(caseRecord, decision, reason, today, hearings) {
   // curso, e o arquivo só vale quando não há mais audiência marcada.
   if (!tribunalIsArchived(caseRecord, today, list) && !tribunalHasPendingHearing(caseRecord, today, list)) return { ok: false, error: "caso-nao-arquivado" };
   const validDecisions = ["mantido", "permitido", "negado", "condicoes"];
-  if (!validDecisions.includes(decision)) return { ok: false, error: "decisao-invalida" };
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  // Fase 32 — trava do recurso: depois de uma audiência decidida, o
+  // recurso não deixa mais você escolher sozinho a decisão da próxima
+  // instância — o júri decidiu, então o recurso agenda uma NOVA
+  // audiência com um novo júri, que decide de novo. O veredito fica
+  // como está até a audiência acontecer; o caso sobe de instância e o
+  // registro da instância fica com a decisão pendente, ligado à nova
+  // audiência (o id é por instância: audiencia-<caso>-inst<N>). Sem
+  // audiência decidida, o comportamento antigo continua: você escolhe
+  // a decisão da próxima instância.
+  const decidedHearing = tribunalDecidedHearing(caseRecord, list);
+  if (decidedHearing) {
+    if (!cleanReason) return { ok: false, error: "motivo-vazio" };
+    const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+    const level = currentLevel + 1;
+    const hearingId = `audiencia-${caseRecord.id}-inst${level}`;
+    const hearingDate = tribunalAddBusinessDays(date, TRIBUNAL_HEARING_MAX_BUSINESS_DAYS);
+    const hearing = {
+      id: hearingId, caseId: caseRecord.id,
+      caseDescription: typeof caseRecord.description === "string" ? caseRecord.description.slice(0, 280) : "",
+      caseType: typeof caseRecord.type === "string" ? caseRecord.type : "outro",
+      originalVerdict: caseRecord.verdict, argument: cleanReason,
+      appealDate: date, hearingDate, status: "aguardando",
+      decision: null, reason: "", externalReview: "", sources: "", jury: null, decidedAt: ""
+    };
+    const instanceRecord = { level, decision: null, reason: cleanReason, date, hearingId, pendingHearing: true };
+    const instances = [...(Array.isArray(caseRecord.instances) ? caseRecord.instances : []), instanceRecord];
+    const final = level >= 3;
+    const updatedCase = {
+      ...caseRecord, archived: true, archivedAt: caseRecord.archivedAt || date, instance: level, instances,
+      transitoEmJulgado: final, verdict: caseRecord.verdict,
+      appeal: { argument: cleanReason, hearingDate, status: "aguardando", outcome: null, reason: "", externalReview: "", sources: "", jury: null }
+    };
+    return { ok: true, needsHearing: true, case: updatedCase, hearing, instance: instanceRecord, final };
+  }
+  if (!validDecisions.includes(decision)) return { ok: false, error: "decisao-invalida" };
   if (!cleanReason) return { ok: false, error: "motivo-vazio" };
   const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
   const level = currentLevel + 1;
@@ -6384,8 +6441,13 @@ function tribunalOpenTribunalSection(buttonId, detailsId, openLabel) {
 }
 // Fase 22 — Tribunal enxuto: o dia do julgamento é o dia em que a
 // banca votou (voteDate); caso antigo sem voteDate usa a data de criação.
-function tribunalJudgmentDateLabel(caseRecord) {
+// Fase 32 — com audiência decidida, o dia do julgamento é o dia da
+// audiência (decidedAt): foi o júri que julgou por último. O segundo
+// parâmetro é a audiência decidida do caso (tribunalDecidedHearing);
+// sem ela, vale o voto da banca como antes.
+function tribunalJudgmentDateLabel(caseRecord, decidedHearing) {
   if (!caseRecord || typeof caseRecord !== "object") return "";
+  if (decidedHearing && typeof decidedHearing === "object" && typeof decidedHearing.decidedAt === "string" && tribunalIsValidDate(decidedHearing.decidedAt)) return tribunalFormatDate(decidedHearing.decidedAt);
   if (typeof caseRecord.voteDate === "string" && tribunalIsValidDate(caseRecord.voteDate)) return tribunalFormatDate(caseRecord.voteDate);
   return tribunalCaseDateLabel(caseRecord);
 }
@@ -6403,6 +6465,7 @@ function tribunalMinimalCaseElement(caseRecord, today) {
   const hearings = typeof tribunalData !== "undefined" && tribunalData && Array.isArray(tribunalData.hearings) ? tribunalData.hearings : [];
   const archived = tribunalIsArchived(caseRecord, today, hearings);
   const pendingHearing = tribunalPendingHearing(caseRecord, today, hearings);
+  const decidedHearing = tribunalDecidedHearing(caseRecord, hearings);
   const head = document.createElement("strong");
   head.textContent = `${tribunalTypeLabel(caseRecord.type)} · ${tribunalInstanceBadge(caseRecord)}`;
   item.append(head);
@@ -6413,12 +6476,27 @@ function tribunalMinimalCaseElement(caseRecord, today) {
   }
   const decision = document.createElement("p");
   decision.className = "tribunal-reason tribunal-decision";
-  decision.textContent = `Decisão do juiz: ${display.label}${display.reason ? ` — ${display.reason}` : ""}`;
+  // Fase 32 — com audiência decidida, o motivo exibido é o do júri, não
+  // o antigo do voto da banca: o motivo antigo pode contradizer o
+  // veredito novo da audiência (também vale para audiências decididas
+  // antes desta fase, já sincronizadas).
+  const decisionReason = display.revealed && decidedHearing && decidedHearing.reason ? decidedHearing.reason : display.reason;
+  decision.textContent = `Decisão do juiz: ${display.label}${decisionReason ? ` — ${decisionReason}` : ""}`;
   item.append(decision);
   const judgmentDate = document.createElement("p");
   judgmentDate.className = "tribunal-judgment-date";
-  judgmentDate.textContent = `Dia do julgamento: ${tribunalJudgmentDateLabel(caseRecord) || "—"}`;
+  judgmentDate.textContent = `Dia do julgamento: ${tribunalJudgmentDateLabel(caseRecord, decidedHearing) || "—"}`;
   item.append(judgmentDate);
+  // Fase 32 — selo JULGADO: o caso já foi julgado em audiência, com a
+  // data, a decisão do júri e o motivo — para não repetir a audiência
+  // nem confundir o veredito antigo com o novo.
+  if (decidedHearing) {
+    const seal = document.createElement("p");
+    seal.className = "tribunal-hearing-line";
+    const decidedLabel = tribunalVerdictLabel(decidedHearing.decision === "mantido" ? decidedHearing.originalVerdict : decidedHearing.decision);
+    seal.textContent = `⚖️ Julgado em audiência em ${tribunalFormatDate(decidedHearing.decidedAt) || "—"} — decisão: ${decidedLabel}${decidedHearing.reason ? ` — ${decidedHearing.reason}` : ""}`;
+    item.append(seal);
+  }
   const archivedStatus = document.createElement("p");
   archivedStatus.className = "tribunal-archived-status";
   archivedStatus.textContent = archived
@@ -6428,7 +6506,12 @@ function tribunalMinimalCaseElement(caseRecord, today) {
   if (pendingHearing) {
     const hearingLine = document.createElement("p");
     hearingLine.className = "tribunal-hearing-line";
-    hearingLine.textContent = `Audiência marcada para ${tribunalFormatDate(pendingHearing.hearingDate)} — o caso continua em andamento até lá.`;
+    // Fase 32 — audiência atrasada continua pendente (não fecha o caso):
+    // a linha avisa que está atrasada, em vez da data marcada.
+    const daysLeft = tribunalHearingDaysLeft(pendingHearing.hearingDate, today);
+    hearingLine.textContent = daysLeft !== null && daysLeft < 0
+      ? "Audiência atrasada — realize quando puder"
+      : `Audiência marcada para ${tribunalFormatDate(pendingHearing.hearingDate)} — o caso continua em andamento até lá.`;
     item.append(hearingLine);
   }
   if (!archived) {
@@ -6522,14 +6605,28 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     const nextLevel = (Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 && caseRecord.instance <= 2 ? caseRecord.instance : 1) + 1;
     const appealBox = document.createElement("div");
     appealBox.className = "tribunal-appeal-box";
-    const decisionLabel = document.createElement("label");
-    decisionLabel.textContent = `Recorrer — decisão da ${nextLevel}ª instância`;
-    const decisionSelect = document.createElement("select");
-    for (const [value, label] of [["mantido", "Manter o veredito"], ["permitido", "Mudar para permitido"], ["condicoes", "Mudar para permitido com condições"], ["negado", "Mudar para negado"]]) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      decisionSelect.append(option);
+    // Fase 32 — trava do recurso: se a decisão foi do júri em
+    // audiência, o recurso não tem seletor de decisão — você só escreve
+    // o motivo, e o recurso agenda uma nova audiência com um novo júri.
+    // Sem audiência decidida, o recurso é o de sempre: você escolhe a
+    // decisão da próxima instância.
+    let decisionSelect = null;
+    if (decidedHearing) {
+      const juryWarning = document.createElement("p");
+      juryWarning.className = "tribunal-reason";
+      juryWarning.textContent = "Esta decisão foi do júri em audiência — o recurso agenda uma nova audiência com um novo júri.";
+      appealBox.append(juryWarning);
+    } else {
+      const decisionLabel = document.createElement("label");
+      decisionLabel.textContent = `Recorrer — decisão da ${nextLevel}ª instância`;
+      decisionSelect = document.createElement("select");
+      for (const [value, label] of [["mantido", "Manter o veredito"], ["permitido", "Mudar para permitido"], ["condicoes", "Mudar para permitido com condições"], ["negado", "Mudar para negado"]]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        decisionSelect.append(option);
+      }
+      appealBox.append(decisionLabel, decisionSelect);
     }
     const reasonLabel = document.createElement("label");
     reasonLabel.textContent = "Motivo do recurso (obrigatório)";
@@ -6542,17 +6639,20 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     appealButton.type = "button";
     appealButton.textContent = "Recorrer";
     appealButton.addEventListener("click", () => {
-      const result = tribunalMoveInstance(caseRecord, decisionSelect.value, reasonInput.value, today, hearings);
+      const result = tribunalMoveInstance(caseRecord, decidedHearing ? null : decisionSelect.value, reasonInput.value, today, hearings);
       if (!result.ok) {
         showToast(result.error === "transito-em-julgado" ? "Trânsito em julgado — este caso já fechou, sem mais recursos." : result.error === "caso-nao-arquivado" ? "Só dá para recorrer depois que o caso é arquivado." : "Escreva o motivo do recurso.");
         return;
       }
       tribunalData.cases[tribunalData.cases.findIndex((entry) => entry.id === caseRecord.id)] = result.case;
+      if (result.needsHearing && result.hearing) {
+        tribunalData.hearings = [...(Array.isArray(tribunalData.hearings) ? tribunalData.hearings : []), result.hearing];
+      }
       saveTribunalData();
       renderTribunal();
-      showToast(result.final ? "3ª instância registrada — trânsito em julgado: a decisão agora é final." : `Recurso enviado — caso na ${result.instance.level}ª instância.`, "success");
+      showToast(result.needsHearing ? `Recurso enviado — nova audiência marcada para ${tribunalFormatDate(result.hearing.hearingDate)} com um novo júri.` : result.final ? "3ª instância registrada — trânsito em julgado: a decisão agora é final." : `Recurso enviado — caso na ${result.instance.level}ª instância.`, "success");
     });
-    appealBox.append(decisionLabel, decisionSelect, reasonLabel, reasonInput, appealButton);
+    appealBox.append(reasonLabel, reasonInput, appealButton);
     item.append(appealBox);
   }
   return item;
@@ -6576,23 +6676,26 @@ function tribunalMinimalCaseElement(caseRecord, today) {
 function renderTribunalHearings(today) {
   const hearingsList = byId("tribunal-hearings-list");
   if (!hearingsList) return;
-  hearingsList.replaceChildren();
-  const hearings = [...(Array.isArray(tribunalData.hearings) ? tribunalData.hearings : [])]
-    .sort((a, b) => (a.status === b.status ? a.hearingDate.localeCompare(b.hearingDate) : a.status === "aguardando" ? -1 : 1));
-  if (!hearings.length) {
-    const empty = document.createElement("p");
-    empty.className = "tribunal-empty";
-    empty.textContent = "Nenhuma audiência marcada.";
-    hearingsList.append(empty);
-    return;
-  }
-  for (const hearing of hearings) {
+  const decidedList = byId("tribunal-hearings-decided-list");
+  const hearings = [...(Array.isArray(tribunalData.hearings) ? tribunalData.hearings : [])];
+  const pending = hearings.filter((item) => item && item.status !== "realizada").sort((a, b) => a.hearingDate.localeCompare(b.hearingDate));
+  const decided = hearings.filter((item) => item && item.status === "realizada").sort((a, b) => (typeof b.decidedAt === "string" ? b.decidedAt : "").localeCompare(typeof a.decidedAt === "string" ? a.decidedAt : ""));
+  // Fase 32 — a pauta é dividida: "Audiências marcadas" só tem as
+  // pendentes, e "Audiências julgadas" só as decididas, com a data da
+  // decisão (decidedAt) — para não misturar o que falta julgar com o
+  // que já foi julgado.
+  const hearingItem = (hearing) => {
     const item = document.createElement("li");
     item.className = "tribunal-case";
     const daysLeft = tribunalHearingDaysLeft(hearing.hearingDate, today);
-    const countdown = hearing.status === "realizada" ? "realizada" : daysLeft === null ? "" : daysLeft > 1 ? `faltam ${daysLeft} dias` : daysLeft === 1 ? "falta 1 dia" : daysLeft === 0 ? "hoje" : `atrasada há ${-daysLeft} ${-daysLeft === 1 ? "dia" : "dias"}`;
     const head = document.createElement("strong");
-    head.textContent = `Audiência · ${tribunalFormatDate(hearing.hearingDate)} — ${countdown}`;
+    if (hearing.status === "realizada") {
+      const decidedLabel = tribunalVerdictLabel(hearing.decision === "mantido" ? hearing.originalVerdict : hearing.decision);
+      head.textContent = `Audiência · Julgada em ${tribunalFormatDate(hearing.decidedAt) || "—"} — decisão: ${decidedLabel}`;
+    } else {
+      const countdown = daysLeft === null ? "" : daysLeft > 1 ? `faltam ${daysLeft} dias` : daysLeft === 1 ? "falta 1 dia" : daysLeft === 0 ? "hoje" : `atrasada há ${-daysLeft} ${-daysLeft === 1 ? "dia" : "dias"}`;
+      head.textContent = `Audiência · ${tribunalFormatDate(hearing.hearingDate)} — ${countdown}`;
+    }
     const desc = document.createElement("p");
     desc.textContent = hearing.caseDescription;
     item.append(head, desc);
@@ -6651,7 +6754,27 @@ function renderTribunalHearings(today) {
       });
       item.append(holdButton);
     }
-    hearingsList.append(item);
+    return item;
+  };
+  hearingsList.replaceChildren();
+  if (!pending.length) {
+    const empty = document.createElement("p");
+    empty.className = "tribunal-empty";
+    empty.textContent = "Nenhuma audiência marcada.";
+    hearingsList.append(empty);
+  } else {
+    for (const hearing of pending) hearingsList.append(hearingItem(hearing));
+  }
+  if (decidedList) {
+    decidedList.replaceChildren();
+    if (!decided.length) {
+      const empty = document.createElement("p");
+      empty.className = "tribunal-empty";
+      empty.textContent = "Nenhuma audiência julgada.";
+      decidedList.append(empty);
+    } else {
+      for (const hearing of decided) decidedList.append(hearingItem(hearing));
+    }
   }
 }
 // Fase 30 — a caixa de votação dos 3 poderes: mostra os votos já
@@ -7608,7 +7731,15 @@ function submitTribunalHearing(event) {
   const juryBox = byId("tribunal-jury-box");
   if (juryBox) { juryBox.classList.add("hidden"); juryBox.replaceChildren(); }
   byId("tribunal-hearing-form").reset();
-  byId("tribunal-hearing-status").textContent = `Decisão registrada: ${tribunalVerdictLabel(result.case.verdict)}. A decisão final virou precedente — o tribunal aprendeu com este caso.`;
+  // Fase 32 — a audiência decidida fecha o formulário: esconde a caixa,
+  // limpa o id e o status, para não ficar o formulário aberto com a
+  // audiência já realizada nem dar para reenviar. A confirmação vira um
+  // toast de sucesso, não um texto parado na tela.
+  const formBox = byId("tribunal-hearing-form-box");
+  if (formBox) formBox.classList.add("hidden");
+  byId("tribunal-hearing-id").value = "";
+  byId("tribunal-hearing-status").textContent = "";
+  showToast(`Decisão registrada: ${tribunalVerdictLabel(result.case.verdict)}. A decisão final virou precedente — o tribunal aprendeu com este caso.`, "success");
   renderTribunal();
   playFeedback("siren", [40, 60, 40]);
 }
