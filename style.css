@@ -80,3 +80,6 @@
 .study-lesson-nav .subtle-button{flex:1;min-height:48px}
 .study-lesson-nav .subtle-button:disabled{opacity:.45;cursor:not-allowed}
 #study-lesson-practice{min-height:48px}
+/* Fase 39 — fogos de artifício nas conquistas: canvas de tela cheia, por
+cima de tudo (inclusive do modal de selo), sem bloquear toques. */
+.celebration-fireworks-canvas{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:999}
