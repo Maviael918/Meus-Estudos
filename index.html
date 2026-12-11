@@ -491,6 +491,28 @@
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-laws-title">
             <p class="eyebrow">CONSTITUIÇÃO PESSOAL</p><h3 id="tribunal-laws-title">As leis em vigor</h3>
             <ul class="tribunal-laws" id="tribunal-laws-list"></ul>
+            <button class="subtle-button" id="tribunal-law-create-toggle" type="button">＋ Criar nova lei</button>
+            <div id="tribunal-law-drafts"></div>
+            <form class="bemestar-form hidden" id="tribunal-law-form">
+              <label class="bemestar-wide-field">Título da lei<input id="tribunal-law-title" type="text" maxlength="80" placeholder="Ex.: Lei do estresse" required></label>
+              <label class="bemestar-wide-field">Por que esta lei existe?<textarea id="tribunal-law-reason" maxlength="140" rows="2" placeholder="Ex.: O estresse me faz buscar alívio no álcool — preciso de uma regra para esses dias."></textarea></label>
+              <label>Vale de<input id="tribunal-law-start" type="date"></label>
+              <label>Vale até<input id="tribunal-law-end" type="date"></label>
+              <label>O que a lei faz?<select id="tribunal-law-stance"><option value="condicoes">Permite com controle alto</option><option value="negado">Proíbe totalmente</option><option value="permitido">Permite</option></select></label>
+              <label>Cota (doses por mês — vazio = zero)<input id="tribunal-law-quota" type="number" min="0" step="1" placeholder="Ex.: 2"></label>
+              <div class="tribunal-law-articles-box">
+                <p class="tribunal-report-outcome-label">Artigos da lei</p>
+                <div id="tribunal-law-articles">
+                  <input class="tribunal-law-article" type="text" maxlength="140" placeholder="Art. 1º — ex.: Em dia de estresse, pare 1 minuto e respire antes de decidir.">
+                  <input class="tribunal-law-article" type="text" maxlength="140" placeholder="Art. 2º — ex.: Se a vontade for forte, ligue para alguém de confiança.">
+                </div>
+                <button class="subtle-button" id="tribunal-law-add-article" type="button">＋ Adicionar artigo</button>
+              </div>
+              <label>Liga-se a qual lei? (opcional)<select id="tribunal-law-link"><option value="">Não se liga a nenhuma lei</option></select></label>
+              <p class="bemestar-card-note">A lei nasce como proposta: depois, cada poder vota em um dia — Dia 1 Religião, Dia 2 Ciência, Dia 3 História — cada um com o motivo escrito. Se um reprovar, ela volta como rascunho para você ajustar. Só entra em vigor depois dos 3 aprovarem.</p>
+              <div class="bemestar-form-actions"><button class="primary-button" type="submit">Propor lei</button></div>
+            </form>
+            <p class="bemestar-status" id="tribunal-law-status" aria-live="polite"></p>
           </section>
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-cases-title">
             <p class="eyebrow">CAUSAS</p><h3 id="tribunal-cases-title">Causas</h3>

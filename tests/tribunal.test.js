@@ -11,6 +11,10 @@ function extractFunction(source, name) {
 }
 
 function extractConst(source, name) {
+  // Tenta primeiro a forma de uma linha (ex.: ["negado", ...]); se não
+  // for de uma linha, cai na forma multi-linha terminada por "\n];".
+  const single = source.match(new RegExp(`const ${name} = \\[[^\\]]*\\];`))?.[0];
+  if (single) return single;
   const found = source.match(new RegExp(`const ${name} = \\[[\\s\\S]*?\\n\\];`))?.[0];
   expect(found).toBeTruthy();
   return found;
@@ -18,8 +22,6 @@ function extractConst(source, name) {
 
 const lawIdSource = app.match(/const TRIBUNAL_ALCOHOL_LAW_ID = "[^"]+";/)?.[0];
 expect(lawIdSource).toBeTruthy();
-const cooldownSource = app.match(/const TRIBUNAL_LAW_CHANGE_COOLDOWN_MS = [^;]+;/)?.[0];
-expect(cooldownSource).toBeTruthy();
 const measuresSource = extractConst(app, "TRIBUNAL_CORRECTIVE_MEASURES");
 const measureTitles = [...measuresSource.matchAll(/title:\s*"([^"]+)"/g)].map((m) => m[1]);
 expect(measureTitles.length).toBeGreaterThanOrEqual(3);
@@ -31,7 +33,7 @@ expect(hearingDecisionsSource).toBeTruthy();
 
 // Concatenação (não template literal): as funções usam crases e ${}.
 const tribunal = new Function(
-  lawIdSource + ";" + cooldownSource + ";" + measuresSource + ";" +
+  lawIdSource + ";" + measuresSource + ";" +
   hearingDaysSource + ";" + hearingDecisionsSource + ";" +
   extractFunction(app, "bemestarDayNumber") + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
@@ -48,27 +50,34 @@ const tribunal = new Function(
   extractFunction(app, "tribunalHearingDaysLeft") + ";" +
   extractFunction(app, "tribunalHearingTodayLine") + ";" +
   extractFunction(app, "tribunalRequestLawChange") + ";" +
-  extractFunction(app, "tribunalApplyPendingLawChanges") + ";" +
+  extractFunction(app, "tribunalLawPowerLabel") + ";" +
+  extractFunction(app, "tribunalLawNextPower") + ";" +
+  extractFunction(app, "tribunalLawAllApproved") + ";" +
+  extractFunction(app, "tribunalLawVote") + ";" +
+  extractFunction(app, "tribunalApproveLawChange") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
+  extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
-  "return { tribunalDefaultLaws, tribunalFormatDate, tribunalLawStatus, tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalBreachMeasure, tribunalAppeal, tribunalAddBusinessDays, tribunalHoldHearing, tribunalHearingDaysLeft, tribunalHearingTodayLine, tribunalRequestLawChange, tribunalApplyPendingLawChanges, initialTribunalData, normalizeTribunalData };"
+  "return { tribunalDefaultLaws, tribunalFormatDate, tribunalLawStatus, tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalBreachMeasure, tribunalAppeal, tribunalAddBusinessDays, tribunalHoldHearing, tribunalHearingDaysLeft, tribunalHearingTodayLine, tribunalRequestLawChange, tribunalApproveLawChange, initialTribunalData, normalizeTribunalData };"
 )();
 
 const {
   tribunalDefaultLaws, tribunalFormatDate, tribunalLawStatus, tribunalAlcoholLawReminder,
   tribunalJudgeCase, tribunalBreachMeasure, tribunalAppeal,
   tribunalAddBusinessDays, tribunalHoldHearing, tribunalHearingDaysLeft, tribunalHearingTodayLine,
-  tribunalRequestLawChange, tribunalApplyPendingLawChanges,
+  tribunalRequestLawChange, tribunalApproveLawChange,
   initialTribunalData, normalizeTribunalData
 } = tribunal;
 
 describe("leis do Tribunal (Fase 9)", () => {
-  it("traz a lei do álcool zero pré-registrada, de 2026-12-07 a 2027-12-07", () => {
+  it("traz a Lei Seca pré-registrada, de 2026-12-07 a 2027-12-07", () => {
     const laws = tribunalDefaultLaws();
     expect(laws).toHaveLength(1);
     expect(laws[0].id).toBe("lei-alcool-zero-1ano");
-    expect(laws[0].title).toBe("Lei do álcool zero");
+    expect(laws[0].title).toBe("Lei Seca");
     expect(laws[0].text).toContain("nem para degustar");
     expect(laws[0].startDate).toBe("2026-12-07");
     expect(laws[0].endDate).toBe("2027-12-07");
@@ -85,7 +94,7 @@ describe("leis do Tribunal (Fase 9)", () => {
   });
 
   it("lembra da lei do álcool no Telegram só enquanto ela está ativa", () => {
-    expect(tribunalAlcoholLawReminder("2026-12-07")).toBe("⚖️ O tribunal lembra: lei do álcool zero valendo até 07/12/2027.");
+    expect(tribunalAlcoholLawReminder("2026-12-07")).toBe("⚖️ O tribunal lembra: Lei Seca valendo até 07/12/2027.");
     expect(tribunalAlcoholLawReminder("2027-12-08")).toBe("");
     expect(tribunalAlcoholLawReminder("não-é-data")).toBe("");
   });
@@ -99,7 +108,7 @@ describe("vereditos do juiz (Fase 9)", () => {
     );
     expect(result.verdict).toBe("negado");
     expect(result.lawId).toBe("lei-alcool-zero-1ano");
-    expect(result.reason).toContain("Lei do álcool zero");
+    expect(result.reason).toContain("Lei Seca");
     expect(result.reason).toContain("07/12/2027");
   });
 
@@ -192,23 +201,31 @@ describe("descumprimento e recurso (Fase 9)", () => {
   });
 });
 
-describe("mudança de lei com 24h de reflexão (Fase 9)", () => {
-  it("o pedido fica pendente e só vale depois de 24h", () => {
+describe("mudança de lei: 3 poderes em 3 dias (Fase 30 — a regra das 24h da Fase 9 não vale mais)", () => {
+  it("o pedido fica pendente e só vale depois dos 3 poderes aprovarem, um por dia", () => {
     const law = tribunalDefaultLaws()[0];
     const requested = tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00-03:00"), "Quero testar se consigo me controlar em festas.");
     expect(requested.pendingChange).toBeTruthy();
     expect(requested.pendingChange.reason).toBe("Quero testar se consigo me controlar em festas.");
     expect(requested.pendingChange.requestedBy).toBe("você");
     expect(requested.endDate).toBe("2027-12-07");
-    const tooSoon = tribunalApplyPendingLawChanges([requested], new Date("2026-12-08T09:00:00-03:00"));
-    expect(tooSoon[0].endDate).toBe("2027-12-07");
-    expect(tooSoon[0].pendingChange).toBeTruthy();
-    const after = tribunalApplyPendingLawChanges([requested], new Date("2026-12-08T11:00:00-03:00"));
-    expect(after[0].endDate).toBe("2027-06-07");
-    expect(after[0].pendingChange).toBeNull();
-    expect(after[0].history).toHaveLength(1);
-    expect(after[0].history[0].reason).toBe("Quero testar se consigo me controlar em festas.");
-    expect(after[0].history[0].requestedBy).toBe("você");
+    // A versão atual continua valendo enquanto a votação não termina.
+    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-07");
+    expect(day1.outcome).toBe("aguardando");
+    expect(day1.law.endDate).toBe("2027-12-07");
+    expect(day1.law.pendingChange).toBeTruthy();
+    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A psicologia confirma.", "2026-12-08");
+    expect(day2.outcome).toBe("aguardando");
+    expect(day2.law.endDate).toBe("2027-12-07");
+    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vi que funciona.", "2026-12-09");
+    expect(day3.outcome).toBe("aprovado");
+    expect(day3.law.endDate).toBe("2027-06-07");
+    expect(day3.law.pendingChange).toBeNull();
+    expect(day3.law.history).toHaveLength(1);
+    expect(day3.law.history[0].reason).toBe("Quero testar se consigo me controlar em festas.");
+    expect(day3.law.history[0].requestedBy).toBe("você");
+    expect(day3.law.history[0].outcome).toBe("aprovado");
+    expect(day3.law.history[0].effectiveDate).toBe("2026-12-09");
   });
 
   it("o pedido vazio não registra nada", () => {
@@ -224,7 +241,7 @@ describe("mudança de lei com 24h de reflexão (Fase 9)", () => {
 });
 
 describe("dados do Tribunal (Fase 9)", () => {
-  it("começa com a lei do álcool zero e listas vazias", () => {
+  it("começa com a Lei Seca e listas vazias", () => {
     const data = initialTribunalData();
     expect(data.laws).toHaveLength(1);
     expect(data.cases).toEqual([]);
@@ -244,7 +261,7 @@ describe("dados do Tribunal (Fase 9)", () => {
     expect(page).toContain('href="#tribunal"');
     expect(page).toContain('id="open-tribunal"');
     expect(page).not.toContain("Juiz do Controle");
-    expect(app).toContain("Lei do álcool zero");
+    expect(app).toContain("Lei Seca");
     expect(app).toContain('const TRIBUNAL_STORAGE_KEY = "meus-estudos-tribunal-v1"');
     expect(app).toContain("function renderTribunal()");
     expect(app).toContain('showSection("tribunal")');

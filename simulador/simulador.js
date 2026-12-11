@@ -169,7 +169,7 @@ function jogoVidaApplyEventChoice(state, choiceId) {
     opened.event = null;
     opened.eventDay = 0;
     const withLog = jogoVidaAddLog(opened, "Evento · Festa: você aceitou o convite. O caso foi para o Tribunal.");
-    return { state: withLog, ok: true, reason: "", message: "Você aceitou ir à festa. O caso foi para o Tribunal: a lei do álcool zero está valendo." };
+    return { state: withLog, ok: true, reason: "", message: "Você aceitou ir à festa. O caso foi para o Tribunal: a Lei Seca está valendo." };
   } else if (eventId === "gasto" && choiceId === "pagar") {
     next.stats.dinheiro = Math.max(0, next.stats.dinheiro - 50);
     next.stats.disciplina = jogoVidaClampStat(next.stats.disciplina + 3);
@@ -209,8 +209,8 @@ function jogoVidaJudgeCase(state, choice, today) {
     if (choice === "resistir") {
       ending = "total";
       verdict = lawActive
-        ? "Vitória total: você resistiu e honrou a lei do álcool zero, valendo até 07/12/2027."
-        : "Vitória total: você resistiu. A lei do álcool zero já não está mais valendo, mas a escolha foi sua.";
+        ? "Vitória total: você resistiu e honrou a Lei Seca, valendo até 07/12/2027."
+        : "Vitória total: você resistiu. A Lei Seca já não está mais valendo, mas a escolha foi sua.";
     } else if (choice === "meio-termo") {
       ending = "parcial";
       verdict = lawActive
@@ -219,7 +219,7 @@ function jogoVidaJudgeCase(state, choice, today) {
     } else {
       ending = "derrota";
       verdict = lawActive
-        ? "Derrota: você bebeu e quebrou a lei do álcool zero. O Advogado pede uma medida corretiva — sem castigo, com reparo."
+        ? "Derrota: você bebeu e quebrou a Lei Seca. O Advogado pede uma medida corretiva — sem castigo, com reparo."
         : "Derrota: você bebeu. A lei já não estava valendo, mas a escolha pesou na sua saúde.";
       measure = JOGO_VIDA_CORRECTIVE_MEASURES[next.day % JOGO_VIDA_CORRECTIVE_MEASURES.length];
     }
@@ -374,7 +374,7 @@ if (typeof document !== "undefined" && typeof localStorage !== "undefined") {
       caseEl.hidden = false;
       $("jogo-case-title").textContent = tribunalCase.kind === "alcool" ? "Caso no Tribunal: álcool" : "Caso no Tribunal: gasto por impulso";
       $("jogo-case-text").textContent = tribunalCase.kind === "alcool"
-        ? "O Advogado lembra: a lei do álcool zero vale até 07/12/2027 — nenhum álcool, nem um gole. O que você faz?"
+        ? "O Advogado lembra: a Lei Seca vale até 07/12/2027 — nenhum álcool, nem um gole. O que você faz?"
         : "O Advogado lembra: gastos por impulso passam pela cota mensal de R$ 200. O que você faz?";
       const choicesEl = $("jogo-case-choices");
       choicesEl.innerHTML = "";

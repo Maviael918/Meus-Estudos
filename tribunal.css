@@ -293,6 +293,73 @@
   padding: 8px 12px;
 }
 
+/* Fase 30 — Acusação e criar lei: cota, correção pedida, histórico,
+   rascunho de lei e os 3 poderes. Tudo com toque mínimo de 48px. */
+.tribunal-law-quota,
+.tribunal-law-pending,
+.tribunal-law-history {
+  color: #66736a !important;
+}
+
+.tribunal-law-pending {
+  font-weight: 700;
+}
+
+.tribunal-law-draft {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px dashed #c9a227;
+  border-radius: 9px;
+  background: #fdf6dd;
+}
+
+.tribunal-law-draft p {
+  margin: 0 0 8px;
+  color: #4c4a33;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.tribunal-law-draft button {
+  margin-right: 6px;
+}
+
+/* Fase 30 — votação dos 3 poderes: um poder por dia, em 3 dias. Os
+   votos já dados aparecem como linhas; o próximo poder vota no
+   formulário abaixo, com o motivo escrito. */
+.tribunal-law-votes {
+  margin-top: 8px;
+}
+
+.tribunal-law-vote {
+  margin: 4px 0;
+  color: #4c4a33;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tribunal-accusation-toggle,
+.tribunal-law-edit-toggle {
+  min-height: 48px;
+  margin-top: 8px;
+  margin-right: 6px;
+}
+
+.tribunal-law-articles-box {
+  display: grid;
+  gap: 6px;
+}
+
+.tribunal-law-articles-box input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px;
+  border: 1px solid #dfe7dd;
+  border-radius: 6px;
+  color: #344238;
+  font: 12px "DM Sans", sans-serif;
+}
+
 /* Fase 24/25 — Ícones 3D no Tribunal: uma cena pequena e leve no topo da
    seção, com os ícones estáticos como fallback (visíveis até o 3D ligar
    ou quando ele não pode rodar). Um só canvas, altura fixa de 170px.
