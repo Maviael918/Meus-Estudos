@@ -75,7 +75,10 @@ describe("daily missions", () => {
     expect(app).toContain("missionsToday: {");
     const initial = extractFunction(app, "initialStudyProgress");
     const normalize = extractFunction(app, "normalizeStudyProgress");
-    const normalizeStudyProgress = new Function(`${initial}; ${normalize}; return normalizeStudyProgress;`)();
+    // Fase 37: normalizeStudyProgress agora normaliza também a fila de
+    // revisão (errorReview); o teste precisa avaliar o auxiliar junto.
+    const normalizeErrorReview = extractFunction(app, "normalizeStudyErrorReview");
+    const normalizeStudyProgress = new Function(`${initial}; ${normalizeErrorReview}; ${normalize}; return normalizeStudyProgress;`)();
     const kept = normalizeStudyProgress({
       version: 1,
       adminCursor: 3,
@@ -85,6 +88,7 @@ describe("daily missions", () => {
     expect(kept.achievements.totalAnswered).toBe(10);
     expect(kept.achievements.missionDay).toBe("2026-12-06");
     expect(kept.achievements.missionsToday).toEqual({ answered: 5, correct: 3, minutes: 10 });
+    expect(kept.errorReview).toEqual([]);
     const legacy = normalizeStudyProgress({ version: 1, adminCursor: 0, achievements: { totalAnswered: 40, points: 120 } });
     expect(legacy.achievements.points).toBe(120);
     expect(legacy.achievements.totalAnswered).toBe(40);
