@@ -6474,6 +6474,13 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     desc.textContent = caseRecord.description;
     item.append(desc);
   }
+  // Fase 34 — os dois eus têm nome: o Advogado defende Izaquiel (o eu
+  // que pensa antes de agir), e o réu do caso é Cay (o eu impulsivo).
+  // Só rótulo de texto; nenhuma regra de julgamento muda.
+  const defendant = document.createElement("p");
+  defendant.className = "tribunal-defendant";
+  defendant.textContent = "Réu: Cay — o eu impulsivo";
+  item.append(defendant);
   const decision = document.createElement("p");
   decision.className = "tribunal-reason tribunal-decision";
   // Fase 32 — com audiência decidida, o motivo exibido é o do júri, não
@@ -6701,7 +6708,9 @@ function renderTribunalHearings(today) {
     item.append(head, desc);
     const meta = document.createElement("p");
     meta.className = "tribunal-reason";
-    meta.textContent = `Veredito em julgamento: ${tribunalVerdictLabel(hearing.originalVerdict)}. Argumento do recurso: ${hearing.argument}`;
+    // Fase 34 — o argumento do recurso é o pedido de Cay, o eu
+    // impulsivo, contra a lei do eu que pensa (Izaquiel). Só rótulo.
+    meta.textContent = `Veredito em julgamento: ${tribunalVerdictLabel(hearing.originalVerdict)}. Argumento do recurso: ${hearing.argument} — pedido de Cay, o eu impulsivo.`;
     item.append(meta);
     if (hearing.status === "realizada") {
       const decision = document.createElement("p");

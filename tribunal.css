@@ -90,6 +90,12 @@
   background: #fbfcfa;
 }
 
+/* Fase 34 — linha do papel do Advogado (defende Izaquiel): só margem,
+   sem cor própria, para herdar a cor do painel no tema claro e no escuro. */
+.tribunal-advogado-role {
+  margin: 0 0 12px;
+}
+
 .tribunal-advogado-analysis p {
   margin: 0;
   color: #47594a;
