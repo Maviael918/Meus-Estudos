@@ -209,8 +209,9 @@ describe("Ícones 3D no Tribunal — carregamento e fallback (Fase 24)", () => {
     expect(css).toContain(".tribunal-icons-3d-fallback");
     expect(css).toContain(".tribunal-icons-3d-toggle");
     expect(sw).toContain('"./tribunal-icons-3d.js"');
-    // A cena é um div no topo: a Fase 23 continua com só três blocos.
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(3);
+    // A cena é um div no topo: a Fase 23 tinha só três blocos; a Fase 29
+    // trouxe a pauta de audiências de volta como quarto bloco.
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(4);
     expect(tribunalSection.indexOf('id="tribunal-icons-3d"')).toBeLessThan(tribunalSection.indexOf('id="tribunal-laws-list"'));
   });
 });

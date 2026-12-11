@@ -210,9 +210,8 @@ describe("Tribunal enxuto — o recurso é o único movimento do caso arquivado 
     expect(app).not.toContain("function submitTribunalAppeal(");
     expect(app).not.toContain("Recorrer desta decisão");
     // A função do recurso antigo continua para os casos já recorridos —
-    // os dados das audiências continuam salvos, só a pauta saiu da tela.
+    // os dados das audiências continuam salvos; a pauta voltou na Fase 29.
     expect(app).toContain("function tribunalAppeal(");
-    expect(page).not.toContain('id="tribunal-hearings-list"');
   });
 });
 
@@ -247,12 +246,13 @@ describe("Tribunal enxuto — a tela principal continua enxuta (Fase 22)", () =>
     }
   });
 
-  it("a pauta de audiências saiu da tela (Fase 23)", () => {
-    const render = app.slice(app.indexOf("function renderTribunal()"));
-    expect(render).not.toContain("tribunal-hearings-list");
-    expect(render).not.toContain("Veredito em julgamento: ");
-    expect(page).not.toContain('id="tribunal-hearings-list"');
-    expect(page).not.toContain("PAUTA DE AUDIÊNCIAS");
+  it("a pauta de audiências voltou à tela (Fase 29) — só ela, sem os outros painéis", () => {
+    const render = extractFunction(app, "renderTribunalHearings");
+    expect(render).toContain("tribunal-hearings-list");
+    expect(render).toContain("Veredito em julgamento: ");
+    expect(render).toContain("Realizar audiência");
+    expect(page).toContain('id="tribunal-hearings-list"');
+    expect(page).toContain("PAUTA DE AUDIÊNCIAS");
   });
 
   it("a cabeça fria continua: o veredito só aparece no dia seguinte, e o Advogado continua com a história e a análise", () => {

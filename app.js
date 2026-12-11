@@ -6011,6 +6011,20 @@ function tribunalCarContext(today) {
 }
 let tribunalCurrentJury = [];
 let tribunalDiarySearchQuery = "";
+// Fase 29 — os votos do júri de 5 na pauta e no formulário da audiência.
+// (A função saiu da tela na Fase 23 junto com a pauta; a lógica do júri
+// — tribunalJuryVotes e tribunalMajorityVerdict — nunca saiu.)
+function tribunalJuryVotesElement(votes) {
+  const list = document.createElement("ul");
+  list.className = "tribunal-votes";
+  for (const vote of votes) {
+    const juror = TRIBUNAL_JURY.find((entry) => entry.id === vote.juror);
+    const voteItem = document.createElement("li");
+    voteItem.textContent = `${juror ? juror.title : vote.juror}: ${tribunalVerdictLabel(vote.vote)} — ${vote.reason}`;
+    list.append(voteItem);
+  }
+  return list;
+}
 function toggleTribunalSection(button, details, openLabel, closedLabel) {
   const opening = details.classList.contains("hidden");
   details.classList.toggle("hidden", !opening);
@@ -6215,6 +6229,96 @@ function tribunalMinimalCaseElement(caseRecord, today) {
 // descumprimentos, perguntas ao juiz, formulário de caso) saiu da tela;
 // os dados continuam salvos e normalizando como antes, para voltarem
 // aos poucos se for pedido.
+// Fase 29 — a pauta de audiências volta à tela, só ela (o resto do que
+// saiu na Fase 23 continua fora): a lista mostra cada audiência com data,
+// contagem regressiva, o caso, o veredito em julgamento e o argumento do
+// recurso — direto no item, sem botão "Detalhes" — e o botão "Realizar
+// audiência", que só fica ativo quando a data chegou. Clicar nele abre o
+// formulário da audiência já com o júri de 5 sorteado e a decisão da
+// maioria pré-selecionada (a decisão final é do júri, por maioria, via
+// tribunalHoldHearing); o motivo escrito é obrigatório e as fontes
+// consultadas são anotadas no formulário. Sem audiência, uma linha curta.
+function renderTribunalHearings(today) {
+  const hearingsList = byId("tribunal-hearings-list");
+  if (!hearingsList) return;
+  hearingsList.replaceChildren();
+  const hearings = [...(Array.isArray(tribunalData.hearings) ? tribunalData.hearings : [])]
+    .sort((a, b) => (a.status === b.status ? a.hearingDate.localeCompare(b.hearingDate) : a.status === "aguardando" ? -1 : 1));
+  if (!hearings.length) {
+    const empty = document.createElement("p");
+    empty.className = "tribunal-empty";
+    empty.textContent = "Nenhuma audiência marcada.";
+    hearingsList.append(empty);
+    return;
+  }
+  for (const hearing of hearings) {
+    const item = document.createElement("li");
+    item.className = "tribunal-case";
+    const daysLeft = tribunalHearingDaysLeft(hearing.hearingDate, today);
+    const countdown = hearing.status === "realizada" ? "realizada" : daysLeft === null ? "" : daysLeft > 1 ? `faltam ${daysLeft} dias` : daysLeft === 1 ? "falta 1 dia" : daysLeft === 0 ? "hoje" : `atrasada há ${-daysLeft} ${-daysLeft === 1 ? "dia" : "dias"}`;
+    const head = document.createElement("strong");
+    head.textContent = `Audiência · ${tribunalFormatDate(hearing.hearingDate)} — ${countdown}`;
+    const desc = document.createElement("p");
+    desc.textContent = hearing.caseDescription;
+    item.append(head, desc);
+    const meta = document.createElement("p");
+    meta.className = "tribunal-reason";
+    meta.textContent = `Veredito em julgamento: ${tribunalVerdictLabel(hearing.originalVerdict)}. Argumento do recurso: ${hearing.argument}`;
+    item.append(meta);
+    if (hearing.status === "realizada") {
+      const decision = document.createElement("p");
+      decision.className = "tribunal-reason";
+      decision.textContent = `Decisão da audiência: ${tribunalVerdictLabel(hearing.decision === "mantido" ? hearing.originalVerdict : hearing.decision)}. ${hearing.reason || ""}`.trim();
+      item.append(decision);
+      if (hearing.externalReview) {
+        const external = document.createElement("p");
+        external.className = "tribunal-reason";
+        external.textContent = `Segunda opinião externa: ${hearing.externalReview}`;
+        item.append(external);
+      }
+      if (hearing.sources) {
+        const sources = document.createElement("p");
+        sources.className = "tribunal-reason";
+        sources.textContent = `Fontes consultadas: ${hearing.sources}`;
+        item.append(sources);
+      }
+      if (hearing.jury && Array.isArray(hearing.jury.votes) && hearing.jury.votes.length) {
+        item.append(tribunalJuryVotesElement(hearing.jury.votes));
+      }
+    } else {
+      const holdButton = document.createElement("button");
+      holdButton.className = "subtle-button tribunal-hearing-hold";
+      holdButton.type = "button";
+      holdButton.textContent = "Realizar audiência";
+      // Só dá para realizar quando a data chegou: antes disso, o botão
+      // aparece desativado (a contagem regressiva diz quando chega).
+      holdButton.disabled = daysLeft === null || daysLeft > 0;
+      holdButton.addEventListener("click", () => {
+        byId("tribunal-hearing-id").value = hearing.id;
+        const caseRecord = tribunalData.cases.find((item) => item.id === hearing.caseId);
+        tribunalCurrentJury = caseRecord ? tribunalJuryVotes(caseRecord, { ...tribunalCarContext(today), pastCases: tribunalData.cases }) : [];
+        const juryBox = byId("tribunal-jury-box");
+        if (juryBox) {
+          juryBox.classList.remove("hidden");
+          juryBox.replaceChildren();
+          const majority = tribunalMajorityVerdict(tribunalCurrentJury);
+          const title = document.createElement("strong");
+          title.textContent = `Júri sorteado — decisão por maioria: ${tribunalVerdictLabel(majority.verdict)}`;
+          juryBox.append(title, tribunalJuryVotesElement(tribunalCurrentJury));
+        }
+        const decisionSelect = byId("tribunal-hearing-decision");
+        const juryVerdict = tribunalMajorityVerdict(tribunalCurrentJury).verdict;
+        decisionSelect.value = juryVerdict === hearing.originalVerdict ? "mantido" : juryVerdict;
+        decisionSelect.disabled = true;
+        byId("tribunal-hearing-form-box").classList.remove("hidden");
+        byId("tribunal-hearing-form").scrollIntoView({ behavior: "smooth", block: "start" });
+        byId("tribunal-hearing-reason").focus();
+      });
+      item.append(holdButton);
+    }
+    hearingsList.append(item);
+  }
+}
 function renderTribunal() {
   renderTribunalSyncStatus();
   const today = studyDateValue();
@@ -6268,6 +6372,8 @@ function renderTribunal() {
       archiveList.append(tribunalMinimalCaseElement(caseRecord, today));
     }
   }
+  // Fase 29 — a pauta de audiências voltou à tela (só ela).
+  renderTribunalHearings(today);
   if (!byId("tribunal-story-date").value) byId("tribunal-story-date").value = today;
   const storyCaseSelect = byId("tribunal-story-case");
   if (storyCaseSelect) {
@@ -6715,8 +6821,11 @@ function submitTribunalBreach(event) {
 // audiência) não tem mais botão na tela: o recurso agora é o botão
 // "Recorrer" do cartão enxuto, que leva o caso arquivado à próxima
 // instância (tribunalMoveInstance). A função tribunalAppeal continua
-// existindo para os casos já recorridos e para os testes; as audiências
-// já marcadas continuam na pauta e podem ser realizadas.
+// existindo para os casos já recorridos e para os testes.
+// Fase 29 — a pauta voltou à tela, então o formulário da audiência
+// (decisão final com motivo obrigatório, votos do júri e fontes
+// consultadas) está ligado de novo: as audiências já marcadas podem
+// ser realizadas.
 function submitTribunalHearing(event) {
   event.preventDefault();
   const hearingId = byId("tribunal-hearing-id").value;
@@ -7674,6 +7783,7 @@ byId("car-back-to-central").addEventListener("click", () => showSection("central
 byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));
 byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));
 byId("tribunal-story-form").addEventListener("submit", submitTribunalStory);
+byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
 byId("tribunal-sync-now").addEventListener("click", () => tribunalSyncNow({ manual: true }));
 byId("tribunal-veredito-daily").addEventListener("click", () => {
   const dailyCase = tribunalVereditoDailyCase(tribunalData.cases, studyDateValue(), tribunalData.hearings);

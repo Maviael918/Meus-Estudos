@@ -490,12 +490,13 @@ describe("a página da Fase 15", () => {
     expect(app).toContain("function tribunalIsVerdictRevealed(");
   });
 
-  it("mudar a lei, a audiência e a revisão semanal saíram da tela (Fase 23) — a lógica continua", () => {
+  it("mudar a lei e a revisão semanal saíram da tela (Fase 23) — a lógica continua; a audiência voltou (Fase 29)", () => {
     expect(page).not.toContain('id="tribunal-law-change-reason"');
     expect(page).not.toContain("Motivo da mudança (obrigatório)");
-    expect(page).not.toContain('id="tribunal-hearing-sources"');
-    expect(page).not.toContain("Fontes consultadas");
-    expect(page).not.toContain('id="tribunal-jury-box"');
+    // Fase 29 — a pauta de audiências voltou à tela, só ela.
+    expect(page).toContain('id="tribunal-hearing-sources"');
+    expect(page).toContain("Fontes consultadas");
+    expect(page).toContain('id="tribunal-jury-box"');
     expect(page).not.toContain('id="tribunal-weekly-review-list"');
     expect(page).not.toContain("REVISÃO SEMANAL");
     expect(page).not.toContain("Banca do Tribunal");

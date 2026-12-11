@@ -360,7 +360,7 @@ describe("Tribunal de verdade — tela limpa (Fase 21)", () => {
     expect(css).toContain(".tribunal-case-minimal");
   });
 
-  it("a tela principal tem só o que importa: leis, casos e Advogado (Fase 23)", () => {
+  it("a tela principal tem só o que importa: leis, casos, audiências e Advogado (Fase 23 + Fase 29)", () => {
     expect(page).toContain('id="tribunal-laws-list"');
     expect(page).toContain('id="tribunal-history-list"');
     expect(page).toContain('id="tribunal-archive-list"');
@@ -368,7 +368,8 @@ describe("Tribunal de verdade — tela limpa (Fase 21)", () => {
     expect(page).toContain('id="tribunal-story-form"');
     expect(page).toContain("O Advogado");
     expect(page).not.toContain('id="tribunal-case-form"');
-    expect(page).not.toContain('id="tribunal-hearings-list"');
+    // Fase 29 — só a pauta de audiências voltou; o resto continua fora.
+    expect(page).toContain('id="tribunal-hearings-list"');
     expect(page).not.toContain("Banca do Tribunal");
   });
 });
