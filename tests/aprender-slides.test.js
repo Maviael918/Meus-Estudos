@@ -220,8 +220,8 @@ describe("Fase 38 — guardas", () => {
     expect(app).toContain("renderStudyErrorSeal");
   });
 
-  it("o banco de questões não foi tocado (3.026 questões, sorteio intacto)", () => {
-    expect(bank.questions).toHaveLength(3026);
+  it("o banco de questões não foi tocado pela Fase 38 (3.926 questões após a Fase 36, sorteio intacto)", () => {
+    expect(bank.questions).toHaveLength(3926);
     expect(typeof bank.nextQuestion).toBe("function");
   });
 });
