@@ -478,17 +478,41 @@
     });
   }
 
+  // Matérias distintas do banco, sem diferenciar maiúsculas/minúsculas,
+  // em ordem alfabética (a mesma ordem de studySubjects() em app.js).
+  // Fase 35: o sorteio sem filtro usa esta lista para dar a mesma chance
+  // a cada matéria, em vez de sortear no banco inteiro (onde Raciocínio
+  // Lógico e Matemática somavam 50% dos sorteios).
+  const allSubjects = [...new Set(questions.map((item) => item.subject.toLocaleUpperCase("pt-BR")))]
+    .sort((first, second) => first.localeCompare(second, "pt-BR"));
+
   function nextQuestion(cursor, subjectFilter = "") {
     const normalizedSubject = typeof subjectFilter === "string"
       ? subjectFilter.trim().toLocaleUpperCase("pt-BR")
       : "";
-    const pool = normalizedSubject
-      ? questions.filter((item) => item.subject.toLocaleUpperCase("pt-BR") === normalizedSubject)
-      : questions;
+    const safeCursor = Number.isSafeInteger(cursor) && cursor >= 0 ? cursor : 0;
+    let pool;
+    let poolCursor = safeCursor;
+    if (normalizedSubject) {
+      // Com filtro, nada muda: o pool é só aquela matéria (100%).
+      pool = questions.filter((item) => item.subject.toLocaleUpperCase("pt-BR") === normalizedSubject);
+    } else {
+      // Sem filtro, primeiro escolhe a matéria com chance igual (rodízio
+      // pelo cursor: 9 cursores seguidos cobrem as 9 matérias), depois
+      // sorteia a questão dentro daquela matéria.
+      const subject = allSubjects[safeCursor % allSubjects.length];
+      pool = questions.filter((item) => item.subject.toLocaleUpperCase("pt-BR") === subject);
+      // O hash dentro da matéria usa a visita nº N a ela (a cada 9
+      // cursores ela volta), não o cursor global: com o cursor global,
+      // Informática (9 questões) cairia sempre na mesma questão, porque
+      // 9 × 7919 é múltiplo de 9. Com a visita, o passo 7919 é coprimo
+      // com o tamanho de todos os pools, então cada matéria percorre
+      // todas as suas questões sem repetir antes de fechar o ciclo.
+      poolCursor = Math.floor(safeCursor / allSubjects.length);
+    }
     if (pool.length === 0) throw new Error("Não há questões disponíveis para essa matéria.");
 
-    const safeCursor = Number.isSafeInteger(cursor) && cursor >= 0 ? cursor : 0;
-    const index = (safeCursor * 7919 + 104729) % pool.length;
+    const index = (poolCursor * 7919 + 104729) % pool.length;
     const item = pool[index];
     return {
       ...item,
@@ -496,6 +520,8 @@
       correctIndex: item.answer,
       reference: references[item.sourceKey],
       nextCursor: safeCursor + 1,
+      // poolSize é o tamanho do pool de onde a questão saiu: com filtro,
+      // o da matéria filtrada; sem filtro, o da matéria sorteada.
       poolSize: pool.length
     };
   }
