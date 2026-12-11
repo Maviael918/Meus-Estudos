@@ -1,8 +1,11 @@
 // Fase 35 — sorteio igual entre as matérias: sem filtro ("Todas as
 // matérias"), cada matéria tem a mesma chance de ser sorteada; com
 // filtro de matéria, o comportamento antigo é preservado (100% daquela
-// matéria). O banco não muda: nenhuma questão é criada, alterada ou
-// apagada — só a forma de escolher dentro dele.
+// matéria). Na Fase 35 o banco não mudou — só a forma de escolher dentro
+// dele. A Fase 36 cresceu o banco: Português, Informática e
+// Administração Pública ganharam 300 questões geradas cada (+900, de
+// 3.026 para 3.926), então as contagens abaixo são as de depois da
+// Fase 36 e o ciclo completo dessas matérias é 304/309/308.
 //
 // Distribuição antiga (medida em 90 sorteios sem filtro, antes da fase):
 // Raciocínio Lógico 27 (30%), Matemática 18 (20%), Gestão de Materiais
@@ -33,9 +36,9 @@ function upper(subject) {
 }
 
 const EXPECTED_COUNTS = {
-  "PORTUGUÊS": 4,
-  "INFORMÁTICA": 9,
-  "ADMINISTRAÇÃO PÚBLICA": 8,
+  "PORTUGUÊS": 304,
+  "INFORMÁTICA": 309,
+  "ADMINISTRAÇÃO PÚBLICA": 308,
   "GESTÃO DE PESSOAS": 303,
   "ARQUIVOLOGIA": 301,
   "GESTÃO DE MATERIAIS": 601,
@@ -44,11 +47,11 @@ const EXPECTED_COUNTS = {
   "ADMINISTRAÇÃO GERAL": 300
 };
 
-describe("Fase 35 — o banco não muda", () => {
-  it("mantém 3.026 questões e as 9 matérias com as mesmas contagens", () => {
+describe("Fase 35 — o banco não muda (Fase 36: só crescem 3 matérias)", () => {
+  it("mantém 3.926 questões e as 9 matérias com as mesmas contagens", () => {
     const bank = loadBank();
-    expect(bank.questions.length).toBe(3026);
-    expect(bank.poolSize).toBe(3026);
+    expect(bank.questions.length).toBe(3926);
+    expect(bank.poolSize).toBe(3926);
     const counts = {};
     for (const question of bank.questions) {
       const subject = upper(question.subject);
@@ -120,23 +123,24 @@ describe("Fase 35 — determinismo e ciclo dentro da matéria", () => {
     }
   });
 
-  it("Informática (9 questões) percorre as 9 sem travar numa só", () => {
+  it("Informática (309 questões) percorre as 309 sem travar numa só", () => {
     // Informática é a 6ª matéria da lista ordenada (índice 5), então os
     // cursores 5, 14, 23, ... são as visitas a ela. Com o hash antigo
     // aplicado ao cursor global, todas dariam a mesma questão (9 × 7919
-    // é múltiplo de 9); com a visita, dão 9 questões distintas.
+    // é múltiplo de 9); com a visita, dão 309 questões distintas — o
+    // ciclo completo do pool (Fase 36: 9 → 309).
     const bank = loadBank();
     const ids = new Set();
-    for (let visit = 0; visit < 9; visit += 1) ids.add(bank.nextQuestion(5 + visit * 9).id);
-    expect(ids.size).toBe(9);
+    for (let visit = 0; visit < 309; visit += 1) ids.add(bank.nextQuestion(5 + visit * 9).id);
+    expect(ids.size).toBe(309);
   });
 
-  it("Português (4 questões) mostra as 4 nas 4 primeiras visitas", () => {
+  it("Português (304 questões) mostra as 304 nas 304 primeiras visitas", () => {
     // Português é a 8ª matéria da lista ordenada (índice 7).
     const bank = loadBank();
     const ids = new Set();
-    for (let visit = 0; visit < 4; visit += 1) ids.add(bank.nextQuestion(7 + visit * 9).id);
-    expect(ids.size).toBe(4);
+    for (let visit = 0; visit < 304; visit += 1) ids.add(bank.nextQuestion(7 + visit * 9).id);
+    expect(ids.size).toBe(304);
   });
 
   it("o formato de retorno continua idêntico", () => {
@@ -146,10 +150,12 @@ describe("Fase 35 — determinismo e ciclo dentro da matéria", () => {
     expect(Number.isInteger(question.correctIndex)).toBe(true);
     expect(question.correctIndex).toBeGreaterThanOrEqual(0);
     expect(question.correctIndex).toBeLessThanOrEqual(3);
-    // Questão gerada (sourceKey "practice") não tem referência — é o
-    // comportamento antigo, e o app já lida com isso (esconde o bloco
-    // de referência quando não há url). Questão autoral tem.
-    expect(question.reference).toBeUndefined();
+    // Questão gerada (sourceKey "practice") agora tem referência — a
+    // Fase 36 criou a entrada "practice" em references, então o bloco
+    // de referência do app passa a aparecer também nas geradas.
+    // Questão autoral também tem.
+    expect(question.reference?.board).toBe("Meus Estudos");
+    expect(question.reference?.url).toBeTruthy();
     expect(bank.nextQuestion(7).reference?.url).toBeTruthy();
     expect(question.nextCursor).toBe(7);
     // Cursor 6 cai em Matemática (índice 6 da lista ordenada).
@@ -169,7 +175,7 @@ describe("Fase 35 — com filtro, nada muda", () => {
     for (let cursor = 0; cursor < 30; cursor += 1) {
       const question = bank.nextQuestion(cursor, "PORTUGUÊS");
       expect(upper(question.subject)).toBe("PORTUGUÊS");
-      expect(question.poolSize).toBe(4);
+      expect(question.poolSize).toBe(304);
     }
   });
 
@@ -209,11 +215,14 @@ describe("Fase 35 — chamadores e pontuação intactos", () => {
     expect(app).toContain("/MATEMATICA|PORTUGUES/.test(normalizedSubject) ? 4 : 2");
   });
 
-  it("nenhuma questão nova foi gerada nesta fase (só a escolha mudou)", () => {
-    // 26 questões autorais literais + 3.000 geradas pelo loop, como antes.
+  it("a geração antiga continua igual; as 900 novas são da Fase 36 (modelo, não literais)", () => {
+    // 26 questões autorais literais + 3.000 geradas pelo loop numérico,
+    // como antes; a Fase 36 acrescenta 900 geradas por modelo nas 3
+    // matérias que só tinham autorais.
     expect(bankSource.match(/subject: "/g)).toHaveLength(26);
     expect(bankSource).toContain("const generatedCount = 3000;");
+    expect(bankSource).toContain("newSubjectTypes");
     const bank = loadBank();
-    expect(bank.questions.length).toBe(3026);
+    expect(bank.questions.length).toBe(3926);
   });
 });
