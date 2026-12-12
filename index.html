@@ -279,7 +279,9 @@
               <div class="progress-track study-level-track"><span id="study-level-progress"></span></div>
             </div>
             <div class="study-achievement-layout">
-              <div class="achievement-grid" id="achievement-grid" aria-label="Selos de conquistas de estudos"></div>
+              <div class="achievement-grid-wrap">
+                <div class="achievement-grid" id="achievement-grid" aria-label="Selos de conquistas de estudos"></div>
+              </div>
               <aside class="right-column">
                 <section class="mission-card">
                   <div class="mission-top"><span class="mission-icon" id="mission-icon" aria-hidden="true"></span><span class="eyebrow">PRÓXIMA CONQUISTA</span><span class="mission-count" id="mission-count">0 selos</span></div>
@@ -503,6 +505,20 @@
             <button class="subtle-button tribunal-back-button" id="tribunal-back-to-central" type="button">← <span>Central de Sistemas</span></button>
           </div>
           <p class="tribunal-safety">O tribunal é um acompanhamento pessoal, não é aconselhamento médico e não faz diagnóstico. Se estiver sobrecarregado, procure um psicólogo, um médico ou o CAPS.</p>
+          <!-- Fase 42 — o Tribunal em páginas separadas, sem rolar a tela:
+               cada assunto tem a sua página (Início, Audiências, Leis,
+               Casos, Advogado e Jogar o caso) e as listas longas usam
+               paginação (Anterior/Próxima). Só organização: nenhum dado,
+               regra ou comportamento muda. -->
+          <nav class="tribunal-tabs" aria-label="Páginas do Tribunal">
+            <button class="tribunal-tab is-active" type="button" data-tribunal-page="inicio" aria-pressed="true">🏠 Início</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="audiencias" aria-pressed="false">📅 Audiências</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="leis" aria-pressed="false">📖 Leis</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🛡️ Advogado</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="jogar" aria-pressed="false">🎭 Jogar o caso</button>
+          </nav>
+          <div class="tribunal-page" id="tribunal-page-inicio">
           <div class="tribunal-icons-3d tribunal-icons-3d-fallback-on" id="tribunal-icons-3d">
             <div class="tribunal-icons-3d-fallback" id="tribunal-icons-3d-fallback" aria-hidden="true"><figure><span>⚖️</span><figcaption>Balança</figcaption></figure><figure><span>🔨</span><figcaption>Martelo</figcaption></figure><figure><span>📖</span><figcaption>Livro de leis</figcaption></figure></div>
           </div>
@@ -513,6 +529,9 @@
             <p class="tribunal-sync-status" id="tribunal-sync-status" aria-live="polite">Só neste aparelho — entre na conta para sincronizar</p>
             <button class="subtle-button" id="tribunal-sync-now" type="button">Sincronizar agora</button>
           </div>
+          <div class="tribunal-overview" id="tribunal-overview" aria-live="polite"></div>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-leis">
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-laws-title">
             <p class="eyebrow">CONSTITUIÇÃO PESSOAL</p><h3 id="tribunal-laws-title">As leis em vigor</h3>
             <ul class="tribunal-laws" id="tribunal-laws-list"></ul>
@@ -542,6 +561,8 @@
             </form>
             <p class="bemestar-status" id="tribunal-law-status" aria-live="polite"></p>
           </section>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-casos">
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-cases-title">
             <p class="eyebrow">CAUSAS</p><h3 id="tribunal-cases-title">Causas</h3>
             <h4 class="bemestar-subheading">Em andamento</h4>
@@ -549,6 +570,8 @@
             <h4 class="bemestar-subheading">Arquivo</h4>
             <ul class="tribunal-history" id="tribunal-archive-list"></ul>
           </section>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-audiencias">
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-hearings-title">
             <p class="eyebrow">PAUTA DE AUDIÊNCIAS</p><h3 id="tribunal-hearings-title">Audiências marcadas</h3>
             <p class="bemestar-card-note">Recorreu? A audiência é marcada em até 3 dias úteis. Quem decide é um júri de 5 — o disciplinado, o cauteloso, o amigo, o contador e quem já passou pelo mesmo — por maioria. A decisão final vira precedente e ensina o tribunal.</p>
@@ -569,6 +592,8 @@
             </div>
             <p class="bemestar-status" id="tribunal-hearing-status" aria-live="polite"></p>
           </section>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-advogado">
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-advogado-title">
             <p class="eyebrow">DEFESA</p><h3 id="tribunal-advogado-title">O Advogado</h3>
             <p class="tribunal-advogado-role">O Advogado defende Izaquiel — o eu que pensa antes de agir e toma a melhor decisão.</p>
@@ -583,6 +608,8 @@
             </form>
             <p class="bemestar-status" id="tribunal-story-status" aria-live="polite"></p>
           </section>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-jogar">
           <div class="tribunal-veredito" id="tribunal-veredito">
             <p class="eyebrow">DRAMA DE TRIBUNAL</p>
             <h3 id="tribunal-veredito-title">Jogar o caso</h3>
@@ -594,6 +621,7 @@
               <button class="subtle-button" id="tribunal-veredito-play" type="button">Jogar o caso</button>
             </div>
             <div class="tribunal-veredito-stage" id="tribunal-veredito-stage" aria-live="polite"></div>
+          </div>
           </div>
         </section>
         <section class="finance-system" id="financas" aria-labelledby="finance-system-title">
