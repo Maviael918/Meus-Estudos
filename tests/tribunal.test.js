@@ -22,6 +22,8 @@ function extractConst(source, name) {
 
 const lawIdSource = app.match(/const TRIBUNAL_ALCOHOL_LAW_ID = "[^"]+";/)?.[0];
 expect(lawIdSource).toBeTruthy();
+const lawLockDaysSource = app.match(/const TRIBUNAL_LAW_CHANGE_LOCK_DAYS = [^;]+;/)?.[0];
+expect(lawLockDaysSource).toBeTruthy();
 const measuresSource = extractConst(app, "TRIBUNAL_CORRECTIVE_MEASURES");
 const measureTitles = [...measuresSource.matchAll(/title:\s*"([^"]+)"/g)].map((m) => m[1]);
 expect(measureTitles.length).toBeGreaterThanOrEqual(3);
@@ -33,7 +35,7 @@ expect(hearingDecisionsSource).toBeTruthy();
 
 // Concatenação (não template literal): as funções usam crases e ${}.
 const tribunal = new Function(
-  lawIdSource + ";" + measuresSource + ";" +
+  lawIdSource + ";" + lawLockDaysSource + ";" + measuresSource + ";" +
   hearingDaysSource + ";" + hearingDecisionsSource + ";" +
   extractFunction(app, "bemestarDayNumber") + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
@@ -49,10 +51,12 @@ const tribunal = new Function(
   extractFunction(app, "tribunalHoldHearing") + ";" +
   extractFunction(app, "tribunalHearingDaysLeft") + ";" +
   extractFunction(app, "tribunalHearingTodayLine") + ";" +
+  extractFunction(app, "tribunalLawChangeLock") + ";" +
   extractFunction(app, "tribunalRequestLawChange") + ";" +
   extractFunction(app, "tribunalLawPowerLabel") + ";" +
   extractFunction(app, "tribunalLawNextPower") + ";" +
   extractFunction(app, "tribunalLawAllApproved") + ";" +
+  extractFunction(app, "tribunalLawVoteTally") + ";" +
   extractFunction(app, "tribunalLawVote") + ";" +
   extractFunction(app, "tribunalApproveLawChange") + ";" +
   extractFunction(app, "initialTribunalData") + ";" +
@@ -201,23 +205,23 @@ describe("descumprimento e recurso (Fase 9)", () => {
   });
 });
 
-describe("mudança de lei: 3 poderes em 3 dias (Fase 30 — a regra das 24h da Fase 9 não vale mais)", () => {
+describe("mudança de lei: 3 poderes em 3 dias (Fase 30 — a regra das 24h da Fase 9 não vale mais; pedido depois da trava de 30 dias da Fase 40)", () => {
   it("o pedido fica pendente e só vale depois dos 3 poderes aprovarem, um por dia", () => {
     const law = tribunalDefaultLaws()[0];
-    const requested = tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00-03:00"), "Quero testar se consigo me controlar em festas.");
+    const requested = tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2027-01-06T10:00:00-03:00"), "Quero testar se consigo me controlar em festas.");
     expect(requested.pendingChange).toBeTruthy();
     expect(requested.pendingChange.reason).toBe("Quero testar se consigo me controlar em festas.");
     expect(requested.pendingChange.requestedBy).toBe("você");
     expect(requested.endDate).toBe("2027-12-07");
     // A versão atual continua valendo enquanto a votação não termina.
-    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-07");
+    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede domínio próprio.", "2027-01-06");
     expect(day1.outcome).toBe("aguardando");
     expect(day1.law.endDate).toBe("2027-12-07");
     expect(day1.law.pendingChange).toBeTruthy();
-    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A psicologia confirma.", "2026-12-08");
+    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A psicologia confirma.", "2027-01-07");
     expect(day2.outcome).toBe("aguardando");
     expect(day2.law.endDate).toBe("2027-12-07");
-    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vi que funciona.", "2026-12-09");
+    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vi que funciona.", "2027-01-08");
     expect(day3.outcome).toBe("aprovado");
     expect(day3.law.endDate).toBe("2027-06-07");
     expect(day3.law.pendingChange).toBeNull();
@@ -225,7 +229,7 @@ describe("mudança de lei: 3 poderes em 3 dias (Fase 30 — a regra das 24h da F
     expect(day3.law.history[0].reason).toBe("Quero testar se consigo me controlar em festas.");
     expect(day3.law.history[0].requestedBy).toBe("você");
     expect(day3.law.history[0].outcome).toBe("aprovado");
-    expect(day3.law.history[0].effectiveDate).toBe("2026-12-09");
+    expect(day3.law.history[0].effectiveDate).toBe("2027-01-08");
   });
 
   it("o pedido vazio não registra nada", () => {

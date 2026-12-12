@@ -947,6 +947,22 @@ a {
   font-size: 12px;
 }
 
+/* Fase 33 — modal "Ver descrição" da lei no tema escuro: títulos
+   dourados e linhas claras sobre o azul-marinho do cartão. */
+.tribunal-law-modal-card h2 {
+  text-align: left;
+}
+
+.tribunal-law-modal-heading {
+  color: var(--tema-ouro-claro);
+  font-size: 14px;
+}
+
+.tribunal-law-modal-line {
+  color: var(--tema-texto-suave);
+  font-size: 14px;
+}
+
 /* Fase 32 — selo JULGADO: dourado, com fundo e borda, para não passar
    despercebido no cartão do caso. A linha de audiência pendente ou
    atrasada usa o mesmo destaque. */
@@ -969,7 +985,8 @@ a {
 
 .tribunal-law-quota,
 .tribunal-law-pending,
-.tribunal-law-history {
+.tribunal-law-history,
+.tribunal-law-lock {
   color: var(--tema-texto-suave) !important;
   font-size: 12px;
 }

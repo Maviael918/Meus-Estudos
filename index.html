@@ -189,6 +189,17 @@
             <p class="quick-checkin-status" id="quick-checkin-status" aria-live="polite"></p>
           </section>
         </div>
+        <!-- Fase 33 — modal "Ver descrição" da lei: abre sob demanda pelo
+             botão de cada lei, com a descrição completa (artigos, cota,
+             leis ligadas, votos dos 3 poderes, acusações e revisões). -->
+        <div class="modal-backdrop hidden" id="tribunal-law-modal" role="dialog" aria-modal="true" aria-labelledby="tribunal-law-modal-title" aria-hidden="true">
+          <section class="quiz-card tribunal-law-modal-card">
+            <button class="modal-close" id="tribunal-law-modal-close" type="button" aria-label="Fechar descrição da lei">×</button>
+            <p class="quiz-kicker"><span>TRIBUNAL</span><span>LEI</span></p>
+            <h2 id="tribunal-law-modal-title">Lei</h2>
+            <div id="tribunal-law-modal-body"></div>
+          </section>
+        </div>
         <section class="study-hub" id="estudos" aria-labelledby="my-studies-title">
           <div class="section-heading study-hub-heading">
             <div><p class="eyebrow">SISTEMA DE ESTUDOS</p><h2 id="my-studies-title">Meus Estudos <span aria-hidden="true">📚</span></h2></div>
