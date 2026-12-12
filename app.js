@@ -56,6 +56,77 @@ let realtimeRefreshTimer;
 let realtimePendingTables = new Set();
 let deferredInstallPrompt = null;
 const byId = (id) => document.getElementById(id);
+
+// Fase 42 — paginação das listas longas, em vez de rolar a tela sem fim.
+// Cada lista mostra poucos itens por página, com botões grandes
+// Anterior/Próxima e o indicador "Página X de Y". É só organização da
+// tela: os dados, as regras e as renderizações continuam os mesmos —
+// a paginação só esconde os itens fora da página atual e lembra em que
+// página cada lista estava (por chave), mesmo depois de renderizar de novo.
+const PAGINATION_DEFAULT_PAGE_SIZE = 5;
+const paginationPages = {};
+
+function paginationPageCount(totalItems, pageSize) {
+  const size = Math.max(1, Number(pageSize) || PAGINATION_DEFAULT_PAGE_SIZE);
+  return Math.max(1, Math.ceil((Number(totalItems) || 0) / size));
+}
+
+function paginationClampPage(page, totalItems, pageSize) {
+  const count = paginationPageCount(totalItems, pageSize);
+  const wanted = Math.floor(Number(page)) || 1;
+  return Math.min(Math.max(1, wanted), count);
+}
+
+function applyListPagination(list, key, pageSize) {
+  if (!list) return;
+  const size = Math.max(1, Number(pageSize) || PAGINATION_DEFAULT_PAGE_SIZE);
+  const items = [...list.children];
+  const controlsId = `${key}-pagination`;
+  let controls = document.getElementById(controlsId);
+  if (items.length <= size) {
+    items.forEach((item) => item.classList.remove("hidden"));
+    if (controls) controls.remove();
+    paginationPages[key] = 1;
+    return;
+  }
+  const page = paginationClampPage(paginationPages[key] || 1, items.length, size);
+  paginationPages[key] = page;
+  const start = (page - 1) * size;
+  items.forEach((item, index) => {
+    item.classList.toggle("hidden", index < start || index >= start + size);
+  });
+  if (!controls) {
+    controls = document.createElement("div");
+    controls.id = controlsId;
+    controls.className = "list-pagination";
+    const prev = document.createElement("button");
+    prev.type = "button";
+    prev.className = "subtle-button list-pagination-button";
+    prev.dataset.paginationAction = "prev";
+    prev.textContent = "← Anterior";
+    const label = document.createElement("span");
+    label.className = "list-pagination-label";
+    label.setAttribute("aria-live", "polite");
+    const next = document.createElement("button");
+    next.type = "button";
+    next.className = "subtle-button list-pagination-button";
+    next.dataset.paginationAction = "next";
+    next.textContent = "Próxima →";
+    controls.append(prev, label, next);
+    const goToPage = (delta) => {
+      paginationPages[key] = paginationClampPage((paginationPages[key] || 1) + delta, list.children.length, size);
+      applyListPagination(list, key, size);
+      list.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    prev.addEventListener("click", () => goToPage(-1));
+    next.addEventListener("click", () => goToPage(1));
+  }
+  if (controls.parentNode !== list.parentNode || list.nextSibling !== controls) list.after(controls);
+  const pageCount = paginationPageCount(items.length, size);
+  controls.querySelector(".list-pagination-label").textContent = `Página ${page} de ${pageCount}`;
+  controls.querySelector('[data-pagination-action="prev"]').disabled = page <= 1;
+  controls.querySelector('[data-pagination-action="next"]').disabled = page >= pageCount;
+}
 const studyStorageKey = "meus-estudos-progresso-v1";
 function migrateLegacyFinanceStorage() {
   const keys = ["financas-v1", "financas-categorias-v1", "financas-contas-v1", "financas-extras-v1", "financas-lembretes-v1", "financas-lembrete-dias-v1", "financas-lembrete-enviado-v1", "financas-tema-v1"];
@@ -556,6 +627,8 @@ function renderFinanceAccountList() {
     empty.textContent = "Cadastre uma conta para registrar as movimentações.";
     list.append(empty);
   }
+  // Fase 42 — contas paginadas nas configurações.
+  applyListPagination(list, "finance-accounts", 6);
 }
 
 function savePersonalFinanceCategories() {
@@ -628,6 +701,7 @@ function renderFinanceCategoryList() {
     empty.className = "finance-empty-state";
     empty.textContent = "Nenhuma categoria criada ainda. Adicione uma categoria acima, como Carro, Casa ou Alimentação.";
     list.append(empty);
+    applyListPagination(list, "finance-categories", 6);
     return;
   }
   for (const category of personalFinanceCategories) {
@@ -677,6 +751,8 @@ function renderFinanceCategoryList() {
     }
     list.append(card);
   }
+  // Fase 42 — categorias paginadas nas configurações.
+  applyListPagination(list, "finance-categories", 6);
 }
 
 function renderFinanceSettings() {
@@ -839,6 +915,8 @@ function renderPersonalFinance() {
     empty.className = "finance-empty-state";
     empty.textContent = "Nenhuma movimentação neste mês. Adicione sua primeira receita ou despesa.";
     list.append(empty);
+    // Fase 42 — sem movimentações, os controles de paginação somem.
+    applyListPagination(list, "finance-transactions", 5);
     return;
   }
 
@@ -877,6 +955,8 @@ function renderPersonalFinance() {
     row.append(copy, amount, remove);
     list.append(row);
   }
+  // Fase 42 — movimentações do mês paginadas (5 por página).
+  applyListPagination(list, "finance-transactions", 5);
 }
 
 let currentSection = "central";
@@ -933,6 +1013,9 @@ function showSection(section) {
     renderBemestar();
   } else if (normalized === "tribunal") {
     renderTribunal();
+    // Fase 42 — entrar no Tribunal sempre cai na página Início
+    // (resumo curto + atalhos), nunca no meio de uma lista longa.
+    showTribunalPage("inicio");
   } else {
     renderStudy();
   }
@@ -1190,11 +1273,13 @@ function financeOptionSelect(name, options, placeholder = "Selecione") {
   return select;
 }
 
-function financeAppendTransactionList(root, rows) {
+function financeAppendTransactionList(root, rows, paginationKey) {
   const list = document.createElement("div"); list.className = "finance-transactions-list finance-route-transactions";
   if (!rows.length) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Nenhum registro encontrado."; list.append(empty); }
   else for (const row of rows) list.append(financeRouteTransactionRow(row));
   root.append(list);
+  // Fase 42 — lista da rota paginada (5 por página).
+  if (paginationKey) applyListPagination(list, paginationKey, 5);
 }
 
 function renderFinanceRoutePage(route, query = "") {
@@ -1214,7 +1299,10 @@ function renderFinanceRoutePage(route, query = "") {
       const state = document.createElement("small"); state.className = "finance-category-type-label"; state.textContent = account.archived ? "Arquivada" : "Ativa";
       card.append(name, balance, state); grid.append(card);
     }
-    root.append(grid); return;
+    root.append(grid);
+    // Fase 42 — contas paginadas.
+    applyListPagination(grid, "finance-route-accounts", 6);
+    return;
   }
 
   if (route === "transfers") {
@@ -1223,7 +1311,7 @@ function renderFinanceRoutePage(route, query = "") {
     const destination = financeOptionSelect("destinationAccountId", accountOptions, "Conta de destino"); destination.required = true;
     const fields = [financeInput("number", "amount", "Valor", true), financeInput("date", "date", "", true), source, destination, financeInput("text", "description", "Descrição (opcional)", false)];
     root.append(financeRouteForm("transfer", "Nova transferência", fields, "Transferir"));
-    financeAppendTransactionList(root, personalFinanceTransactions.filter((item) => item.type === "transfer").sort((a, b) => b.date.localeCompare(a.date)));
+    financeAppendTransactionList(root, personalFinanceTransactions.filter((item) => item.type === "transfer").sort((a, b) => b.date.localeCompare(a.date)), "finance-route-transfers");
     return;
   }
 
@@ -1240,6 +1328,11 @@ function renderFinanceRoutePage(route, query = "") {
       ["Observações", financeInput("text", "notes", "Opcional")]
     ], "Cadastrar dívida");
     root.append(debtForm);
+    // Fase 42 — cartões de dívida num contêiner próprio, paginados
+    // (3 por página: são cartões altos, com formulário de pagamento).
+    const debtsList = document.createElement("div");
+    debtsList.className = "finance-route-cards";
+    root.append(debtsList);
     const activeDebts = personalFinanceDebts.filter((debt) => debt.status !== "archived");
     for (const debt of activeDebts) {
       const installments = personalFinanceInstallments.filter((item) => item.debt_id === debt.id);
@@ -1263,8 +1356,9 @@ function renderFinanceRoutePage(route, query = "") {
       paymentForm.append(financeFormField("Parcela", installment), financeFormField("Valor (R$)", paymentAmount), financeFormField("Conta", paymentAccount));
       const payButton = document.createElement("button"); payButton.type = "submit"; payButton.className = "primary-button"; payButton.textContent = "Registrar pagamento"; paymentForm.append(payButton); card.append(paymentForm);
       if (balance <= 0) { paymentForm.querySelectorAll("input,select,button").forEach((control) => { control.disabled = true; }); }
-      const paymentHistory = document.createElement("small"); paymentHistory.textContent = payments.length ? `Pagamentos: ${payments.map((payment) => `${payment.paid_at} · ${formatBRL(Number(payment.amount_cents))}`).join(" | ")}` : "Nenhum pagamento registrado."; card.append(paymentHistory); root.append(card);
+      const paymentHistory = document.createElement("small"); paymentHistory.textContent = payments.length ? `Pagamentos: ${payments.map((payment) => `${payment.paid_at} · ${formatBRL(Number(payment.amount_cents))}`).join(" | ")}` : "Nenhum pagamento registrado."; card.append(paymentHistory); debtsList.append(card);
     }
+    applyListPagination(debtsList, "finance-route-debts", 3);
     return;
   }
 
@@ -1274,6 +1368,10 @@ function renderFinanceRoutePage(route, query = "") {
     root.append(financeRouteForm("budget", "Criar orçamento mensal", [["Nome", financeInput("text", "name", "Ex.: Limite do mês", true)], ["Valor (R$)", financeInput("number", "amount", "Valor", true)], ["Categoria", budgetCategory]], "Criar orçamento"));
     root.append(financeRouteForm("goal", "Criar meta de poupança", [["Nome da meta", financeInput("text", "name", "Ex.: Viagem", true)], ["Valor desejado (R$)", financeInput("number", "amount", "Valor", true)], ["Data alvo", financeInput("date", "targetDate")]], "Criar meta"));
     const month = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
+    // Fase 42 — orçamentos e metas num contêiner próprio, paginados.
+    const planningList = document.createElement("div");
+    planningList.className = "finance-route-cards";
+    root.append(planningList);
     for (const budget of personalFinanceBudgets) {
       const spent = personalFinanceTransactions.filter((item) => item.type === "expense" && item.status === "paid" && item.date.slice(0, 7) === month && (!budget.category_id || item.categoryId === budget.category_id)).reduce((sum, item) => sum + item.amountCents, 0);
       const percent = Math.round(spent / Number(budget.amount_cents) * 100);
@@ -1283,7 +1381,7 @@ function renderFinanceRoutePage(route, query = "") {
       const progress = document.createElement("progress"); progress.max = Number(budget.amount_cents); progress.value = spent;
       const alert = document.createElement("small"); alert.textContent = percent >= 100 ? "Limite ultrapassado" : percent >= 90 ? "Atenção: acima de 90%" : percent >= 70 ? "Atenção: acima de 70%" : "Dentro do limite";
       const archive = document.createElement("button"); archive.type = "button"; archive.className = "finance-subcategory-delete"; archive.dataset.archiveBudget = budget.id; archive.textContent = "Encerrar orçamento";
-      card.append(title, status, progress, alert, archive); root.append(card);
+      card.append(title, status, progress, alert, archive); planningList.append(card);
     }
     for (const goal of personalFinanceGoals.filter((item) => item.status === "active")) {
       const amount = personalFinanceGoalContributions.filter((item) => item.goal_id === goal.id).reduce((sum, item) => sum + Number(item.amount_cents), 0);
@@ -1296,8 +1394,9 @@ function renderFinanceRoutePage(route, query = "") {
       contributionForm.append(financeFormField("Aporte (R$)", financeInput("number", "amount", "Valor", true)), financeFormField("Conta associada", account));
       const button = document.createElement("button"); button.type = "submit"; button.className = "primary-button"; button.textContent = "Registrar aporte"; contributionForm.append(button);
       const archive = document.createElement("button"); archive.type = "button"; archive.className = "finance-subcategory-delete"; archive.dataset.archiveGoal = goal.id; archive.textContent = "Arquivar meta";
-      card.append(title, status, progress, contributionForm, archive); root.append(card);
+      card.append(title, status, progress, contributionForm, archive); planningList.append(card);
     }
+    applyListPagination(planningList, "finance-route-planning", 5);
     return;
   }
 
@@ -1382,7 +1481,10 @@ function renderFinanceRoutePage(route, query = "") {
     const list = document.createElement("div"); list.className = "finance-transactions-list finance-route-transactions";
     if (!calendarItems.length) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Nenhum compromisso neste mês."; list.append(empty); }
     else for (const item of calendarItems) list.append(financeRouteTransactionRow(item));
-    root.append(list); return;
+    root.append(list);
+    // Fase 42 — compromissos do mês paginados.
+    applyListPagination(list, "finance-route-calendar", 5);
+    return;
   }
 
   const searchLabel = document.createElement("label"); searchLabel.className = "finance-search-label"; searchLabel.textContent = "Pesquisar movimentações";
@@ -1407,6 +1509,8 @@ function renderFinanceRoutePage(route, query = "") {
   if (!rows.length) { const empty = document.createElement("p"); empty.className = "finance-empty-state"; empty.textContent = "Nenhuma movimentação encontrada."; list.append(empty); }
   else for (const item of rows) list.append(financeRouteTransactionRow(item));
   root.append(list);
+  // Fase 42 — histórico/receitas/despesas/contas paginados por rota.
+  applyListPagination(list, `finance-route-${route}`, 5);
 }
 
 function setFinanceStorageNote(message, stateName = "") {
@@ -4802,6 +4906,8 @@ function renderAchievementGallery(highlightBadgeId) {
   reminderButton.setAttribute("aria-pressed", String(studyRemindersEnabled));
   renderStudyTimer();
   renderStudyErrorSeal();
+  // Fase 42 — grade de selos paginada (6 por página), sem rolar sem fim.
+  applyListPagination(grid, "achievement-grid", 6);
 }
 // Fase 37 — selo negativo vermelho: mostra quantos erros ainda não foram
 // corrigidos na revisão. Só aparece quando a contagem é maior que zero;
@@ -6160,15 +6266,18 @@ document.querySelectorAll(".finance-side-link[data-finance-page]").forEach((butt
 byId("finance-route-view").addEventListener("input", (event) => {
   if (event.target.matches("[data-finance-route-search]")) {
     const value = event.target.value; const start = event.target.selectionStart;
+    // Fase 42 — busca nova volta para a primeira página da lista.
+    paginationPages[`finance-route-${activeFinanceView}`] = 1;
     renderFinanceRoutePage(activeFinanceView, value);
     const search = byId("finance-route-view").querySelector("[data-finance-route-search]");
     search?.focus(); search?.setSelectionRange(start, start);
   }
 });
 byId("finance-route-view").addEventListener("change", (event) => {
-  if (event.target.matches("[data-finance-calendar-month]")) { financeCalendarMonth = event.target.value; renderFinanceRoutePage("calendar"); }
+  if (event.target.matches("[data-finance-calendar-month]")) { financeCalendarMonth = event.target.value; paginationPages["finance-route-calendar"] = 1; renderFinanceRoutePage("calendar"); }
   if (event.target.matches("[data-finance-history-filter]")) {
     financeHistoryFilterValues[event.target.dataset.financeHistoryFilter] = event.target.value;
+    paginationPages[`finance-route-${activeFinanceView}`] = 1;
     const search = byId("finance-route-view").querySelector("[data-finance-route-search]")?.value || "";
     renderFinanceRoutePage(activeFinanceView, search);
   }
@@ -6782,7 +6891,7 @@ byId("personal-finance-form").addEventListener("submit", async (event) => {
   renderPersonalFinance();
   if (submitButton) submitButton.disabled = false;
 });
-byId("personal-finance-month").addEventListener("change", renderPersonalFinance);
+byId("personal-finance-month").addEventListener("change", () => { paginationPages["finance-transactions"] = 1; renderPersonalFinance(); });
 byId("personal-finance-transactions").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-transaction-id]");
   if (!button) return;
@@ -6856,13 +6965,17 @@ function renderCarExpenseTypes() {
   }
   const list = byId("car-types-list"); list.replaceChildren();
   if (!carData.expenseTypes.length) {
-    const empty = document.createElement("p"); empty.className = "car-empty"; empty.textContent = "Nenhum tipo cadastrado."; list.append(empty); return;
+    const empty = document.createElement("p"); empty.className = "car-empty"; empty.textContent = "Nenhum tipo cadastrado."; list.append(empty);
+    applyListPagination(list, "car-types", 5);
+    return;
   }
   for (const name of carData.expenseTypes) {
     const row = document.createElement("div"); row.className = "car-type-row";
     const label = document.createElement("span"); label.textContent = name;
     row.append(label); list.append(row);
   }
+  // Fase 42 — tipos de gasto paginados nas configurações.
+  applyListPagination(list, "car-types", 5);
 }
 
 function renderCarExpenseChart() {
@@ -6938,7 +7051,9 @@ function renderCarSystem() {
 
   const list = byId("car-records-list"); list.replaceChildren();
   if (!carData.records.length) {
-    const empty = document.createElement("p"); empty.className = "car-empty"; empty.textContent = "Ainda não há registros do veículo."; list.append(empty); return;
+    const empty = document.createElement("p"); empty.className = "car-empty"; empty.textContent = "Ainda não há registros do veículo."; list.append(empty);
+    applyListPagination(list, "car-records", 5);
+    return;
   }
   carData.records.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).forEach((record) => {
     const item = document.createElement("article"); item.className = "car-record";
@@ -6952,6 +7067,8 @@ function renderCarSystem() {
     actions.append(edit, remove);
     item.append(copy, amount, actions); list.append(item);
   });
+  // Fase 42 — histórico do veículo paginado (5 por página).
+  applyListPagination(list, "car-records", 5);
 }
 
 function editCarRecord(recordId) {
@@ -7823,6 +7940,83 @@ function tribunalLawVoteBox(law, kind, today) {
   box.append(form);
   return box;
 }
+// Fase 42 — o Tribunal em páginas separadas, sem rolar a tela: Início
+// (cena 3D, sincronização e resumo curto), Audiências, Leis, Casos,
+// Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
+// já existiam — nenhum dado, regra, voto ou comportamento muda.
+const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "casos", "advogado", "jogar"];
+let activeTribunalPage = "inicio";
+
+function showTribunalPage(page) {
+  const normalized = TRIBUNAL_PAGES.includes(page) ? page : "inicio";
+  activeTribunalPage = normalized;
+  for (const name of TRIBUNAL_PAGES) {
+    const pageElement = byId(`tribunal-page-${name}`);
+    if (pageElement) pageElement.classList.toggle("hidden", name !== normalized);
+  }
+  document.querySelectorAll(".tribunal-tab[data-tribunal-page]").forEach((tab) => {
+    const active = tab.dataset.tribunalPage === normalized;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-pressed", String(active));
+  });
+  // A cena 3D mora na página Início: ao voltar para ela, garante a cena
+  // rodando (ela pausa quando sai do Tribunal).
+  if (normalized === "inicio" && typeof tribunal3dEnsureStarted === "function") tribunal3dEnsureStarted();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// Fase 42 — resumo curto da página Início: só o pertinente (quantas
+// audiências, leis e casos esperando), com atalho para cada página.
+function renderTribunalOverview(today) {
+  const box = byId("tribunal-overview");
+  if (!box) return;
+  const pendingHearings = tribunalData.hearings.filter((item) => item && item.status !== "realizada");
+  const overdueHearings = pendingHearings.filter((item) => item.hearingDate < today);
+  const activeLaws = tribunalData.laws.filter((law) => tribunalLawStatus(law, today) === "ativa");
+  const votingLaws = tribunalData.laws.filter((law) => law.status === "proposta" || law.pendingChange || tribunalLawReviewOpen(law));
+  const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today, tribunalData.hearings));
+  const rows = [
+    {
+      page: "audiencias", icon: "📅", title: "Audiências",
+      text: pendingHearings.length
+        ? `${pendingHearings.length} ${pendingHearings.length === 1 ? "marcada" : "marcadas"}${overdueHearings.length ? ` · ${overdueHearings.length} ${overdueHearings.length === 1 ? "atrasada" : "atrasadas"}` : ""}`
+        : "Nenhuma audiência marcada"
+    },
+    {
+      page: "leis", icon: "📖", title: "Leis",
+      text: `${activeLaws.length} em vigor${votingLaws.length ? ` · ${votingLaws.length} em votação` : ""}`
+    },
+    {
+      page: "casos", icon: "⚖️", title: "Casos",
+      text: openCases.length ? `${openCases.length} em andamento` : "Nenhum caso em andamento"
+    }
+  ];
+  box.replaceChildren();
+  for (const row of rows) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tribunal-overview-row";
+    const icon = document.createElement("span");
+    icon.className = "tribunal-overview-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = row.icon;
+    const copy = document.createElement("span");
+    copy.className = "tribunal-overview-copy";
+    const title = document.createElement("strong");
+    title.textContent = row.title;
+    const text = document.createElement("small");
+    text.textContent = row.text;
+    copy.append(title, text);
+    const arrow = document.createElement("span");
+    arrow.className = "tribunal-overview-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "→";
+    button.append(icon, copy, arrow);
+    button.addEventListener("click", () => showTribunalPage(row.page));
+    box.append(button);
+  }
+}
+
 function renderTribunal() {
   renderTribunalSyncStatus();
   const today = studyDateValue();
@@ -8371,6 +8565,15 @@ function renderTribunal() {
     }
   }
   renderTribunalVeredito();
+  // Fase 42 — resumo da página Início e paginação das listas do
+  // Tribunal (3 cartões por página: são cartões altos, assim a página
+  // cabe na tela do iPhone sem rolar muito).
+  renderTribunalOverview(today);
+  applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 3);
+  applyListPagination(byId("tribunal-history-list"), "tribunal-cases-open", 3);
+  applyListPagination(byId("tribunal-archive-list"), "tribunal-cases-archive", 3);
+  applyListPagination(byId("tribunal-hearings-list"), "tribunal-hearings-pending", 3);
+  applyListPagination(byId("tribunal-hearings-decided-list"), "tribunal-hearings-decided", 3);
 }
 // Fase 26 — a peça do Tribunal estilo Veredito, na tela. A sessão do
 // drama vive só na memória (não é salva): o que fica guardado é o
@@ -9179,12 +9382,15 @@ function renderBemestar() {
   const renderList = (elementId, items, format) => {
     const list = byId(elementId);
     list.replaceChildren();
-    const recent = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8);
+    // Fase 42 — em vez de cortar nos 8 últimos, a lista inteira fica
+    // acessível paginada (5 por página), sem rolar a tela sem fim.
+    const recent = [...items].sort((a, b) => String(b.date).localeCompare(String(a.date)));
     if (!recent.length) {
       const empty = document.createElement("p");
       empty.className = "bemestar-empty";
       empty.textContent = "Nada por aqui ainda.";
       list.append(empty);
+      applyListPagination(list, elementId, 5);
       return;
     }
     for (const item of recent) {
@@ -9195,6 +9401,7 @@ function renderBemestar() {
       row.append(main);
       list.append(row);
     }
+    applyListPagination(list, elementId, 5);
   };
   renderList("bemestar-trigger-list", bemestarData.triggers, (item) => `${item.date}${item.time ? ` ${item.time}` : ""} · ${item.what || item.tag} · ${item.tag} · vontade ${item.urge}/10${item.instead ? ` · no lugar: ${item.instead}` : ""}`);
   renderList("bemestar-alcohol-list", bemestarData.alcohol, (item) => `${item.date} · ${item.doses} ${item.doses === 1 ? "dose" : "doses"} de ${item.type} · ${item.context}${item.sleepAfter ? ` · dormi: ${item.sleepAfter}` : ""}`);
@@ -9847,6 +10054,11 @@ byId("finance-back-to-central").addEventListener("click", () => showSection("cen
 byId("car-back-to-central").addEventListener("click", () => showSection("central"));
 byId("bemestar-back-to-central").addEventListener("click", () => showSection("central"));
 byId("tribunal-back-to-central").addEventListener("click", () => showSection("central"));
+// Fase 42 — abas das páginas do Tribunal (Início, Audiências, Leis,
+// Casos, Advogado, Jogar o caso).
+document.querySelectorAll(".tribunal-tab[data-tribunal-page]").forEach((tab) => {
+  tab.addEventListener("click", () => showTribunalPage(tab.dataset.tribunalPage));
+});
 byId("tribunal-story-form").addEventListener("submit", submitTribunalStory);
 byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
 // Fase 30 — criar lei com os 3 poderes: o botão abre e fecha o

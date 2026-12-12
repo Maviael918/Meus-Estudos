@@ -623,3 +623,77 @@
   color: #66736a;
   font-weight: 400;
 }
+
+/* Fase 42 — Tribunal em páginas separadas (abas) + resumo da página
+   Início. Botões grandes para tocar no iPhone, sem rolar a tela. */
+.tribunal-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.tribunal-tab {
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 1px solid #dfe7dd;
+  border-radius: 10px;
+  background: #fff;
+  color: #435248;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.tribunal-tab.is-active {
+  border-color: #397d53;
+  background: #edf5ee;
+  color: #2f6d47;
+}
+
+.tribunal-overview {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.tribunal-overview-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  border: 1px solid #e5ede3;
+  border-radius: 10px;
+  background: #fbfcfa;
+  color: #314438;
+  text-align: left;
+}
+
+.tribunal-overview-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.tribunal-overview-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tribunal-overview-copy strong {
+  font-size: 15px;
+}
+
+.tribunal-overview-copy small {
+  color: #66736a;
+  font-size: 13px;
+}
+
+.tribunal-overview-arrow {
+  font-size: 20px;
+  font-weight: 700;
+  color: #4f8a5e;
+}

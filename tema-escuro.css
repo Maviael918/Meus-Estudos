@@ -1540,3 +1540,47 @@ a {
 .tribunal-historia-videos small {
   color: var(--tema-texto-suave);
 }
+
+/* Fase 42 — abas/páginas do Tribunal, resumo do Início e paginação das
+   listas no tema escuro navy/dourado. */
+.tribunal-tab {
+  border-color: var(--tema-linha);
+  background: var(--tema-navy-2);
+  color: var(--tema-texto);
+  font-size: 15px;
+}
+
+.tribunal-tab.is-active {
+  border-color: var(--tema-ouro);
+  background: var(--tema-navy-3);
+  color: var(--tema-ouro-claro);
+}
+
+.tribunal-overview-row {
+  border-color: var(--tema-linha);
+  background: var(--tema-cartao);
+  color: var(--tema-texto);
+}
+
+.tribunal-overview-copy strong {
+  color: var(--tema-ouro-claro);
+  font-size: 16px;
+}
+
+.tribunal-overview-copy small {
+  color: var(--tema-texto-suave);
+  font-size: 14px;
+}
+
+.tribunal-overview-arrow {
+  color: var(--tema-ouro);
+}
+
+.list-pagination-button {
+  font-size: 15px;
+}
+
+.list-pagination-label {
+  color: var(--tema-texto-suave);
+  font-size: 15px;
+}
