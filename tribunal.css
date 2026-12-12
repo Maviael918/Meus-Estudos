@@ -481,3 +481,145 @@
     min-width: 64px;
   }
 }
+
+/* Fase 41 — placar colorido dos votos dos 3 poderes: números do
+   placar e um chip por poder — verde favorável, vermelho contra,
+   cinza abstenção ou ainda não votou. Chips quebram de linha e cabem
+   em 390px. As cores do tema escuro ficam em tema-escuro.css. */
+.tribunal-law-scoreboard {
+  margin: 8px 0;
+}
+
+.tribunal-law-score {
+  margin: 0 0 6px;
+  color: #4c4a33;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tribunal-law-score-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tribunal-law-score-chip {
+  padding: 6px 10px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.tribunal-law-score-chip.is-favoravel {
+  background: #e2f2e4;
+  border-color: #2e7d32;
+  color: #1b5e20;
+}
+
+.tribunal-law-score-chip.is-contra {
+  background: #fbe4e4;
+  border-color: #b3261e;
+  color: #7f1d1d;
+}
+
+.tribunal-law-score-chip.is-abstencao,
+.tribunal-law-score-chip.is-aguardando {
+  background: #ececec;
+  border-color: #9e9e9e;
+  color: #555555;
+}
+
+/* Fase 41 — resumo da lei na lista: validade e punição de relance. */
+.tribunal-law-summary {
+  color: #66736a !important;
+  font-size: 12px;
+}
+
+/* Fase 41 — "História da bebida": botão na lei do álcool e modal com
+   slides e vídeos explicativos. */
+.tribunal-historia-toggle {
+  min-height: 48px;
+  margin-top: 8px;
+  margin-right: 6px;
+}
+
+.tribunal-historia-card {
+  text-align: left;
+}
+
+.tribunal-historia-intro {
+  margin: 4px 0 10px;
+  color: #66736a;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.tribunal-historia-slide-title {
+  margin: 10px 0 4px;
+  color: #8a6d1b;
+  font-size: 16px;
+}
+
+.tribunal-historia-slide-text {
+  margin: 4px 0;
+  color: #344238;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.tribunal-historia-analogy {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid #c9a227;
+  background: #fdf6dd;
+  color: #4c4a33;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.tribunal-historia-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.tribunal-historia-nav button {
+  min-height: 48px;
+}
+
+.tribunal-historia-counter {
+  color: #66736a;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tribunal-historia-videos {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tribunal-historia-videos a {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid #dfe7dd;
+  border-radius: 9px;
+  color: #344238;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-decoration: none;
+}
+
+.tribunal-historia-videos small {
+  display: block;
+  margin-top: 2px;
+  color: #66736a;
+  font-weight: 400;
+}

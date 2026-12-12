@@ -200,6 +200,17 @@
             <div id="tribunal-law-modal-body"></div>
           </section>
         </div>
+        <!-- Fase 41 — modal "História da bebida": slides educativos e
+             vídeos explicativos, abertos pelo botão na lei do álcool.
+             O conteúdo mora em tribunal-historia-bebida.js. -->
+        <div class="modal-backdrop hidden" id="tribunal-historia-modal" role="dialog" aria-modal="true" aria-labelledby="tribunal-historia-title" aria-hidden="true">
+          <section class="quiz-card tribunal-historia-card">
+            <button class="modal-close" id="tribunal-historia-close" type="button" aria-label="Fechar história da bebida">×</button>
+            <p class="quiz-kicker"><span>TRIBUNAL</span><span>CONHECIMENTO</span></p>
+            <h2 id="tribunal-historia-title">História da bebida</h2>
+            <div id="tribunal-historia-body"></div>
+          </section>
+        </div>
         <section class="study-hub" id="estudos" aria-labelledby="my-studies-title">
           <div class="section-heading study-hub-heading">
             <div><p class="eyebrow">SISTEMA DE ESTUDOS</p><h2 id="my-studies-title">Meus Estudos <span aria-hidden="true">📚</span></h2></div>
@@ -510,6 +521,9 @@
             <form class="bemestar-form hidden" id="tribunal-law-form">
               <label class="bemestar-wide-field">Título da lei<input id="tribunal-law-title" type="text" maxlength="80" placeholder="Ex.: Lei do estresse" required></label>
               <label class="bemestar-wide-field">Por que esta lei existe?<textarea id="tribunal-law-reason" maxlength="140" rows="2" placeholder="Ex.: O estresse me faz buscar alívio no álcool — preciso de uma regra para esses dias."></textarea></label>
+              <label class="bemestar-wide-field">Descrição — o que a lei manda<textarea id="tribunal-law-descricao" maxlength="280" rows="2" placeholder="Ex.: Nenhuma bebida alcoólica, nem para degustar — valem as cotas dos artigos."></textarea></label>
+              <label>Validade da lei<input id="tribunal-law-validade" type="text" maxlength="140" placeholder="Ex.: 1 ano, de 07/12/2026 a 07/12/2027"></label>
+              <label class="bemestar-wide-field">Punição se descumprir<textarea id="tribunal-law-punicao" maxlength="280" rows="2" placeholder="Ex.: Pena de 1 a 6 meses sem beber, conforme a gravidade, com multa de até 20 horas alternadas."></textarea></label>
               <label>Vale de<input id="tribunal-law-start" type="date"></label>
               <label>Vale até<input id="tribunal-law-end" type="date"></label>
               <label>O que a lei faz?<select id="tribunal-law-stance"><option value="condicoes">Permite com controle alto</option><option value="negado">Proíbe totalmente</option><option value="permitido">Permite</option></select></label>
@@ -523,7 +537,7 @@
                 <button class="subtle-button" id="tribunal-law-add-article" type="button">＋ Adicionar artigo</button>
               </div>
               <label>Liga-se a qual lei? (opcional)<select id="tribunal-law-link"><option value="">Não se liga a nenhuma lei</option></select></label>
-              <p class="bemestar-card-note">A lei nasce como proposta: depois, cada poder vota em um dia — Dia 1 Religião, Dia 2 Ciência, Dia 3 História — cada um com o motivo escrito. Se um reprovar, ela volta como rascunho para você ajustar. Só entra em vigor depois dos 3 aprovarem.</p>
+              <p class="bemestar-card-note">A lei nasce como proposta: depois, cada poder vota em um dia — Dia 1 Religião, Dia 2 Ciência, Dia 3 História — cada um com o motivo escrito. Vale a maioria: 2 a 1 aprova, e o empate não aprova. Se não passar, ela volta como rascunho para você ajustar.</p>
               <div class="bemestar-form-actions"><button class="primary-button" type="submit">Propor lei</button></div>
             </form>
             <p class="bemestar-status" id="tribunal-law-status" aria-live="polite"></p>
@@ -900,6 +914,7 @@
     <script src="supabase-client.js"></script>
     <script src="pernambuco-question-bank.js"></script>
     <script src="study-lessons.js"></script>
+    <script src="tribunal-historia-bebida.js"></script>
     <script src="tribunal-icons-3d.js"></script>
     <script src="app.js"></script>
   </body>

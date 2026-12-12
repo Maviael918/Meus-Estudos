@@ -1,4 +1,4 @@
-const CACHE_NAME = "meus-estudos-v22";
+const CACHE_NAME = "meus-estudos-v23";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -14,6 +14,7 @@ const APP_SHELL = [
   "./tribunal-veredito-testemunha.webp",
   "./pernambuco-question-bank.js",
   "./study-lessons.js",
+  "./tribunal-historia-bebida.js",
   "./simulador/index.html",
   "./simulador/simulador.js",
   "./simulador/simulador.css",

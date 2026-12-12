@@ -101,7 +101,7 @@ describe("Tema escuro — paleta azul-marinho + dourado (Fase 31)", () => {
 
   it("o service worker guarda a folha do tema e a versão do cache subiu", () => {
     expect(sw).toContain('"./tema-escuro.css"');
-    expect(sw).toContain("meus-estudos-v22");
+    expect(sw).toContain("meus-estudos-v23");
   });
 });
 

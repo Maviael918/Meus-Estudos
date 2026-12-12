@@ -202,7 +202,7 @@ describe("Fase 38 — interface na tela de Estudos", () => {
 
   it("o service worker precacheia as aulas e subiu para v22", () => {
     expect(sw).toContain('"./study-lessons.js"');
-    expect(sw).toContain("meus-estudos-v22");
+    expect(sw).toContain("meus-estudos-v23");
   });
 });
 

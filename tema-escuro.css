@@ -1457,3 +1457,86 @@ a {
 .study-lesson-dot.active {
   background: var(--tema-ouro);
 }
+
+/* Fase 41 — placar colorido dos votos no tema escuro: verde, vermelho
+   e cinza legíveis sobre o azul-marinho, placar em dourado. */
+.tribunal-law-scoreboard {
+  margin: 8px 0;
+}
+
+.tribunal-law-score {
+  color: var(--tema-ouro-claro);
+  font-size: 14px;
+}
+
+.tribunal-law-score-chip {
+  font-size: 13px;
+}
+
+.tribunal-law-score-chip.is-favoravel {
+  background: rgb(46 125 50 / 28%);
+  border-color: #4caf50;
+  color: #a5d6a7;
+}
+
+.tribunal-law-score-chip.is-contra {
+  background: rgb(179 38 30 / 28%);
+  border-color: #e57373;
+  color: #ef9a9a;
+}
+
+.tribunal-law-score-chip.is-abstencao,
+.tribunal-law-score-chip.is-aguardando {
+  background: rgb(255 255 255 / 8%);
+  border-color: var(--tema-linha);
+  color: var(--tema-texto-suave);
+}
+
+/* Fase 41 — resumo da lei (validade e punição) no tema escuro. */
+.tribunal-law-summary {
+  color: var(--tema-texto-suave) !important;
+  font-size: 12px;
+}
+
+/* Fase 41 — "História da bebida" no tema escuro: slides claros sobre o
+   azul-marinho, analogia em dourado e vídeos como cartões. */
+.tribunal-historia-card h2 {
+  text-align: left;
+}
+
+.tribunal-historia-intro {
+  color: var(--tema-texto-suave);
+  font-size: 14px;
+}
+
+.tribunal-historia-slide-title {
+  color: var(--tema-ouro-claro);
+  font-size: 17px;
+}
+
+.tribunal-historia-slide-text {
+  color: var(--tema-texto);
+  font-size: 15px;
+}
+
+.tribunal-historia-analogy {
+  border-left-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 12%);
+  color: var(--tema-texto);
+  font-size: 14px;
+}
+
+.tribunal-historia-counter {
+  color: var(--tema-texto-suave);
+}
+
+.tribunal-historia-videos a {
+  border-color: var(--tema-linha);
+  background: var(--tema-cartao);
+  color: var(--tema-texto);
+  font-size: 14px;
+}
+
+.tribunal-historia-videos small {
+  color: var(--tema-texto-suave);
+}
