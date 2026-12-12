@@ -313,13 +313,13 @@ describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
     expect(app.toLowerCase()).not.toContain("anjo");
   });
 
-  it("a cena 3D da Fase 25 continua no lugar e o service worker guarda os arquivos novos", () => {
-    expect(page).toContain('id="tribunal-icons-3d"');
-    expect(app).toContain("tribunal3dEnsureStarted");
+  it("a cena 3D saiu do Tribunal (Fase 43) e o service worker guarda os arquivos novos", () => {
+    expect(page).not.toContain('id="tribunal-icons-3d"');
+    expect(app).not.toContain("tribunal3dEnsureStarted");
     expect(sw).toContain('"./tribunal-veredito.css"');
     expect(sw).toContain('"./tribunal-veredito-juiz.webp"');
     expect(sw).toContain('"./tribunal-veredito-advogado.webp"');
     expect(sw).toContain('"./tribunal-veredito-testemunha.webp"');
-    expect(sw).toContain("meus-estudos-v24");
+    expect(sw).toContain("meus-estudos-v25");
   });
 });

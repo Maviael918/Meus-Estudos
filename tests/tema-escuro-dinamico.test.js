@@ -84,10 +84,9 @@ describe("Tema escuro — paleta azul-marinho + dourado (Fase 31)", () => {
     expect(tema).toMatch(/\.tribunal-report-chip\[aria-pressed="true"\] \{[^}]*border-color: var\(--tema-ouro\);/);
   });
 
-  it("a cena 3D continua visível no fundo escuro (Fase 25) e o canvas não muda de posição", () => {
-    expect(tema).toMatch(/\.tribunal-icons-3d \{[^}]*background: linear-gradient\(180deg, var\(--tema-navy-2\)/);
-    expect(tribunalCss).toMatch(/\.tribunal-icons-3d canvas \{[^}]*position: absolute;[^}]*inset: 0;/);
-    expect(tema).not.toMatch(/\.tribunal-icons-3d canvas \{[^}]*position:/);
+  it("a cena 3D saiu do Tribunal (Fase 43): sem CSS de ícones 3D nos dois temas", () => {
+    expect(tema).not.toContain(".tribunal-icons-3d");
+    expect(tribunalCss).not.toContain(".tribunal-icons-3d");
   });
 
   it("o cartão Veredito e o simulador continuam azul-marinho + dourado, sem mudança", () => {
@@ -101,7 +100,7 @@ describe("Tema escuro — paleta azul-marinho + dourado (Fase 31)", () => {
 
   it("o service worker guarda a folha do tema e a versão do cache subiu", () => {
     expect(sw).toContain('"./tema-escuro.css"');
-    expect(sw).toContain("meus-estudos-v24");
+    expect(sw).toContain("meus-estudos-v25");
   });
 });
 
@@ -133,7 +132,7 @@ describe("Tema escuro — fontes maiores para o iPhone (Fase 31)", () => {
 
   it("os alvos de toque continuam com pelo menos 48px", () => {
     expect(tribunalCss).toMatch(/\.tribunal-report-chip \{[^}]*min-height: 48px;/);
-    expect(tribunalCss).toMatch(/\.tribunal-icons-3d-toggle \{[^}]*min-height: 48px;/);
+    expect(tribunalCss).toMatch(/\.tribunal-condenar-toggle,[^}]*min-height: 48px;/s);
     expect(css).toMatch(/\.nav-link,.nav-link:not\(\.active\)\{[^}]*height:52px;/);
   });
 });

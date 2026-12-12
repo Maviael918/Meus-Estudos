@@ -982,13 +982,9 @@ function showSection(section) {
     mainContent.classList.add("tribunal-view");
   }
   document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.hash === `#${normalized}`));
-  // Fase 24 — Ícones 3D do Tribunal: o Three.js só é baixado quando o
-  // Tribunal abre; sair da seção pausa a cena (o loop para sozinho e o
-  // tribunal3dPause garante que nada fique rodando em segundo plano).
-  if (typeof tribunal3dEnsureStarted === "function" && typeof tribunal3dPause === "function") {
-    if (normalized === "tribunal") tribunal3dEnsureStarted();
-    else tribunal3dPause();
-  }
+  // Fase 43 — os ícones/cena 3D saíram do Tribunal (pedido dele:
+  // "não servem para nada"). A página Início fica com a sincronização
+  // e o resumo curto, sem cena nenhuma para ligar ou pausar.
   const breadcrumbTitle = document.querySelector(".breadcrumb strong");
   if (breadcrumbTitle) breadcrumbTitle.textContent = sectionTitles[normalized];
   if (normalized === "financas") setActiveReminderSystem("finance");
@@ -2045,8 +2041,19 @@ function tribunalDefaultLaws() {
       { number: 6, text: "Cota mensal: no máximo 1 vinho por mês." },
       { number: 7, text: "Por dia: uma taça no dia." },
       { number: 8, text: "Tempo de festa: qualquer bebida é proibida — zero." },
-      { number: 9, text: "Encontro com família: no máximo 2 taças em 2 horas, uma por hora — é a exceção do dia: nesse dia vale esta regra, não a de 1 taça por dia." }
+      { number: 9, text: "Encontro com família: no máximo 2 taças em 2 horas, uma por hora — é a exceção do dia: nesse dia vale esta regra, não a de 1 taça por dia." },
+      // Fase 43 — níveis de embriaguez (pedido dele em 2026-12-12):
+      // a lei permite beber dentro das cotas acima, mas nunca chegar
+      // à inconsciência. Os níveis definem o limite e a gravidade
+      // para a condenação com base na lei.
+      { number: 10, text: "Níveis de embriaguez — Nível 1 (permitido): leve, consciente e com controle, dentro da cota da lei." },
+      { number: 11, text: "Nível 2 (risco): estado consciente, porém de risco — é o sinal de parar; passar daqui é descumprir a lei." },
+      { number: 12, text: "Nível 3 (inconsciência): nunca. Perder a consciência é a falta mais grave desta lei." }
     ],
+    niveisEmbriaguez: true,
+    // Fase 43 — lei incompleta fica "em manutenção": continua valendo
+    // e impedindo a bebida, só falta completar as informações.
+    emManutencao: true,
     linkedLawIds: [],
     stance: "negado",
     quotaDosesPerMonth: 1,
@@ -2280,7 +2287,12 @@ function tribunalAccusationAdd(accusations, input, today) {
   if (!outcome) return { ok: false, error: "resultado-obrigatorio" };
   const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10));
   const measure = tribunalBreachMeasure(lawId, date);
-  const entry = { id: `acusacao-${Date.now()}-${Math.random().toString(16).slice(2)}`, lawId, date, what, outcome, measureId: measure.measureId, measureTitle: measure.title, dueDate: measure.dueDate, done: false, caseId: "" };
+  // Fase 43 — nível de embriaguez relatado (1 leve/consciente,
+  // 2 consciente de risco, 3 inconsciência): define a gravidade da
+  // condenação com base na lei. Opcional: sem nível, o juiz estima
+  // pelo relato.
+  const nivelEmbriaguez = [1, 2, 3].includes(safe.nivelEmbriaguez) ? safe.nivelEmbriaguez : null;
+  const entry = { id: `acusacao-${Date.now()}-${Math.random().toString(16).slice(2)}`, lawId, date, what, outcome, nivelEmbriaguez, measureId: measure.measureId, measureTitle: measure.title, dueDate: measure.dueDate, done: false, caseId: "" };
   return { ok: true, entry, entries: [...list, entry] };
 }
 // Fase 30 — conflito entre leis ligadas. A lei mais rígida vence:
@@ -2328,12 +2340,15 @@ function tribunalCreateLaw(laws, input, today) {
   const stance = TRIBUNAL_LAW_STANCES.includes(safe.stance) ? safe.stance : "condicoes";
   const startDate = tribunalIsValidDate(safe.startDate) ? safe.startDate : "";
   const endDate = tribunalIsValidDate(safe.endDate) ? safe.endDate : "";
-  const articles = Array.isArray(safe.articles) ? safe.articles.filter((item) => typeof item === "string" && item.trim()).slice(0, 10).map((item, index) => ({ number: index + 1, text: item.trim().slice(0, 140) })) : [];
+  const articles = Array.isArray(safe.articles) ? safe.articles.filter((item) => typeof item === "string" && item.trim()).slice(0, 20).map((item, index) => ({ number: index + 1, text: item.trim().slice(0, 140) })) : [];
   const linkedLawIds = Array.isArray(safe.linkedLawIds) ? [...new Set(safe.linkedLawIds.filter((id) => typeof id === "string" && existing.some((item) => item && item.id === id)))] : [];
   // Cota de doses por mês: campo ajustável, nunca fixo no código.
   // Vazio (null) = zero até ele definir a quantidade.
   const quotaDosesPerMonth = Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null;
-  const draftBase = { title, reason, descricao, validade, punicao, stance, startDate, endDate, articles, linkedLawIds, quotaDosesPerMonth };
+  // Fase 43 — lei que nasce incompleta pode nascer "em manutenção":
+  // continua valendo normalmente, só sinaliza que falta completar.
+  const emManutencao = safe.emManutencao === true;
+  const draftBase = { title, reason, descricao, validade, punicao, stance, startDate, endDate, articles, linkedLawIds, quotaDosesPerMonth, emManutencao };
   if (!title) return { ok: false, error: "titulo-obrigatorio", draft: draftBase };
   if (!startDate || !endDate || endDate <= startDate) return { ok: false, error: "datas-invalidas", draft: draftBase };
   if (!articles.length) return { ok: false, error: "artigo-obrigatorio", draft: draftBase };
@@ -2343,7 +2358,7 @@ function tribunalCreateLaw(laws, input, today) {
     id: `lei-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     number: tribunalNextLawNumber(existing),
     title, text, reason, descricao, validade, punicao, startDate, endDate, status: "proposta", pendingChange: null,
-    articles, linkedLawIds, stance, quotaDosesPerMonth, powers: null,
+    articles, linkedLawIds, stance, quotaDosesPerMonth, emManutencao, powers: null,
     reviewRequests: [],
     approval: { proposedAt, votes: {}, effectiveDate: "" }, history: []
   };
@@ -2383,6 +2398,10 @@ function tribunalAccusationOpenCase(law, accusation, context) {
     blindMode: false, blindVerdict: null, trustedPerson: "", voteDate: today,
     coherenceJustification: coherence.needsJustification ? "Acusação registrada por conta própria — o veredito segue a lei e o histórico." : "",
     coherenceNote: coherence.note, diaryCitations, appeal: null, storyId: "",
+    // Fase 43 — o nível relatado viaja para o caso: é ele que define
+    // a gravidade quando a condenação for pronunciada.
+    nivelEmbriaguez: [1, 2, 3].includes(accusation.nivelEmbriaguez) ? accusation.nivelEmbriaguez : null,
+    condenacao: null,
     archived: false, archivedAt: "", instance: 1, instances: [], transitoEmJulgado: false, reviewRequests: []
   };
 }
@@ -2651,6 +2670,7 @@ function tribunalApproveLawCreation(law, powerId, decision, reason, date) {
     punicao: typeof law.punicao === "string" ? law.punicao : "",
     startDate: law.startDate, endDate: law.endDate,
     stance: law.stance, articles: law.articles, linkedLawIds: law.linkedLawIds, quotaDosesPerMonth: law.quotaDosesPerMonth,
+    emManutencao: law.emManutencao === true,
     votes, outcome: tally.outcome, rejectedPower, rejectedReason, createdAt: new Date().toISOString()
   };
   return { ok: true, outcome: tally.outcome, law: null, draft };
@@ -2746,7 +2766,7 @@ function tribunalRequestLawChange(law, patch, now, reason, today) {
   if (typeof patch.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(patch.endDate)) cleanPatch.endDate = patch.endDate;
   if (typeof patch.title === "string" && patch.title.trim()) cleanPatch.title = patch.title.trim().slice(0, 80);
   if (Array.isArray(patch.articles)) {
-    const articles = patch.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 10).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 140) }));
+    const articles = patch.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 140) }));
     if (articles.length) cleanPatch.articles = articles;
   }
   if (patch.quotaDosesPerMonth === null || (Number.isSafeInteger(patch.quotaDosesPerMonth) && patch.quotaDosesPerMonth >= 0)) cleanPatch.quotaDosesPerMonth = patch.quotaDosesPerMonth;
@@ -2756,6 +2776,10 @@ function tribunalRequestLawChange(law, patch, now, reason, today) {
   if (typeof patch.descricao === "string") cleanPatch.descricao = patch.descricao.trim().slice(0, 280);
   if (typeof patch.validade === "string") cleanPatch.validade = patch.validade.trim().slice(0, 140);
   if (typeof patch.punicao === "string") cleanPatch.punicao = patch.punicao.trim().slice(0, 280);
+  // Fase 43 — o selo "em manutenção" também pode ser corrigido pelo
+  // fluxo normal (o botão simples na tela só liga/desliga o selo, sem
+  // mudar conteúdo nenhum da lei).
+  if (typeof patch.emManutencao === "boolean") cleanPatch.emManutencao = patch.emManutencao;
   if (!Object.keys(cleanPatch).length) return null;
   return { ...law, pendingChange: { patch: cleanPatch, requestedAt, reason: cleanReason, requestedBy: "você", votes: {} } };
 }
@@ -2824,7 +2848,7 @@ function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date) {
 // 3 poderes com os motivos, as acusações ligadas e as revisões.
 // Função pura, sem tocar na tela: a tela é montada por
 // openTribunalLawModal, que usa estes dados.
-function tribunalLawModalData(law, laws, accusations, today) {
+function tribunalLawModalData(law, laws, accusations, today, cases) {
   if (!law || typeof law !== "object") return null;
   const all = Array.isArray(laws) ? laws : [];
   const linked = (Array.isArray(law.linkedLawIds) ? law.linkedLawIds : []).map((id) => {
@@ -2854,8 +2878,182 @@ function tribunalLawModalData(law, laws, accusations, today) {
     creationVotes, changeVotes,
     history: (Array.isArray(law.history) ? law.history : []).map((entry) => ({ requestedAt: entry.requestedAt, reason: entry.reason, outcome: entry.outcome, effectiveDate: entry.effectiveDate, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     accusations: (Array.isArray(accusations) ? accusations : []).filter((entry) => entry && entry.lawId === law.id).map((entry) => ({ id: entry.id, date: entry.date, what: entry.what, outcome: entry.outcome, measureTitle: entry.measureTitle, dueDate: entry.dueDate })),
-    reviewRequests: (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} }))
+    reviewRequests: (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
+    // Fase 43 — selo de manutenção e as condenações pronunciadas com
+    // base nesta lei (a pena que saiu da punição escrita nela).
+    emManutencao: law.emManutencao === true,
+    condenacoes: (Array.isArray(cases) ? cases : []).filter((entry) => entry && entry.condenacao && entry.condenacao.lawId === law.id).map((entry) => ({ caseId: entry.id, description: entry.description, condenacao: entry.condenacao }))
   };
+}
+// Fase 43 — condenação com base na lei, níveis de embriaguez e lei
+// "em manutenção" (pedido dele em 2026-12-12). Quando um caso é
+// julgado contra o Cay (ele descumpriu a lei — ex.: bebeu quando a
+// lei não permitia), o Tribunal pronuncia uma condenação formal cuja
+// pena sai do campo punicao da lei descumprida (Fase 41). A gravidade
+// define onde a pena cai dentro da faixa escrita na lei: leve no
+// mínimo, média no meio, grave no máximo. Para álcool, a gravidade
+// vem dos níveis de embriaguez que ele definiu: Nível 1 leve,
+// consciente e com controle (permitido dentro da cota); Nível 2
+// consciente, porém de risco (sinal de parar); Nível 3 inconsciência
+// (nunca — falta mais grave). Beber e dirigir também é grave. A
+// condenação fica registrada no caso (pena, início, fim previsto,
+// horas da multa) e aparece em Casos, no resumo do Início enquanto
+// ativa e no modal da lei. Sem pena além da lei e sem humilhação no
+// texto: sério e justo, como o Tribunal dele. Caso antigo arquivado
+// não é reaberto: a opção de condenar aparece nos julgamentos daqui
+// para frente e nos julgados recentes ainda sem condenação.
+const TRIBUNAL_NIVEIS_EMBRIAGUEZ = [
+  { nivel: 1, gravidade: "leve", label: "Nível 1 — leve, consciente e com controle (permitido dentro da cota)" },
+  { nivel: 2, gravidade: "media", label: "Nível 2 — consciente, porém de risco (é o sinal de parar)" },
+  { nivel: 3, gravidade: "grave", label: "Nível 3 — inconsciência (nunca; falta mais grave)" }
+];
+const TRIBUNAL_GRAVIDADE_LABELS = { leve: "leve", media: "média", grave: "grave" };
+function tribunalNivelEmbriaguezLabel(nivel) {
+  const found = TRIBUNAL_NIVEIS_EMBRIAGUEZ.find((entry) => entry.nivel === nivel);
+  return found ? found.label : "";
+}
+function tribunalGravidadeDoNivel(nivel) {
+  const found = TRIBUNAL_NIVEIS_EMBRIAGUEZ.find((entry) => entry.nivel === nivel);
+  return found ? found.gravidade : "";
+}
+// Estima a gravidade pelo nível relatado e pelo texto do caso: o
+// nível manda, e o relato só pode subir a gravidade (dirigir,
+// inconsciência e embriaguez são graves; risco e perda de controle
+// são médios). Devolve também os motivos, para a fundamentação.
+function tribunalDetectGravidade(text, nivel) {
+  const order = { leve: 1, media: 2, grave: 3 };
+  let gravidade = tribunalGravidadeDoNivel(nivel) || "leve";
+  const motivos = [];
+  if ([1, 2, 3].includes(nivel)) motivos.push(`embriaguez de nível ${nivel}`);
+  const normalized = tribunalNormalizeText(typeof text === "string" ? text : "");
+  const graveWords = ["dirigindo", "dirigir", "volante", "inconsciencia", "inconsciente", "apaguei", "desmaiei", "nao lembro", "embriaguez", "embriagado", "bebado"];
+  const mediaWords = ["risco", "quase", "passei do ponto", "exagerei", "perdi o controle", "sem controle", "alem do autocontrole"];
+  if (graveWords.some((word) => normalized.includes(word))) {
+    if (order.grave > order[gravidade]) gravidade = "grave";
+    motivos.push(normalized.includes("dirig") || normalized.includes("volante") ? "bebeu e dirigiu" : "embriaguez além do autocontrole");
+  } else if (mediaWords.some((word) => normalized.includes(word))) {
+    if (order.media > order[gravidade]) gravidade = "media";
+    motivos.push("estado de risco, perto de perder o controle");
+  }
+  return { gravidade, motivos };
+}
+// Lê a faixa da punição escrita na lei ("Pena de 1 a 6 meses sem
+// beber, conforme a gravidade, com multa de até 20 horas
+// alternadas."). Sem faixa reconhecível, devolve null e a pena é o
+// próprio texto da punição, sem inventar número.
+function tribunalParsePunicao(punicao) {
+  const text = typeof punicao === "string" ? punicao : "";
+  const meses = text.match(/(\d+)\s*a\s*(\d+)\s*mes/);
+  const horas = text.match(/(\d+)\s*horas/);
+  if (!meses && !horas) return null;
+  return {
+    mesesMin: meses ? Number(meses[1]) : null,
+    mesesMax: meses ? Number(meses[2]) : null,
+    horasMax: horas ? Number(horas[1]) : null
+  };
+}
+function tribunalPenaDaLei(law, gravidade) {
+  const punicao = law && typeof law.punicao === "string" ? law.punicao.trim() : "";
+  const faixa = tribunalParsePunicao(punicao);
+  if (!faixa || faixa.mesesMax === null) {
+    return { penaMeses: null, multaHoras: faixa && faixa.horasMax !== null ? faixa.horasMax : null, texto: punicao };
+  }
+  const penaMeses = gravidade === "grave" ? faixa.mesesMax
+    : gravidade === "media" ? Math.round((faixa.mesesMin + faixa.mesesMax) / 2)
+    : faixa.mesesMin;
+  const multaHoras = faixa.horasMax === null ? null
+    : Math.max(1, Math.round(faixa.horasMax * (gravidade === "grave" ? 1 : gravidade === "media" ? 0.5 : 0.25)));
+  const texto = `Pena de ${penaMeses} ${penaMeses === 1 ? "mês" : "meses"} sem beber${multaHoras !== null ? `, com multa de ${multaHoras} horas alternadas` : ""}.`;
+  return { penaMeses, multaHoras, texto };
+}
+function tribunalAddMonths(date, months) {
+  if (!tribunalIsValidDate(date) || !Number.isSafeInteger(months)) return "";
+  const base = new Date(`${date}T12:00:00Z`);
+  base.setUTCMonth(base.getUTCMonth() + months);
+  return base.toISOString().slice(0, 10);
+}
+// Pronuncia a condenação: só caso julgado contra o Cay (veredito
+// negado), com lei que tem punição escrita, e uma condenação por
+// caso. A fundamentação vem pronta do juiz (pode ser ajustada na
+// tela antes de confirmar) e cita a lei, o nível/gravidade e a faixa.
+function tribunalPronunciarCondenacao(caseRecord, law, input, today) {
+  if (!caseRecord || typeof caseRecord !== "object") return { ok: false, error: "caso-invalido" };
+  if (!law || typeof law !== "object") return { ok: false, error: "lei-invalida" };
+  if (caseRecord.verdict !== "negado") return { ok: false, error: "veredito-nao-negado" };
+  if (caseRecord.condenacao) return { ok: false, error: "ja-condenado" };
+  const punicao = typeof law.punicao === "string" ? law.punicao.trim() : "";
+  if (!punicao) return { ok: false, error: "lei-sem-punicao" };
+  const safe = input && typeof input === "object" ? input : {};
+  const nivel = [1, 2, 3].includes(safe.nivel) ? safe.nivel : ([1, 2, 3].includes(caseRecord.nivelEmbriaguez) ? caseRecord.nivelEmbriaguez : null);
+  const detectada = tribunalDetectGravidade(caseRecord.description, nivel);
+  const gravidade = ["leve", "media", "grave"].includes(safe.gravidade) ? safe.gravidade : detectada.gravidade;
+  const pena = tribunalPenaDaLei(law, gravidade);
+  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const ponto = gravidade === "grave" ? "máximo" : gravidade === "media" ? "meio" : "mínimo";
+  const fundamentacaoPadrao = `Cay descumpriu a ${tribunalLawNumberLabel(law.number)} — ${law.title}${detectada.motivos.length ? ` (${detectada.motivos.join("; ")})` : ""}. A pena sai da punição escrita na lei: "${punicao}" Gravidade ${TRIBUNAL_GRAVIDADE_LABELS[gravidade]}: pena no ${ponto} da faixa. O Advogado defende Izaquiel, que escreveu esta lei quando estava calmo.`;
+  const fundamentacao = typeof safe.fundamentacao === "string" && safe.fundamentacao.trim()
+    ? safe.fundamentacao.trim().slice(0, 600) : fundamentacaoPadrao;
+  const condenacao = {
+    lawId: law.id, lawTitle: law.title, lawNumber: law.number,
+    punicao, gravidade, nivel,
+    penaMeses: pena.penaMeses, multaHoras: pena.multaHoras, penaTexto: pena.texto,
+    fundamentacao, pronunciadaEm: date, inicio: date,
+    fimPrevisto: pena.penaMeses !== null ? tribunalAddMonths(date, pena.penaMeses) : "",
+    cumpridaEm: ""
+  };
+  return { ok: true, condenacao, case: { ...caseRecord, condenacao } };
+}
+function tribunalCondenacaoStatus(condenacao, today) {
+  if (!condenacao || typeof condenacao !== "object") return "";
+  if (typeof condenacao.cumpridaEm === "string" && condenacao.cumpridaEm) return "cumprida";
+  if (tribunalIsValidDate(condenacao.fimPrevisto) && tribunalIsValidDate(today) && today > condenacao.fimPrevisto) return "cumprida";
+  return "ativa";
+}
+function tribunalCondenacaoLine(condenacao, today) {
+  if (!condenacao || typeof condenacao !== "object") return "";
+  const status = tribunalCondenacaoStatus(condenacao, today);
+  const nivelTexto = [1, 2, 3].includes(condenacao.nivel) ? ` · nível ${condenacao.nivel} de embriaguez` : "";
+  const fim = condenacao.fimPrevisto ? ` · pena até ${tribunalFormatDate(condenacao.fimPrevisto)}` : "";
+  const cumprida = status === "cumprida"
+    ? ` · cumprida${condenacao.cumpridaEm ? ` em ${tribunalFormatDate(condenacao.cumpridaEm)}` : ""}` : " · ativa";
+  return `⚖️ Condenação com base na ${tribunalLawNumberLabel(condenacao.lawNumber)} — ${condenacao.lawTitle}: ${condenacao.penaTexto} Gravidade ${TRIBUNAL_GRAVIDADE_LABELS[condenacao.gravidade] || condenacao.gravidade}${nivelTexto}${fim}${cumprida}.`;
+}
+// A opção de condenar aparece quando o veredito já saiu contra o Cay
+// (revelado com a cabeça fria ou decidido em audiência), a lei tem
+// punição escrita e o caso ainda não tem condenação. Caso arquivado
+// antigo não ganha botão: só julgado recente (60 dias) ou em
+// andamento — nada é reaberto automaticamente.
+const TRIBUNAL_CONDENACAO_RECENTE_DIAS = 60;
+function tribunalCanCondenar(caseRecord, law, today, hearings) {
+  if (!caseRecord || typeof caseRecord !== "object") return false;
+  if (caseRecord.verdict !== "negado" || caseRecord.condenacao) return false;
+  if (!law || typeof law !== "object" || typeof law.punicao !== "string" || !law.punicao.trim()) return false;
+  const decidedHearing = tribunalDecidedHearing(caseRecord, hearings);
+  if (!decidedHearing && !tribunalIsVerdictRevealed(caseRecord, today)) return false;
+  if (!tribunalIsArchived(caseRecord, today, hearings)) return true;
+  const judgmentDate = decidedHearing && tribunalIsValidDate(decidedHearing.decidedAt) ? decidedHearing.decidedAt
+    : tribunalIsValidDate(caseRecord.voteDate) ? caseRecord.voteDate : "";
+  if (!judgmentDate || !tribunalIsValidDate(today)) return false;
+  const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${judgmentDate}T12:00:00Z`)) / 86400000);
+  return days >= 0 && days <= TRIBUNAL_CONDENACAO_RECENTE_DIAS;
+}
+function tribunalActiveCondenacoes(cases, today) {
+  return (Array.isArray(cases) ? cases : [])
+    .filter((entry) => entry && entry.condenacao && tribunalCondenacaoStatus(entry.condenacao, today) === "ativa")
+    .map((entry) => ({ caseRecord: entry, condenacao: entry.condenacao }));
+}
+// Fase 43 — lei "em manutenção": incompleta, mas em vigor. O selo só
+// sinaliza que ainda falta completar as informações; a lei vale
+// normalmente (impede, gera acusação e condenação). Ligar/desligar o
+// selo não muda conteúdo nenhum, então é um botão simples — o
+// conteúdo continua passando pelos 3 poderes e pela trava de 30 dias.
+const TRIBUNAL_MANUTENCAO_SELO = "🔧 Em manutenção — incompleta, mas em vigor";
+function tribunalLawMaintenanceLine(law) {
+  return law && law.emManutencao === true ? `${TRIBUNAL_MANUTENCAO_SELO}. A lei continua valendo normalmente — só falta completar as informações.` : "";
+}
+function tribunalSetLawMaintenance(law, emManutencao) {
+  if (!law || typeof law !== "object") return null;
+  return { ...law, emManutencao: emManutencao === true };
 }
 // Fase 15 — Tribunal justo: ninguém é 100% o próprio juiz. O veredito
 // passa por uma banca de 3 (juiz, psicólogo e consultor de finanças),
@@ -3669,6 +3867,9 @@ function normalizeTribunalData(value) {
     // mesma chave e na mesma tabela tribunal_sync, sem migração. Lei
     // antiga não tem os campos: ficam vazios, sem quebrar nada.
     descricao: cleanText(item.descricao, 280), validade: cleanText(item.validade, 140), punicao: cleanText(item.punicao, 280),
+    // Fase 43 — selo "em manutenção" (incompleta, mas em vigor) e a
+    // marca de que os artigos dos níveis de embriaguez já entraram.
+    emManutencao: item.emManutencao === true, niveisEmbriaguez: item.niveisEmbriaguez === true,
     startDate: item.startDate, endDate: item.endDate, status: ["ativa", "expirada", "proposta"].includes(item.status) ? item.status : "ativa",
     pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt, reason: cleanText(item.pendingChange.reason, 280), requestedBy: typeof item.pendingChange.requestedBy === "string" ? item.pendingChange.requestedBy.slice(0, 80) : "você", votes: cleanLawVotes(item.pendingChange.votes) } : null,
     history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado", "empatado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
@@ -3682,7 +3883,7 @@ function normalizeTribunalData(value) {
     // Lei antiga não tem esses campos: vira 1 artigo com o texto da
     // lei, sem ligação, e os poderes ficam null (criada antes dos 3
     // poderes — vale como está, sem bloquear nada).
-    articles: Array.isArray(item.articles) && item.articles.length ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 10).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [{ number: 1, text: cleanText(item.text, 140) || "Lei" }],
+    articles: Array.isArray(item.articles) && item.articles.length ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [{ number: 1, text: cleanText(item.text, 140) || "Lei" }],
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id && id !== item.id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : (item.id === TRIBUNAL_ALCOHOL_LAW_ID ? "negado" : "condicoes"),
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
@@ -3710,6 +3911,25 @@ function normalizeTribunalData(value) {
       law.validade = `De ${fmt(law.startDate)} a ${fmt(law.endDate)}.`;
     }
     if (typeof raw.punicao !== "string") law.punicao = "Pena de 1 a 6 meses sem beber, conforme a gravidade, com multa de até 20 horas alternadas.";
+    // Fase 43 — a lei do álcool está incompleta: nasce "em
+    // manutenção" (continua valendo e impedindo a bebida) e ganha os
+    // artigos dos níveis de embriaguez que ele definiu. Só preenche
+    // o que está ausente: se ele concluir a manutenção ou apagar os
+    // artigos pela correção, a escolha dele é respeitada. A cota não
+    // afrouxa: os níveis definem o limite e a gravidade.
+    if (typeof raw.emManutencao !== "boolean") law.emManutencao = true;
+    if (raw.niveisEmbriaguez !== true) {
+      law.niveisEmbriaguez = true;
+      const hasNivel = law.articles.some((article) => article.text.includes("Nível 1"));
+      if (!hasNivel) {
+        const next = law.articles.reduce((max, article) => Math.max(max, article.number), 0);
+        law.articles = [...law.articles,
+          { number: next + 1, text: "Níveis de embriaguez — Nível 1 (permitido): leve, consciente e com controle, dentro da cota da lei." },
+          { number: next + 2, text: "Nível 2 (risco): estado consciente, porém de risco — é o sinal de parar; passar daqui é descumprir a lei." },
+          { number: next + 3, text: "Nível 3 (inconsciência): nunca. Perder a consciência é a falta mais grave desta lei." }
+        ].slice(0, 20);
+      }
+    }
   }
   // Fase 30 — votos dos 3 poderes: cada voto tem decisão, motivo
   // escrito e data (um poder por dia, em 3 dias).
@@ -3759,6 +3979,26 @@ function normalizeTribunalData(value) {
     // antigos não têm esses campos e ganham os padrões aqui, sem perder
     // nada do que já foi julgado.
     storyId: typeof item.storyId === "string" ? item.storyId.slice(0, 80) : "",
+    // Fase 43 — nível de embriaguez relatado e a condenação com base
+    // na lei (pena, gravidade, início e fim previsto). Caso antigo
+    // não tem nenhum dos dois: fica null, sem quebrar nada.
+    nivelEmbriaguez: [1, 2, 3].includes(item.nivelEmbriaguez) ? item.nivelEmbriaguez : null,
+    condenacao: item.condenacao && typeof item.condenacao === "object" && typeof item.condenacao.lawId === "string" ? {
+      lawId: item.condenacao.lawId.slice(0, 80),
+      lawTitle: cleanText(item.condenacao.lawTitle, 80),
+      lawNumber: Number.isSafeInteger(item.condenacao.lawNumber) && item.condenacao.lawNumber >= 1 ? item.condenacao.lawNumber : 1,
+      punicao: cleanText(item.condenacao.punicao, 280),
+      gravidade: ["leve", "media", "grave"].includes(item.condenacao.gravidade) ? item.condenacao.gravidade : "leve",
+      nivel: [1, 2, 3].includes(item.condenacao.nivel) ? item.condenacao.nivel : null,
+      penaMeses: Number.isSafeInteger(item.condenacao.penaMeses) && item.condenacao.penaMeses >= 0 ? item.condenacao.penaMeses : null,
+      multaHoras: Number.isSafeInteger(item.condenacao.multaHoras) && item.condenacao.multaHoras >= 0 ? item.condenacao.multaHoras : null,
+      penaTexto: cleanText(item.condenacao.penaTexto, 280),
+      fundamentacao: cleanText(item.condenacao.fundamentacao, 600),
+      pronunciadaEm: isDate(item.condenacao.pronunciadaEm) ? item.condenacao.pronunciadaEm : "",
+      inicio: isDate(item.condenacao.inicio) ? item.condenacao.inicio : "",
+      fimPrevisto: isDate(item.condenacao.fimPrevisto) ? item.condenacao.fimPrevisto : "",
+      cumpridaEm: isDate(item.condenacao.cumpridaEm) ? item.condenacao.cumpridaEm : ""
+    } : null,
     archived: item.archived === true,
     archivedAt: isDate(item.archivedAt) ? item.archivedAt : "",
     instance: Number.isSafeInteger(item.instance) && item.instance >= 1 && item.instance <= 3 ? item.instance : 1,
@@ -3796,6 +4036,7 @@ function normalizeTribunalData(value) {
   const cleanAccusations = Array.isArray(value.accusations) ? value.accusations.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
     id: cleanId(item), lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "", date: isDate(item.date) ? item.date : "",
     what: cleanText(item.what, 140), outcome: ["resisti", "cedi", "meio-termo"].includes(item.outcome) ? item.outcome : "",
+    nivelEmbriaguez: [1, 2, 3].includes(item.nivelEmbriaguez) ? item.nivelEmbriaguez : null,
     measureId: typeof item.measureId === "string" ? item.measureId.slice(0, 80) : "",
     measureTitle: cleanText(item.measureTitle, 120), dueDate: isDate(item.dueDate) ? item.dueDate : "", done: item.done === true,
     caseId: typeof item.caseId === "string" ? item.caseId.slice(0, 80) : ""
@@ -3803,8 +4044,9 @@ function normalizeTribunalData(value) {
   const cleanLawDrafts = Array.isArray(value.lawDrafts) ? value.lawDrafts.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
     id: cleanId(item), title: cleanText(item.title, 80), reason: cleanText(item.reason, 140),
     descricao: cleanText(item.descricao, 280), validade: cleanText(item.validade, 140), punicao: cleanText(item.punicao, 280),
+    emManutencao: item.emManutencao === true,
     startDate: isDate(item.startDate) ? item.startDate : "", endDate: isDate(item.endDate) ? item.endDate : "",
-    articles: Array.isArray(item.articles) ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 10).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [],
+    articles: Array.isArray(item.articles) ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [],
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : "condicoes",
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
@@ -4260,7 +4502,7 @@ function openTribunalLawModal(law) {
   const modal = byId("tribunal-law-modal");
   const body = byId("tribunal-law-modal-body");
   if (!modal || !body || !law) return;
-  const data = tribunalLawModalData(law, tribunalData.laws, tribunalData.accusations, studyDateValue());
+  const data = tribunalLawModalData(law, tribunalData.laws, tribunalData.accusations, studyDateValue(), tribunalData.cases);
   if (!data) return;
   byId("tribunal-law-modal-title").textContent = `${tribunalLawNumberLabel(data.number)} — ${data.title}`;
   body.replaceChildren();
@@ -4286,7 +4528,7 @@ function openTribunalLawModal(law) {
     `Punição se descumprir: ${data.punicao || "não definida ainda."}`
   ]);
   addSection("Dados da lei", [
-    `Status: ${data.statusLabel}.`,
+    `Status: ${data.statusLabel}${data.emManutencao ? ` · ${TRIBUNAL_MANUTENCAO_SELO}` : ""}.`,
     `${data.reason}`,
     `Vale de ${tribunalFormatDate(data.startDate)} até ${tribunalFormatDate(data.endDate)}.`,
     `Postura: ${data.stanceLabel}.`
@@ -4334,6 +4576,9 @@ function openTribunalLawModal(law) {
     return `${kind} ${outcome}${when ? ` em ${when}` : ""}${entry.reason ? ` — "${entry.reason}"` : "."}`;
   });
   addSection("Histórico de correções", historyLines);
+  // Fase 43 — condenações pronunciadas com base nesta lei.
+  const condenacaoLines = data.condenacoes.map((entry) => `${tribunalCondenacaoLine(entry.condenacao, studyDateValue())} Caso: "${entry.description}"`);
+  addSection("Condenações com base nesta lei", condenacaoLines);
   const accusationLines = data.accusations.map((entry) => `${tribunalFormatDate(entry.date)}: "${entry.what}" (${TRIBUNAL_REPORT_OUTCOME_LABELS[entry.outcome] || entry.outcome}) · medida: ${entry.measureTitle}${entry.dueDate ? ` até ${tribunalFormatDate(entry.dueDate)}` : ""}.`);
   addSection("Acusações ligadas a esta lei", accusationLines);
   const reviewLines = data.reviewRequests.map((entry) => {
@@ -7495,6 +7740,110 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     ? `Arquivado${caseRecord.archivedAt ? ` em ${tribunalFormatDate(caseRecord.archivedAt)}` : ""}${caseRecord.transitoEmJulgado === true ? " · trânsito em julgado — decisão final, sem mais recursos" : ""}`
     : "Não arquivado — em andamento";
   item.append(archivedStatus);
+  // Fase 43 — condenação com base na lei: se já foi pronunciada, o
+  // cartão mostra a pena, a gravidade e o cumprimento; se o veredito
+  // saiu contra o Cay e a lei tem punição escrita, aparece a opção
+  // de pronunciar — o juiz propõe a gravidade (pelo nível relatado e
+  // pelo relato) e a fundamentação, e ele confirma.
+  const caseLaw = typeof tribunalData !== "undefined" && tribunalData && Array.isArray(tribunalData.laws)
+    ? tribunalData.laws.find((entry) => entry && entry.id === caseRecord.lawId) : null;
+  if (caseRecord.condenacao) {
+    const condenacaoLine = document.createElement("p");
+    condenacaoLine.className = "tribunal-condenacao";
+    condenacaoLine.textContent = tribunalCondenacaoLine(caseRecord.condenacao, today);
+    item.append(condenacaoLine);
+    if (caseRecord.condenacao.fundamentacao) {
+      const fundamentacaoLine = document.createElement("p");
+      fundamentacaoLine.className = "tribunal-reason tribunal-condenacao-fundamentacao";
+      fundamentacaoLine.textContent = `Fundamentação: ${caseRecord.condenacao.fundamentacao}`;
+      item.append(fundamentacaoLine);
+    }
+    if (tribunalCondenacaoStatus(caseRecord.condenacao, today) === "ativa") {
+      const cumpridaButton = document.createElement("button");
+      cumpridaButton.className = "subtle-button tribunal-condenacao-cumprida";
+      cumpridaButton.type = "button";
+      cumpridaButton.textContent = "Registrar pena cumprida";
+      cumpridaButton.addEventListener("click", () => {
+        const index = tribunalData.cases.findIndex((entry) => entry.id === caseRecord.id);
+        if (index < 0) return;
+        tribunalData.cases[index] = { ...tribunalData.cases[index], condenacao: { ...tribunalData.cases[index].condenacao, cumpridaEm: today } };
+        saveTribunalData();
+        renderTribunal();
+        showToast("Pena registrada como cumprida. O Tribunal reconhece o cumprimento.", "success");
+      });
+      item.append(cumpridaButton);
+    }
+  } else if (tribunalCanCondenar(caseRecord, caseLaw, today, hearings)) {
+    const condenarToggle = document.createElement("button");
+    condenarToggle.className = "subtle-button tribunal-condenar-toggle";
+    condenarToggle.type = "button";
+    condenarToggle.textContent = "⚖️ Pronunciar condenação com base na lei";
+    const condenarBox = document.createElement("form");
+    condenarBox.className = "tribunal-report-box hidden";
+    const isAlcoholLaw = caseLaw.id === TRIBUNAL_ALCOHOL_LAW_ID;
+    const detectada = tribunalDetectGravidade(caseRecord.description, caseRecord.nivelEmbriaguez);
+    const gravidadeLabel = document.createElement("label");
+    gravidadeLabel.textContent = isAlcoholLaw ? "Qual foi o nível de embriaguez?" : "Qual foi a gravidade?";
+    const gravidadeSelect = document.createElement("select");
+    gravidadeSelect.className = "tribunal-condenar-gravidade";
+    const gravidadeOptions = isAlcoholLaw
+      ? TRIBUNAL_NIVEIS_EMBRIAGUEZ.map((entry) => [entry.gravidade, entry.label])
+      : [["leve", "Leve — pena no mínimo da faixa da lei"], ["media", "Média — pena no meio da faixa da lei"], ["grave", "Grave — pena no máximo da faixa da lei"]];
+    for (const [value, label] of gravidadeOptions) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      gravidadeSelect.append(option);
+    }
+    gravidadeSelect.value = detectada.gravidade;
+    const penaPreview = document.createElement("p");
+    penaPreview.className = "tribunal-report-note tribunal-condenar-pena";
+    const fundamentacaoLabel = document.createElement("label");
+    fundamentacaoLabel.textContent = "Fundamentação do juiz";
+    const fundamentacaoInput = document.createElement("textarea");
+    fundamentacaoInput.className = "tribunal-condenar-fundamentacao";
+    fundamentacaoInput.maxLength = 600;
+    fundamentacaoInput.rows = 3;
+    const refreshCondenacaoPreview = () => {
+      const preview = tribunalPronunciarCondenacao(caseRecord, caseLaw, { gravidade: gravidadeSelect.value }, today);
+      if (!preview.ok) return;
+      penaPreview.textContent = `Pena pela lei: ${preview.condenacao.penaTexto}${preview.condenacao.fimPrevisto ? ` Pena até ${tribunalFormatDate(preview.condenacao.fimPrevisto)}.` : ""}`;
+      fundamentacaoInput.value = preview.condenacao.fundamentacao;
+    };
+    gravidadeSelect.addEventListener("change", refreshCondenacaoPreview);
+    refreshCondenacaoPreview();
+    const condenarNote = document.createElement("p");
+    condenarNote.className = "tribunal-report-note";
+    condenarNote.textContent = "A pena sai da punição escrita na lei — nada além dela. Sem bronca: é a lei que o Izaquiel escreveu, aplicada ao Cay.";
+    const condenarSave = document.createElement("button");
+    condenarSave.className = "subtle-button";
+    condenarSave.type = "submit";
+    condenarSave.textContent = "Pronunciar condenação";
+    condenarBox.append(gravidadeLabel, gravidadeSelect, penaPreview, fundamentacaoLabel, fundamentacaoInput, condenarNote, condenarSave);
+    condenarBox.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const nivel = isAlcoholLaw ? (TRIBUNAL_NIVEIS_EMBRIAGUEZ.find((entry) => entry.gravidade === gravidadeSelect.value) || {}).nivel : null;
+      const result = tribunalPronunciarCondenacao(caseRecord, caseLaw, {
+        gravidade: gravidadeSelect.value, nivel, fundamentacao: fundamentacaoInput.value
+      }, today);
+      if (!result.ok) {
+        showToast("Não foi possível pronunciar a condenação neste caso.");
+        return;
+      }
+      const index = tribunalData.cases.findIndex((entry) => entry.id === caseRecord.id);
+      if (index < 0) return;
+      tribunalData.cases[index] = result.case;
+      saveTribunalData();
+      renderTribunal();
+      showToast(`Condenação pronunciada com base na lei: ${result.condenacao.penaTexto}`, "success");
+    });
+    condenarToggle.addEventListener("click", () => {
+      const opening = condenarBox.classList.contains("hidden");
+      condenarBox.classList.toggle("hidden", !opening);
+      condenarToggle.textContent = opening ? "Fechar condenação" : "⚖️ Pronunciar condenação com base na lei";
+    });
+    item.append(condenarToggle, condenarBox);
+  }
   if (pendingHearing) {
     const hearingLine = document.createElement("p");
     hearingLine.className = "tribunal-hearing-line";
@@ -7941,7 +8290,7 @@ function tribunalLawVoteBox(law, kind, today) {
   return box;
 }
 // Fase 42 — o Tribunal em páginas separadas, sem rolar a tela: Início
-// (cena 3D, sincronização e resumo curto), Audiências, Leis, Casos,
+// (sincronização e resumo curto), Audiências, Leis, Casos,
 // Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
 // já existiam — nenhum dado, regra, voto ou comportamento muda.
 const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "casos", "advogado", "jogar"];
@@ -7959,9 +8308,6 @@ function showTribunalPage(page) {
     tab.classList.toggle("is-active", active);
     tab.setAttribute("aria-pressed", String(active));
   });
-  // A cena 3D mora na página Início: ao voltar para ela, garante a cena
-  // rodando (ela pausa quando sai do Tribunal).
-  if (normalized === "inicio" && typeof tribunal3dEnsureStarted === "function") tribunal3dEnsureStarted();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -7975,6 +8321,10 @@ function renderTribunalOverview(today) {
   const activeLaws = tribunalData.laws.filter((law) => tribunalLawStatus(law, today) === "ativa");
   const votingLaws = tribunalData.laws.filter((law) => law.status === "proposta" || law.pendingChange || tribunalLawReviewOpen(law));
   const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today, tribunalData.hearings));
+  // Fase 43 — condenação ativa aparece no resumo, e lei em
+  // manutenção é contada na linha das leis.
+  const activeCondenacoes = tribunalActiveCondenacoes(tribunalData.cases, today);
+  const maintenanceLaws = tribunalData.laws.filter((law) => law.emManutencao === true && tribunalLawStatus(law, today) === "ativa");
   const rows = [
     {
       page: "audiencias", icon: "📅", title: "Audiências",
@@ -7984,13 +8334,20 @@ function renderTribunalOverview(today) {
     },
     {
       page: "leis", icon: "📖", title: "Leis",
-      text: `${activeLaws.length} em vigor${votingLaws.length ? ` · ${votingLaws.length} em votação` : ""}`
+      text: `${activeLaws.length} em vigor${votingLaws.length ? ` · ${votingLaws.length} em votação` : ""}${maintenanceLaws.length ? ` · ${maintenanceLaws.length} em manutenção` : ""}`
     },
     {
       page: "casos", icon: "⚖️", title: "Casos",
       text: openCases.length ? `${openCases.length} em andamento` : "Nenhum caso em andamento"
     }
   ];
+  if (activeCondenacoes.length) {
+    const nextEnd = activeCondenacoes.map((entry) => entry.condenacao.fimPrevisto).filter(Boolean).sort()[0];
+    rows.push({
+      page: "casos", icon: "🔨", title: "Condenações",
+      text: `${activeCondenacoes.length} ${activeCondenacoes.length === 1 ? "ativa" : "ativas"}${nextEnd ? ` · pena até ${tribunalFormatDate(nextEnd)}` : ""}`
+    });
+  }
   box.replaceChildren();
   for (const row of rows) {
     const button = document.createElement("button");
@@ -8038,6 +8395,15 @@ function renderTribunal() {
     const title = document.createElement("strong");
     title.textContent = `⚖️ ${tribunalLawNumberLabel(law.number)} — ${law.title} · ${status === "ativa" ? "Em vigor" : status === "expirada" ? "Vencida" : status === "proposta" ? "Proposta — aguardando os 3 poderes" : "Ainda não começou"}`;
     item.append(title);
+    // Fase 43 — selo "em manutenção": lei incompleta, mas em vigor.
+    // Continua valendo normalmente (impede, gera acusação e
+    // condenação); o selo só avisa que falta completar.
+    if (law.emManutencao === true) {
+      const maintenanceLine = document.createElement("p");
+      maintenanceLine.className = "tribunal-law-maintenance";
+      maintenanceLine.textContent = tribunalLawMaintenanceLine(law);
+      item.append(maintenanceLine);
+    }
     // Fase 33 — "Ver descrição": abre o modal com a descrição completa
     // da lei (artigos, cota, leis ligadas, votos, acusações e revisões).
     const descriptionButton = document.createElement("button");
@@ -8222,6 +8588,35 @@ function renderTribunal() {
       accusationsLine.textContent = `Acusações: ${lawAccusations.length} — última ${tribunalFormatDate(latest.date)}: "${latest.what}" (${TRIBUNAL_REPORT_OUTCOME_LABELS[latest.outcome] || latest.outcome}) · medida: ${latest.measureTitle}${latest.dueDate ? ` até ${tribunalFormatDate(latest.dueDate)}` : ""}.`;
       item.append(accusationsLine);
     }
+    // Fase 43 — condenações com base nesta lei, de relance no cartão.
+    const lawCondenacoes = tribunalData.cases.filter((entry) => entry && entry.condenacao && entry.condenacao.lawId === law.id);
+    if (lawCondenacoes.length) {
+      const activeCount = lawCondenacoes.filter((entry) => tribunalCondenacaoStatus(entry.condenacao, today) === "ativa").length;
+      const condenacoesLine = document.createElement("p");
+      condenacoesLine.className = "tribunal-law-condenacoes";
+      condenacoesLine.textContent = `Condenações com base nesta lei: ${lawCondenacoes.length}${activeCount ? ` · ${activeCount} ${activeCount === 1 ? "ativa" : "ativas"}` : ""}.`;
+      item.append(condenacoesLine);
+    }
+    // Fase 43 — concluir (ou marcar) a manutenção: botão simples,
+    // porque o selo não muda conteúdo nenhum da lei. O conteúdo
+    // continua passando pelos 3 poderes e pela trava de 30 dias.
+    if (law.status === "ativa") {
+      const maintenanceButton = document.createElement("button");
+      maintenanceButton.className = "subtle-button tribunal-law-maintenance-toggle";
+      maintenanceButton.type = "button";
+      maintenanceButton.textContent = law.emManutencao === true ? "🔧 Concluir manutenção" : "🔧 Marcar em manutenção";
+      maintenanceButton.addEventListener("click", () => {
+        const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
+        if (index < 0) return;
+        tribunalData.laws[index] = tribunalSetLawMaintenance(tribunalData.laws[index], law.emManutencao !== true);
+        saveTribunalData();
+        renderTribunal();
+        showToast(law.emManutencao === true
+          ? "Manutenção concluída — a lei está completa e continua em vigor."
+          : "Lei marcada em manutenção — incompleta, mas continua em vigor normalmente.", "success");
+      });
+      item.append(maintenanceButton);
+    }
     // Fase 30 — acusar o descumprimento: o que aconteceu, quando, e
     // como terminou em 3 toques. Vira acusação ligada à lei, relato no
     // diário e um caso para o juiz — sem bronca e sem perda de ponto.
@@ -8268,6 +8663,23 @@ function renderTribunal() {
       outcomeButtons.push(chip);
       outcomeRow.append(chip);
     }
+    // Fase 43 — na lei do álcool, o nível de embriaguez relatado
+    // define a gravidade da condenação com base na lei.
+    let nivelSelect = null;
+    if (law.id === TRIBUNAL_ALCOHOL_LAW_ID) {
+      const nivelLabel = document.createElement("label");
+      nivelLabel.textContent = "Qual foi o nível de embriaguez?";
+      nivelSelect = document.createElement("select");
+      nivelSelect.className = "tribunal-accusation-nivel";
+      const nivelOptions = [["", "Não sei dizer"], ...TRIBUNAL_NIVEIS_EMBRIAGUEZ.map((entry) => [String(entry.nivel), entry.label])];
+      for (const [value, label] of nivelOptions) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        nivelSelect.append(option);
+      }
+      accusationBox.append(nivelLabel, nivelSelect);
+    }
     const accusationNote = document.createElement("p");
     accusationNote.className = "tribunal-report-note";
     accusationNote.textContent = "Sem bronca e sem perda de ponto — só registro. O juiz abre um caso e determina uma medida para te ajudar a voltar.";
@@ -8278,7 +8690,7 @@ function renderTribunal() {
     accusationBox.append(whatLabel, whatInput, dateLabel, dateInput, outcomeLabel, outcomeRow, accusationNote, accusationSave);
     accusationBox.addEventListener("submit", (event) => {
       event.preventDefault();
-      const result = tribunalAccusationAdd(tribunalData.accusations, { lawId: law.id, what: whatInput.value, date: dateInput.value, outcome: accusationOutcome }, today);
+      const result = tribunalAccusationAdd(tribunalData.accusations, { lawId: law.id, what: whatInput.value, date: dateInput.value, outcome: accusationOutcome, nivelEmbriaguez: nivelSelect && nivelSelect.value ? Number(nivelSelect.value) : null }, today);
       if (!result.ok) {
         showToast(result.error === "o-que-aconteceu-obrigatorio" ? "Conte em poucas palavras o que aconteceu." : "Escolha como terminou: resistiu, cedeu ou meio-termo.");
         return;
@@ -8351,7 +8763,7 @@ function renderTribunal() {
       editAddArticle.type = "button";
       editAddArticle.textContent = "＋ Adicionar artigo";
       editAddArticle.addEventListener("click", () => {
-        if (editArticleInputs.length >= 10) { showToast("A lei tem no máximo 10 artigos."); return; }
+        if (editArticleInputs.length >= 20) { showToast("A lei tem no máximo 20 artigos."); return; }
         const articleInput = document.createElement("input");
         articleInput.className = "tribunal-law-article";
         articleInput.type = "text";
@@ -8518,10 +8930,6 @@ function renderTribunal() {
     lawEnd.value = end.toISOString().slice(0, 10);
   }
   const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today, tribunalData.hearings));
-  // Fase 25 — a balança 3D inclina para o lado do último relato.
-  if (typeof tribunal3dSetOutcome === "function" && typeof tribunal3dLatestOutcome === "function") {
-    tribunal3dSetOutcome(tribunal3dLatestOutcome(tribunalData.diary));
-  }
   const archivedCases = tribunalData.cases.filter((item) => tribunalIsArchived(item, today, tribunalData.hearings));
   const historyList = byId("tribunal-history-list");
   historyList.replaceChildren();
@@ -9086,7 +9494,7 @@ function tribunalFillLawForm(draft) {
   const articlesBox = byId("tribunal-law-articles");
   articlesBox.replaceChildren();
   const articles = Array.isArray(safe.articles) && safe.articles.length ? safe.articles : [{ text: "" }, { text: "" }];
-  for (const article of articles.slice(0, 10)) {
+  for (const article of articles.slice(0, 20)) {
     const input = document.createElement("input");
     input.className = "tribunal-law-article";
     input.type = "text";
@@ -9096,6 +9504,8 @@ function tribunalFillLawForm(draft) {
     articlesBox.append(input);
   }
   byId("tribunal-law-link").value = Array.isArray(safe.linkedLawIds) && safe.linkedLawIds.length ? safe.linkedLawIds[0] : "";
+  const maintenanceInput = byId("tribunal-law-maintenance");
+  if (maintenanceInput) maintenanceInput.checked = safe.emManutencao === true;
 }
 function submitTribunalLaw(event) {
   event.preventDefault();
@@ -9112,7 +9522,8 @@ function submitTribunalLaw(event) {
     stance: byId("tribunal-law-stance").value,
     quotaDosesPerMonth: byId("tribunal-law-quota").value.trim() === "" ? null : Number(byId("tribunal-law-quota").value),
     articles,
-    linkedLawIds: byId("tribunal-law-link").value ? [byId("tribunal-law-link").value] : []
+    linkedLawIds: byId("tribunal-law-link").value ? [byId("tribunal-law-link").value] : [],
+    emManutencao: byId("tribunal-law-maintenance")?.checked === true
   }, today);
   if (!result.ok) {
     const messages = {
@@ -10072,7 +10483,7 @@ byId("tribunal-law-create-toggle").addEventListener("click", () => {
 });
 byId("tribunal-law-add-article").addEventListener("click", () => {
   const articlesBox = byId("tribunal-law-articles");
-  if (articlesBox.children.length >= 10) { showToast("A lei tem no máximo 10 artigos."); return; }
+  if (articlesBox.children.length >= 20) { showToast("A lei tem no máximo 20 artigos."); return; }
   const input = document.createElement("input");
   input.className = "tribunal-law-article";
   input.type = "text";

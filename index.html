@@ -519,12 +519,6 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="jogar" aria-pressed="false">🎭 Jogar o caso</button>
           </nav>
           <div class="tribunal-page" id="tribunal-page-inicio">
-          <div class="tribunal-icons-3d tribunal-icons-3d-fallback-on" id="tribunal-icons-3d">
-            <div class="tribunal-icons-3d-fallback" id="tribunal-icons-3d-fallback" aria-hidden="true"><figure><span>⚖️</span><figcaption>Balança</figcaption></figure><figure><span>🔨</span><figcaption>Martelo</figcaption></figure><figure><span>📖</span><figcaption>Livro de leis</figcaption></figure></div>
-          </div>
-          <button class="subtle-button tribunal-icons-3d-toggle" id="tribunal-icons-3d-toggle" type="button" aria-pressed="true">Ícones 3D: ligados</button>
-          <p class="tribunal-icons-3d-status" id="tribunal-icons-3d-status" aria-live="polite">Ícones estáticos — o 3D ainda não carregou.</p>
-          <p class="tribunal-icons-3d-tilt" id="tribunal-icons-3d-tilt">A balança está em equilíbrio — nenhum relato ainda.</p>
           <div class="tribunal-sync" id="tribunal-sync">
             <p class="tribunal-sync-status" id="tribunal-sync-status" aria-live="polite">Só neste aparelho — entre na conta para sincronizar</p>
             <button class="subtle-button" id="tribunal-sync-now" type="button">Sincronizar agora</button>
@@ -556,6 +550,7 @@
                 <button class="subtle-button" id="tribunal-law-add-article" type="button">＋ Adicionar artigo</button>
               </div>
               <label>Liga-se a qual lei? (opcional)<select id="tribunal-law-link"><option value="">Não se liga a nenhuma lei</option></select></label>
+              <label class="tribunal-law-maintenance-check"><input id="tribunal-law-maintenance" type="checkbox"> Lei incompleta — em manutenção (continua valendo normalmente, só falta completar as informações)</label>
               <p class="bemestar-card-note">A lei nasce como proposta: depois, cada poder vota em um dia — Dia 1 Religião, Dia 2 Ciência, Dia 3 História — cada um com o motivo escrito. Vale a maioria: 2 a 1 aprova, e o empate não aprova. Se não passar, ela volta como rascunho para você ajustar.</p>
               <div class="bemestar-form-actions"><button class="primary-button" type="submit">Propor lei</button></div>
             </form>
@@ -943,7 +938,6 @@
     <script src="pernambuco-question-bank.js"></script>
     <script src="study-lessons.js"></script>
     <script src="tribunal-historia-bebida.js"></script>
-    <script src="tribunal-icons-3d.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
