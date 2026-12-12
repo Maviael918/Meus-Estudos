@@ -303,11 +303,13 @@
    rascunho de lei e os 3 poderes. Tudo com toque mínimo de 48px. */
 .tribunal-law-quota,
 .tribunal-law-pending,
-.tribunal-law-history {
+.tribunal-law-history,
+.tribunal-law-lock {
   color: #66736a !important;
 }
 
-.tribunal-law-pending {
+.tribunal-law-pending,
+.tribunal-law-lock {
   font-weight: 700;
 }
 
@@ -345,10 +347,33 @@
 }
 
 .tribunal-accusation-toggle,
-.tribunal-law-edit-toggle {
+.tribunal-law-edit-toggle,
+.tribunal-law-modal-toggle,
+.tribunal-law-review-toggle {
   min-height: 48px;
   margin-top: 8px;
   margin-right: 6px;
+}
+
+/* Fase 33 — modal "Ver descrição" da lei: texto à esquerda, seções com
+   título dourado e linhas legíveis no celular. O fundo e as cores do
+   tema escuro ficam em tema-escuro.css. */
+.tribunal-law-modal-card {
+  text-align: left;
+}
+
+.tribunal-law-modal-heading {
+  margin: 16px 0 4px;
+  color: #8a6d1b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tribunal-law-modal-line {
+  margin: 4px 0;
+  color: #4c4a33;
+  font-size: 13px;
+  line-height: 1.55;
 }
 
 .tribunal-law-articles-box {

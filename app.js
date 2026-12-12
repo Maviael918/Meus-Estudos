@@ -1938,6 +1938,9 @@ function tribunalDefaultLaws() {
     linkedLawIds: [],
     stance: "negado",
     quotaDosesPerMonth: 1,
+    // Fase 33 — pedidos de revisão da lei (motivo, votos dos 3
+    // poderes e decisão). Lei antiga não tem nenhum.
+    reviewRequests: [],
     // Lei anterior aos 3 poderes: vale como está, sem bloquear nada.
     powers: null
   }];
@@ -2223,6 +2226,7 @@ function tribunalCreateLaw(laws, input, today) {
     number: tribunalNextLawNumber(existing),
     title, text, reason, startDate, endDate, status: "proposta", pendingChange: null,
     articles, linkedLawIds, stance, quotaDosesPerMonth, powers: null,
+    reviewRequests: [],
     approval: { proposedAt, votes: {}, effectiveDate: "" }, history: []
   };
   return { ok: true, law };
@@ -2374,18 +2378,27 @@ function tribunalHearingTodayLine(date, hearings) {
   return `⚖️ Hoje tem audiência do tribunal sobre: ${title || "um caso seu"}.`;
 }
 // Fase 30 — aprovação da lei pelos 3 poderes, em 3 dias, e a trava.
-// Uma lei nova só entra em vigor depois que os 3 poderes aprovam, um
+// Uma lei nova só entra em vigor depois que os 3 poderes votarem, um
 // por dia, nesta ordem: Dia 1 Religião, Dia 2 Ciência, Dia 3 História
 // — cada voto com motivo escrito e em um dia diferente do anterior.
-// Se um poder reprovar, a lei não entra em vigor e volta como
-// rascunho, com o motivo. O mesmo vale para corrigir uma lei em vigor:
-// a correção passa pelos 3 poderes em 3 dias, e enquanto ela está
-// pendente a lei é travada (nada de outra edição) e a versão atual
-// continua valendo. Este processo de 3 dias SUBSTITUI a antiga regra
-// das 24h de reflexão (Fase 9): as 24h não valem mais para leis, nem
-// para criar nem para corrigir. O histórico da lei guarda a proposta,
-// cada voto (poder, decisão, data e motivo) e a data em que passou a
-// valer.
+// O mesmo vale para corrigir uma lei em vigor: a correção passa pelos
+// 3 poderes em 3 dias, e enquanto ela está pendente a lei é travada
+// (nada de outra edição) e a versão atual continua valendo. Este
+// processo de 3 dias SUBSTITUI a antiga regra das 24h de reflexão
+// (Fase 9): as 24h não valem mais para leis, nem para criar nem para
+// corrigir. O histórico da lei guarda a proposta, cada voto (poder,
+// decisão, data e motivo) e a data em que passou a valer.
+// Fase 33 — vale a MAIORIA, não a unanimidade: a lei entra em vigor
+// (ou a correção vale) quando as aprovações superam as reprovações
+// entre os poderes que votaram — 2 a 1 aprova, 1 a 2 reprova. Cada
+// poder pode ainda se abster, sempre com motivo escrito; a abstenção
+// não conta para nenhum lado: 2 a 0 aprova, 1 a 0 aprova, 1 a 1
+// EMPATA e a lei não entra em vigor (a criação volta como rascunho,
+// a correção cai e a lei continua como estava), e 0 a 0 também não
+// aprova. Por isso uma reprovação no Dia 1 não barra mais sozinha:
+// a votação continua até os 3 poderes votarem, e só aí a maioria
+// decide — o voto contrário fica registrado, com o motivo, no
+// histórico da lei.
 const TRIBUNAL_LAW_POWER_ORDER = ["religiao", "ciencia", "historia"];
 function tribunalLawPowerLabel(powerId) {
   const found = TRIBUNAL_LAW_POWERS.find((power) => power.id === powerId);
@@ -2394,9 +2407,7 @@ function tribunalLawPowerLabel(powerId) {
 function tribunalLawNextPower(votes) {
   const cast = votes && typeof votes === "object" ? votes : {};
   for (const powerId of TRIBUNAL_LAW_POWER_ORDER) {
-    const vote = cast[powerId];
-    if (!vote) return powerId;
-    if (vote.decision === "reprovado") return null;
+    if (!cast[powerId]) return powerId;
   }
   return null;
 }
@@ -2404,14 +2415,49 @@ function tribunalLawAllApproved(votes) {
   const cast = votes && typeof votes === "object" ? votes : {};
   return TRIBUNAL_LAW_POWER_ORDER.every((powerId) => cast[powerId] && cast[powerId].decision === "aprovado");
 }
+
+// Fase 33 — apuração da maioria nos 3 poderes. Só decide quando
+// os 3 poderes já votaram: aprovações > reprovações aprova,
+// reprovações > aprovações reprova, e o empate (1 a 1 ou 0 a 0,
+// com abstenções) não aprova. A abstenção não conta para nenhum
+// lado, mas o voto fica registrado com o motivo.
+function tribunalLawVoteTally(votes) {
+  const cast = votes && typeof votes === "object" ? votes : {};
+  let aprovado = 0, reprovado = 0, abstencao = 0, total = 0;
+  for (const powerId of TRIBUNAL_LAW_POWER_ORDER) {
+    const vote = cast[powerId];
+    if (!vote) continue;
+    total += 1;
+    if (vote.decision === "aprovado") aprovado += 1;
+    else if (vote.decision === "reprovado") reprovado += 1;
+    else if (vote.decision === "abstencao") abstencao += 1;
+  }
+  const decided = total === TRIBUNAL_LAW_POWER_ORDER.length;
+  const outcome = !decided ? null : aprovado > reprovado ? "aprovado" : reprovado > aprovado ? "reprovado" : "empatado";
+  return { aprovado, reprovado, abstencao, total, decided, outcome };
+}
+// Fase 33 — como o voto de um poder aparece na tela e no modal.
+function tribunalLawVoteLabel(decision, kind) {
+  if (kind === "revisao") {
+    if (decision === "manter") return "votou manter a lei";
+    if (decision === "abrir-correcao") return "votou abrir correção";
+    if (decision === "abstencao") return "absteve-se";
+    return decision;
+  }
+  if (decision === "aprovado") return "aprovou";
+  if (decision === "reprovado") return "reprovou";
+  if (decision === "abstencao") return "absteve-se";
+  return decision;
+}
 // Um voto por dia: o poder precisa ser o próximo da ordem, o motivo é
 // obrigatório e a data precisa ser depois do dia do voto anterior (o
 // primeiro voto pode ser no mesmo dia da proposta).
-function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate) {
+function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate, validDecisions) {
   const cast = votes && typeof votes === "object" ? votes : {};
   const expected = tribunalLawNextPower(cast);
   if (powerId !== expected) return { ok: false, error: "poder-fora-da-ordem", expected };
-  if (decision !== "aprovado" && decision !== "reprovado") return { ok: false, error: "decisao-invalida" };
+  const allowed = Array.isArray(validDecisions) && validDecisions.length ? validDecisions : ["aprovado", "reprovado", "abstencao"];
+  if (!allowed.includes(decision)) return { ok: false, error: "decisao-invalida" };
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
   if (!cleanReason) return { ok: false, error: "motivo-vazio" };
   if (!tribunalIsValidDate(date)) return { ok: false, error: "data-invalida" };
@@ -2426,10 +2472,12 @@ function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate) {
   }
   return { ok: true, votes: { ...cast, [powerId]: { decision, reason: cleanReason, date } } };
 }
-// Votar a criação de uma lei proposta. Aprovado pelos 3 poderes em 3
-// dias: a lei entra em vigor na data do 3º voto e o histórico registra
-// a proposta, os votos e a data em que passou a valer. Reprovado por
-// qualquer poder: a lei não entra em vigor e volta como rascunho.
+// Votar a criação de uma lei proposta. Os 3 poderes votam em 3 dias,
+// um por dia; só no 3º voto a maioria decide: 2 a 1 a favor entra em
+// vigor na data do 3º voto e o histórico registra a proposta, os
+// votos (inclusive o contrário, com o motivo) e a data em que passou
+// a valer. Maioria contra ou empate: a lei não entra em vigor e volta
+// como rascunho, com os votos e o motivo.
 function tribunalApproveLawCreation(law, powerId, decision, reason, date) {
   if (!law || typeof law !== "object" || law.status !== "proposta") return { ok: false, error: "lei-nao-proposta" };
   const approval = law.approval && typeof law.approval === "object" ? law.approval : { proposedAt: "", votes: {}, effectiveDate: "" };
@@ -2437,26 +2485,33 @@ function tribunalApproveLawCreation(law, powerId, decision, reason, date) {
   const voted = tribunalLawVote(approval.votes, powerId, decision, reason, date, proposalDate);
   if (!voted.ok) return voted;
   const votes = voted.votes;
-  if (decision === "reprovado") {
-    const draft = {
-      id: tribunalUid(), title: law.title, reason: law.reason, startDate: law.startDate, endDate: law.endDate,
-      stance: law.stance, articles: law.articles, linkedLawIds: law.linkedLawIds, quotaDosesPerMonth: law.quotaDosesPerMonth,
-      votes, rejectedPower: powerId, rejectedReason: votes[powerId].reason, createdAt: new Date().toISOString()
-    };
-    return { ok: true, outcome: "reprovado", law: null, draft };
+  const tally = tribunalLawVoteTally(votes);
+  if (!tally.decided) {
+    return { ok: true, outcome: "aguardando", law: { ...law, approval: { proposedAt: approval.proposedAt, votes, effectiveDate: "" } } };
   }
-  if (tribunalLawAllApproved(votes)) {
+  if (tally.outcome === "aprovado") {
     const history = Array.isArray(law.history) ? [...law.history] : [];
-    history.push({ requestedAt: approval.proposedAt, requestedBy: "você", reason: "Lei criada — aprovada por Religião, Ciência e História.", appliedAt: new Date(`${date}T12:00:00Z`).toISOString(), patch: { title: law.title, articles: law.articles, quotaDosesPerMonth: law.quotaDosesPerMonth, stance: law.stance, linkedLawIds: law.linkedLawIds }, votes, effectiveDate: date, outcome: "aprovado", decidedAt: new Date(`${date}T12:00:00Z`).toISOString() });
+    const score = `${tally.aprovado} a ${tally.reprovado}${tally.abstencao ? `, ${tally.abstencao} ${tally.abstencao === 1 ? "abstenção" : "abstenções"}` : ""}`;
+    history.push({ requestedAt: approval.proposedAt, requestedBy: "você", reason: `Lei criada — aprovada por maioria (${score}) pelos 3 poderes.`, appliedAt: new Date(`${date}T12:00:00Z`).toISOString(), patch: { title: law.title, articles: law.articles, quotaDosesPerMonth: law.quotaDosesPerMonth, stance: law.stance, linkedLawIds: law.linkedLawIds }, votes, effectiveDate: date, outcome: "aprovado", decidedAt: new Date(`${date}T12:00:00Z`).toISOString() });
     return { ok: true, outcome: "aprovado", law: { ...law, status: "ativa", approval: { proposedAt: approval.proposedAt, votes, effectiveDate: date }, history } };
   }
-  return { ok: true, outcome: "aguardando", law: { ...law, approval: { proposedAt: approval.proposedAt, votes, effectiveDate: "" } } };
+  const rejectedPower = TRIBUNAL_LAW_POWER_ORDER.filter((id) => votes[id] && votes[id].decision === "reprovado").pop() || "";
+  const rejectedReason = tally.outcome === "empatado"
+    ? `Empate ${tally.aprovado} a ${tally.reprovado}${tally.abstencao ? `, com ${tally.abstencao} ${tally.abstencao === 1 ? "abstenção" : "abstenções"}` : ""} entre os 3 poderes — a lei não entrou em vigor.`
+    : votes[rejectedPower].reason;
+  const draft = {
+    id: tribunalUid(), title: law.title, reason: law.reason, startDate: law.startDate, endDate: law.endDate,
+    stance: law.stance, articles: law.articles, linkedLawIds: law.linkedLawIds, quotaDosesPerMonth: law.quotaDosesPerMonth,
+    votes, outcome: tally.outcome, rejectedPower, rejectedReason, createdAt: new Date().toISOString()
+  };
+  return { ok: true, outcome: tally.outcome, law: null, draft };
 }
 // Votar a correção de uma lei em vigor. Enquanto a correção está
-// pendente, a versão atual continua valendo. Aprovada pelos 3 poderes
-// em 3 dias: a correção vale e entra no histórico. Reprovada: a
-// correção cai, a lei continua como estava e a reprovação fica no
-// histórico.
+// pendente, a versão atual continua valendo. Só no 3º voto a
+// maioria decide: 2 a 1 a favor e a correção vale e entra no
+// histórico; maioria contra ou empate e a correção cai, a lei
+// continua como estava e a decisão fica no histórico, com os votos
+// e os motivos — inclusive o voto contrário.
 function tribunalApproveLawChange(law, powerId, decision, reason, date) {
   if (!law || typeof law !== "object" || !law.pendingChange || typeof law.pendingChange !== "object") return { ok: false, error: "sem-correcao-pendente" };
   const pending = law.pendingChange;
@@ -2464,12 +2519,12 @@ function tribunalApproveLawChange(law, powerId, decision, reason, date) {
   const voted = tribunalLawVote(pending.votes, powerId, decision, reason, date, proposalDate);
   if (!voted.ok) return voted;
   const votes = voted.votes;
+  const tally = tribunalLawVoteTally(votes);
   const history = Array.isArray(law.history) ? [...law.history] : [];
-  if (decision === "reprovado") {
-    history.push({ requestedAt: pending.requestedAt, requestedBy: typeof pending.requestedBy === "string" ? pending.requestedBy : "você", reason: `Correção reprovada por ${tribunalLawPowerLabel(powerId)}: "${votes[powerId].reason}"`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: "reprovado", decidedAt: new Date(`${date}T12:00:00Z`).toISOString() });
-    return { ok: true, outcome: "reprovado", law: { ...law, pendingChange: null, history } };
+  if (!tally.decided) {
+    return { ok: true, outcome: "aguardando", law: { ...law, pendingChange: { ...pending, votes } } };
   }
-  if (tribunalLawAllApproved(votes)) {
+  if (tally.outcome === "aprovado") {
     const updated = { ...law, ...pending.patch, pendingChange: null };
     if (Array.isArray(pending.patch.articles) && pending.patch.articles.length) {
       updated.text = pending.patch.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280);
@@ -2478,7 +2533,47 @@ function tribunalApproveLawChange(law, powerId, decision, reason, date) {
     updated.history = history;
     return { ok: true, outcome: "aprovado", law: updated };
   }
-  return { ok: true, outcome: "aguardando", law: { ...law, pendingChange: { ...pending, votes } } };
+  const score = `${tally.aprovado} a ${tally.reprovado}${tally.abstencao ? `, ${tally.abstencao} ${tally.abstencao === 1 ? "abstenção" : "abstenções"}` : ""}`;
+  const dissent = TRIBUNAL_LAW_POWER_ORDER.filter((id) => votes[id] && votes[id].decision === "reprovado").map((id) => `${tribunalLawPowerLabel(id)}: "${votes[id].reason}"`).join("; ");
+  const failReason = tally.outcome === "empatado"
+    ? `Correção empatada ${score} entre os 3 poderes — a correção cai e a lei continua como estava.`
+    : `Correção reprovada por maioria (${score}): ${dissent}`;
+  history.push({ requestedAt: pending.requestedAt, requestedBy: typeof pending.requestedBy === "string" ? pending.requestedBy : "você", reason: failReason, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: tally.outcome, decidedAt: new Date(`${date}T12:00:00Z`).toISOString() });
+  return { ok: true, outcome: tally.outcome, law: { ...law, pendingChange: null, history } };
+}
+// Fase 40 — trava de 30 dias para alterar lei (pedido dele em
+// 2026-12-12: "A lei não pode ser alterada antes de 30 dias"). Uma
+// lei em vigor não pode ser alterada antes de 30 dias contados da
+// data em que entrou em vigor ou da última correção aprovada, o que
+// for mais recente — ele não desfaz no impulso o que o eu calmo
+// escreveu. Correção reprovada ou empatada NÃO reinicia a trava,
+// porque a lei não mudou. Criar lei nova não muda: continua os 3
+// poderes em 3 dias. Pedir revisão continua permitido durante a
+// trava — mas se a revisão abrir correção, a correção só pode ser
+// proposta depois que a trava vencer. A data em que a lei entrou em
+// vigor é a mais recente entre o início da vigência (startDate), a
+// aprovação da criação (approval.effectiveDate) e cada correção
+// aprovada no histórico (history com outcome "aprovado").
+const TRIBUNAL_LAW_CHANGE_LOCK_DAYS = 30;
+function tribunalLawChangeLock(law, today) {
+  if (!law || typeof law !== "object" || law.status !== "ativa" || !tribunalIsValidDate(today)) return null;
+  const dates = [];
+  if (tribunalIsValidDate(law.startDate)) dates.push(law.startDate);
+  const approval = law.approval && typeof law.approval === "object" ? law.approval : null;
+  if (approval && tribunalIsValidDate(approval.effectiveDate)) dates.push(approval.effectiveDate);
+  for (const entry of Array.isArray(law.history) ? law.history : []) {
+    if (entry && entry.outcome === "aprovado" && tribunalIsValidDate(entry.effectiveDate)) dates.push(entry.effectiveDate);
+  }
+  if (!dates.length) return null;
+  const baseDate = dates.sort().pop();
+  const unlockDate = new Date(Date.parse(`${baseDate}T12:00:00Z`) + TRIBUNAL_LAW_CHANGE_LOCK_DAYS * 86400000).toISOString().slice(0, 10);
+  const daysLeft = Math.max(0, Math.round((Date.parse(`${unlockDate}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000));
+  return { locked: today < unlockDate, baseDate, unlockDate, daysLeft };
+}
+// Fase 40 — a frase da trava, igual na lista de leis e no modal.
+function tribunalLawChangeLockLine(lock) {
+  if (!lock || !lock.locked) return "";
+  return `🔒 Trava de 30 dias: esta lei só pode ser alterada a partir de ${tribunalFormatDate(lock.unlockDate)}${lock.daysLeft === 1 ? " (falta 1 dia)" : ` (faltam ${lock.daysLeft} dias)`}.`;
 }
 // Fase 15 — mudar a lei agora exige um motivo escrito. O pedido guarda
 // o motivo, quem pediu ("você", sem nenhum dado de outra pessoa) e
@@ -2486,11 +2581,15 @@ function tribunalApproveLawChange(law, powerId, decision, reason, date) {
 // a correção só vale depois que Religião, Ciência e História
 // aprovarem, um por dia. Enquanto o pedido está pendente, a lei é
 // travada (novo pedido é recusado) e a versão atual continua valendo.
-function tribunalRequestLawChange(law, patch, now, reason) {
+// Fase 40 — durante a trava de 30 dias o pedido nem abre.
+function tribunalRequestLawChange(law, patch, now, reason, today) {
   if (!law || typeof law !== "object") return null;
   if (law.status === "proposta") return null;
   if (law.pendingChange) return null;
   const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const requestDate = tribunalIsValidDate(today) ? today : requestedAt.slice(0, 10);
+  const lock = tribunalLawChangeLock(law, requestDate);
+  if (lock && lock.locked) return null;
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
   if (!cleanReason) return null;
   const cleanPatch = {};
@@ -2504,6 +2603,97 @@ function tribunalRequestLawChange(law, patch, now, reason) {
   if (patch.quotaDosesPerMonth === null || (Number.isSafeInteger(patch.quotaDosesPerMonth) && patch.quotaDosesPerMonth >= 0)) cleanPatch.quotaDosesPerMonth = patch.quotaDosesPerMonth;
   if (!Object.keys(cleanPatch).length) return null;
   return { ...law, pendingChange: { patch: cleanPatch, requestedAt, reason: cleanReason, requestedBy: "você", votes: {} } };
+}
+
+// Fase 33 — pedir revisão da lei: cada lei em vigor ganha um botão
+// "Pedir revisão" com motivo escrito. O pedido fica registrado na lei
+// (reviewRequests[]) e vai para os 3 poderes decidirem em 3 dias, um
+// voto por dia, na mesma ordem: cada poder vota "manter" ou
+// "abrir correção", sempre com motivo escrito, e pode se abster (a
+// abstenção não conta para nenhum lado). A maioria decide: se for
+// abrir correção, a lei entra no fluxo de correção que já existe —
+// a mudança passa pelos 3 poderes em 3 dias, com a lei travada
+// enquanto isso; se for manter, a revisão fecha como "mantida", com
+// os motivos registrados. Empate mantém a lei e fecha a revisão como
+// "empatada". Enquanto a revisão está pendente, a lei é travada:
+// nem correção, nem outra revisão.
+function tribunalLawReviewOpen(law) {
+  const list = law && Array.isArray(law.reviewRequests) ? law.reviewRequests : [];
+  return list.find((entry) => entry && entry.status === "aguardando") || null;
+}
+function tribunalRequestLawReview(law, reason, now) {
+  if (!law || typeof law !== "object") return null;
+  if (law.status !== "ativa") return null;
+  if (law.pendingChange) return null;
+  if (tribunalLawReviewOpen(law)) return null;
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  if (!cleanReason) return null;
+  const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const review = {
+    id: `revisao-${tribunalUid()}`, reason: cleanReason, requestedAt, requestedBy: "você",
+    status: "aguardando", votes: {}, decidedAt: "", outcome: ""
+  };
+  const list = Array.isArray(law.reviewRequests) ? [...law.reviewRequests, review] : [review];
+  return { ...law, reviewRequests: list };
+}
+function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date) {
+  if (!law || typeof law !== "object" || typeof reviewId !== "string") return { ok: false, error: "revisao-invalida" };
+  const list = Array.isArray(law.reviewRequests) ? law.reviewRequests : [];
+  const index = list.findIndex((entry) => entry && entry.id === reviewId);
+  if (index < 0) return { ok: false, error: "revisao-invalida" };
+  const review = list[index];
+  if (review.status !== "aguardando") return { ok: false, error: "revisao-ja-decidida" };
+  const proposalDate = typeof review.requestedAt === "string" ? review.requestedAt.slice(0, 10) : "";
+  const voted = tribunalLawVote(review.votes, powerId, decision, reason, date, proposalDate, ["manter", "abrir-correcao", "abstencao"]);
+  if (!voted.ok) return voted;
+  const votes = voted.votes;
+  let manter = 0, abrir = 0, total = 0;
+  for (const id of TRIBUNAL_LAW_POWER_ORDER) {
+    const vote = votes[id];
+    if (!vote) continue;
+    total += 1;
+    if (vote.decision === "manter") manter += 1;
+    else if (vote.decision === "abrir-correcao") abrir += 1;
+  }
+  const next = [...list];
+  if (total < TRIBUNAL_LAW_POWER_ORDER.length) {
+    next[index] = { ...review, votes };
+    return { ok: true, outcome: "aguardando", law: { ...law, reviewRequests: next } };
+  }
+  const outcome = manter > abrir ? "mantida" : abrir > manter ? "abrir-correcao" : "empatada";
+  next[index] = { ...review, votes, status: outcome, outcome, decidedAt: new Date(`${date}T12:00:00Z`).toISOString() };
+  return { ok: true, outcome, law: { ...law, reviewRequests: next } };
+}
+// Fase 33 — dados completos da lei para o modal "Ver descrição":
+// título, número, artigos, cota, leis ligadas, status, os votos dos
+// 3 poderes com os motivos, as acusações ligadas e as revisões.
+// Função pura, sem tocar na tela: a tela é montada por
+// openTribunalLawModal, que usa estes dados.
+function tribunalLawModalData(law, laws, accusations, today) {
+  if (!law || typeof law !== "object") return null;
+  const all = Array.isArray(laws) ? laws : [];
+  const linked = (Array.isArray(law.linkedLawIds) ? law.linkedLawIds : []).map((id) => {
+    const found = all.find((entry) => entry && entry.id === id);
+    return found ? { id: found.id, title: found.title, number: found.number } : null;
+  }).filter(Boolean);
+  const status = tribunalLawStatus(law, today);
+  const statusLabel = status === "ativa" ? "Em vigor" : status === "proposta" ? "Proposta — aguardando os 3 poderes" : status === "expirada" ? "Vencida" : "Ainda não começou";
+  const creationVotes = law.approval && typeof law.approval === "object" ? law.approval.votes || {} : {};
+  const changeVotes = law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {};
+  return {
+    id: law.id, number: law.number, title: law.title, text: law.text, reason: law.reason,
+    startDate: law.startDate, endDate: law.endDate, status, statusLabel,
+    stance: law.stance, stanceLabel: tribunalLawStanceLabel(law.stance),
+    articles: (Array.isArray(law.articles) ? law.articles : []).map((article) => ({ number: article.number, text: article.text })),
+    quotaDosesPerMonth: law.quotaDosesPerMonth, linkedLaws: linked,
+    // Fase 40 — trava de 30 dias: até quando a lei não pode ser
+    // alterada (null para proposta ou lei sem data de vigência).
+    changeLock: tribunalLawChangeLock(law, today),
+    creationVotes, changeVotes,
+    history: (Array.isArray(law.history) ? law.history : []).map((entry) => ({ requestedAt: entry.requestedAt, reason: entry.reason, outcome: entry.outcome, effectiveDate: entry.effectiveDate, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
+    accusations: (Array.isArray(accusations) ? accusations : []).filter((entry) => entry && entry.lawId === law.id).map((entry) => ({ id: entry.id, date: entry.date, what: entry.what, outcome: entry.outcome, measureTitle: entry.measureTitle, dueDate: entry.dueDate })),
+    reviewRequests: (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} }))
+  };
 }
 // Fase 15 — Tribunal justo: ninguém é 100% o próprio juiz. O veredito
 // passa por uma banca de 3 (juiz, psicólogo e consultor de finanças),
@@ -3315,7 +3505,7 @@ function normalizeTribunalData(value) {
     id: cleanId(item), number: Number.isSafeInteger(item.number) && item.number >= 1 ? item.number : index + 1, title: cleanText(item.title, 80) || "Lei", text: cleanText(item.text, 280), reason: cleanText(item.reason, 140),
     startDate: item.startDate, endDate: item.endDate, status: ["ativa", "expirada", "proposta"].includes(item.status) ? item.status : "ativa",
     pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt, reason: cleanText(item.pendingChange.reason, 280), requestedBy: typeof item.pendingChange.requestedBy === "string" ? item.pendingChange.requestedBy.slice(0, 80) : "você", votes: cleanLawVotes(item.pendingChange.votes) } : null,
-    history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
+    history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado", "empatado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
     // Fase 30 — artigos, ligação entre leis, postura, os 3 poderes e a
     // aprovação em 3 dias. Lei antiga não tem esses campos: vira 1
     // artigo com o texto da lei, sem ligação, e os poderes ficam null
@@ -3330,7 +3520,11 @@ function normalizeTribunalData(value) {
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id && id !== item.id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : (item.id === TRIBUNAL_ALCOHOL_LAW_ID ? "negado" : "condicoes"),
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
-    powers: item.powers && typeof item.powers === "object" && TRIBUNAL_LAW_POWERS.every((power) => item.powers[power.id] && typeof item.powers[power.id] === "object") ? Object.fromEntries(TRIBUNAL_LAW_POWERS.map((power) => [power.id, { approved: item.powers[power.id].approved === true, reason: cleanText(item.powers[power.id].reason, 280) }])) : null
+    powers: item.powers && typeof item.powers === "object" && TRIBUNAL_LAW_POWERS.every((power) => item.powers[power.id] && typeof item.powers[power.id] === "object") ? Object.fromEntries(TRIBUNAL_LAW_POWERS.map((power) => [power.id, { approved: item.powers[power.id].approved === true, reason: cleanText(item.powers[power.id].reason, 280) }])) : null,
+    // Fase 33 — pedidos de revisão da lei: motivo, quem pediu, quando,
+    // status (aguardando, mantida, abrir-correcao ou empatada) e os
+    // votos dos 3 poderes (manter, abrir correção ou abster-se).
+    reviewRequests: Array.isArray(item.reviewRequests) ? item.reviewRequests.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", status: ["aguardando", "mantida", "abrir-correcao", "empatada"].includes(entry.status) ? entry.status : "aguardando", votes: cleanLawReviewVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["mantida", "abrir-correcao", "empatada"].includes(entry.outcome) ? entry.outcome : "" })) : []
   })) : [];
   // Fase 30 — votos dos 3 poderes: cada voto tem decisão, motivo
   // escrito e data (um poder por dia, em 3 dias).
@@ -3339,7 +3533,20 @@ function normalizeTribunalData(value) {
     const clean = {};
     for (const power of TRIBUNAL_LAW_POWERS) {
       const vote = safe[power.id];
-      if (vote && typeof vote === "object" && (vote.decision === "aprovado" || vote.decision === "reprovado")) {
+      if (vote && typeof vote === "object" && (vote.decision === "aprovado" || vote.decision === "reprovado" || vote.decision === "abstencao")) {
+        clean[power.id] = { decision: vote.decision, reason: cleanText(vote.reason, 280), date: isDate(vote.date) ? vote.date : "" };
+      }
+    }
+    return clean;
+  }
+  // Fase 33 — votos da revisão: cada poder vota manter, abrir
+  // correção ou abster-se, sempre com motivo escrito e data.
+  function cleanLawReviewVotes(votes) {
+    const safe = votes && typeof votes === "object" ? votes : {};
+    const clean = {};
+    for (const power of TRIBUNAL_LAW_POWERS) {
+      const vote = safe[power.id];
+      if (vote && typeof vote === "object" && (vote.decision === "manter" || vote.decision === "abrir-correcao" || vote.decision === "abstencao")) {
         clean[power.id] = { decision: vote.decision, reason: cleanText(vote.reason, 280), date: isDate(vote.date) ? vote.date : "" };
       }
     }
@@ -3416,6 +3623,7 @@ function normalizeTribunalData(value) {
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : "condicoes",
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
     votes: cleanLawVotes(item.votes),
+    outcome: ["reprovado", "empatado"].includes(item.outcome) ? item.outcome : "reprovado",
     rejectedPower: TRIBUNAL_LAW_POWERS.some((power) => power.id === item.rejectedPower) ? item.rejectedPower : "",
     rejectedReason: cleanText(item.rejectedReason, 280),
     createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : ""
@@ -3852,6 +4060,84 @@ function openQuickCheckin() {
 }
 function closeQuickCheckin() {
   const modal = byId("quick-checkin-modal");
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+// Fase 33 — modal "Ver descrição" da lei: abre sob demanda, com a
+// descrição completa (título, número, artigos, cota, leis ligadas,
+// status, votos dos 3 poderes com os motivos, acusações e revisões).
+// Segue o mesmo padrão dos outros modais do app (hidden +
+// aria-hidden, fecha no × ou tocando fora). Nada muda na tela
+// principal: o botão só abre o modal.
+function openTribunalLawModal(law) {
+  const modal = byId("tribunal-law-modal");
+  const body = byId("tribunal-law-modal-body");
+  if (!modal || !body || !law) return;
+  const data = tribunalLawModalData(law, tribunalData.laws, tribunalData.accusations, studyDateValue());
+  if (!data) return;
+  byId("tribunal-law-modal-title").textContent = `${tribunalLawNumberLabel(data.number)} — ${data.title}`;
+  body.replaceChildren();
+  const addSection = (heading, lines) => {
+    if (!lines.length) return;
+    const title = document.createElement("h4");
+    title.className = "tribunal-law-modal-heading";
+    title.textContent = heading;
+    body.append(title);
+    for (const line of lines) {
+      const item = document.createElement("p");
+      item.className = "tribunal-law-modal-line";
+      item.textContent = line;
+      body.append(item);
+    }
+  };
+  addSection("Descrição", [
+    `Status: ${data.statusLabel}.`,
+    `${data.reason}`,
+    `Vale de ${tribunalFormatDate(data.startDate)} até ${tribunalFormatDate(data.endDate)}.`,
+    `Postura: ${data.stanceLabel}.`
+  ].filter((line) => line && line !== ""));
+  addSection("Artigos", data.articles.map((article) => `Art. ${article.number}º — ${article.text}`));
+  addSection("Cota", [data.quotaDosesPerMonth === null ? "Cota: não definida — vale zero até você ajustar." : `Cota: ${data.quotaDosesPerMonth} ${data.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.`]);
+  // Fase 40 — trava de 30 dias no modal: até quando a lei não pode
+  // ser alterada; vencida a trava, a correção volta a ser possível
+  // (passando pelos 3 poderes, um por dia, em 3 dias).
+  if (data.changeLock) {
+    addSection("Trava de alteração", [data.changeLock.locked
+      ? tribunalLawChangeLockLine(data.changeLock)
+      : `Trava de 30 dias vencida em ${tribunalFormatDate(data.changeLock.unlockDate)} — a lei pode ser alterada (a correção passa pelos 3 poderes, um por dia, em 3 dias).`]);
+  }
+  addSection("Leis ligadas", data.linkedLaws.map((linked) => `${tribunalLawNumberLabel(linked.number)} — ${linked.title}`));
+  const voteLines = (votes, kind) => TRIBUNAL_LAW_POWER_ORDER.map((powerId) => {
+    const vote = votes[powerId];
+    if (!vote) return null;
+    return `${tribunalLawPowerLabel(powerId)}: ${tribunalLawVoteLabel(vote.decision, kind)} em ${tribunalFormatDate(vote.date)} — "${vote.reason}"`;
+  }).filter(Boolean);
+  addSection("Votos dos 3 poderes — criação", voteLines(data.creationVotes, "criacao"));
+  addSection("Votos dos 3 poderes — correção em andamento", voteLines(data.changeVotes, "correcao"));
+  const historyLines = data.history.map((entry) => {
+    const outcome = entry.outcome === "aprovado" ? "aprovada" : entry.outcome === "reprovado" ? "reprovada" : entry.outcome === "empatado" ? "empatada" : entry.outcome;
+    const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : entry.appliedAt ? tribunalFormatDate(entry.appliedAt.slice(0, 10)) : "";
+    const kind = typeof entry.reason === "string" && entry.reason.indexOf("Lei criada") === 0 ? "Lei criada" : "Correção";
+    return `${kind} ${outcome}${when ? ` em ${when}` : ""}${entry.reason ? ` — "${entry.reason}"` : "."}`;
+  });
+  addSection("Histórico de correções", historyLines);
+  const accusationLines = data.accusations.map((entry) => `${tribunalFormatDate(entry.date)}: "${entry.what}" (${TRIBUNAL_REPORT_OUTCOME_LABELS[entry.outcome] || entry.outcome}) · medida: ${entry.measureTitle}${entry.dueDate ? ` até ${tribunalFormatDate(entry.dueDate)}` : ""}.`);
+  addSection("Acusações ligadas a esta lei", accusationLines);
+  const reviewLines = data.reviewRequests.map((entry) => {
+    const status = entry.status === "aguardando" ? "aguardando os 3 poderes" : entry.status === "mantida" ? "mantida" : entry.status === "abrir-correcao" ? "abriu correção" : "empatada — lei mantida";
+    const decided = entry.decidedAt ? ` em ${tribunalFormatDate(entry.decidedAt.slice(0, 10))}` : "";
+    const votes = voteLines(entry.votes, "revisao");
+    return `${tribunalFormatDate(entry.requestedAt.slice(0, 10))}: "${entry.reason}" — ${status}${decided}${votes.length ? ` — ${votes.join("; ")}` : ""}.`;
+  });
+  addSection("Revisões pedidas", reviewLines);
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+  modal.querySelector(".modal-close")?.focus();
+}
+function closeTribunalLawModal() {
+  const modal = byId("tribunal-law-modal");
+  if (!modal) return;
   modal.classList.add("hidden");
   modal.setAttribute("aria-hidden", "true");
 }
@@ -7163,10 +7449,22 @@ function renderTribunalHearings(today) {
 // poder — um por dia, em 3 dias. kind é "criacao" (lei proposta) ou
 // "correcao" (correção de uma lei em vigor, com a lei travada e a
 // versão atual valendo até a aprovação).
+// Fase 30 — a caixa de votação dos 3 poderes: mostra os votos já
+// dados (poder, decisão, data e motivo) e o formulário do próximo
+// poder — um por dia, em 3 dias. kind é "criacao" (lei proposta) ou
+// "correcao" (correção de uma lei em vigor, com a lei travada e a
+// versão atual valendo até a aprovação). Fase 33 — kind "revisao"
+// vota o pedido de revisão da lei (manter ou abrir correção), e
+// todos os kinds agora têm 3 opções: aprovar/manter, reprovar/
+// abrir correção e abster-se — sempre com motivo escrito. Vale a
+// maioria: 2 a 1 decide, e o empate não aprova.
 function tribunalLawVoteBox(law, kind, today) {
+  const openReview = kind === "revisao" ? tribunalLawReviewOpen(law) : null;
   const votes = kind === "criacao"
     ? (law.approval && typeof law.approval === "object" ? law.approval.votes || {} : {})
-    : (law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {});
+    : kind === "revisao"
+      ? (openReview ? openReview.votes || {} : {})
+      : (law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {});
   const box = document.createElement("div");
   box.className = "tribunal-law-votes";
   const nextPower = tribunalLawNextPower(votes);
@@ -7175,7 +7473,7 @@ function tribunalLawVoteBox(law, kind, today) {
     if (!vote) continue;
     const line = document.createElement("p");
     line.className = "tribunal-law-vote";
-    line.textContent = `${power.label}: ${vote.decision === "aprovado" ? "aprovou" : "reprovou"} em ${tribunalFormatDate(vote.date)} — "${vote.reason}"`;
+    line.textContent = `${power.label}: ${tribunalLawVoteLabel(vote.decision, kind)} em ${tribunalFormatDate(vote.date)} — "${vote.reason}"`;
     box.append(line);
   }
   if (!nextPower) return box;
@@ -7185,12 +7483,17 @@ function tribunalLawVoteBox(law, kind, today) {
   form.className = "tribunal-report-box";
   const label = document.createElement("p");
   label.className = "tribunal-report-outcome-label";
-  label.textContent = `Dia ${day} — ${next.label} vota hoje: ${next.question}`;
+  label.textContent = kind === "revisao"
+    ? `Dia ${day} — ${next.label} vota hoje: manter a lei como está ou abrir uma correção?`
+    : `Dia ${day} — ${next.label} vota hoje: ${next.question}`;
   const decisionRow = document.createElement("div");
   decisionRow.className = "tribunal-report-outcomes";
   let decision = "";
   const decisionButtons = [];
-  for (const [value, text] of [["aprovado", "Aprovar"], ["reprovado", "Reprovar"]]) {
+  const options = kind === "revisao"
+    ? [["manter", "Manter"], ["abrir-correcao", "Abrir correção"], ["abstencao", "Abster-se"]]
+    : [["aprovado", "Aprovar"], ["reprovado", "Reprovar"], ["abstencao", "Abster-se"]];
+  for (const [value, text] of options) {
     const chip = document.createElement("button");
     chip.className = "tribunal-report-chip";
     chip.type = "button";
@@ -7209,10 +7512,14 @@ function tribunalLawVoteBox(law, kind, today) {
   const reasonInput = document.createElement("textarea");
   reasonInput.maxLength = 280;
   reasonInput.rows = 2;
-  reasonInput.placeholder = "Escreva por que este poder aprova ou reprova.";
+  reasonInput.placeholder = kind === "revisao"
+    ? "Escreva por que este poder mantém a lei, abre correção ou se abstém."
+    : "Escreva por que este poder aprova, reprova ou se abstém.";
   const note = document.createElement("p");
   note.className = "tribunal-report-note";
-  note.textContent = "Um poder por dia: o próximo poder só vota amanhã. Se reprovar, a lei volta como rascunho.";
+  note.textContent = kind === "revisao"
+    ? "Um poder por dia: o próximo poder só vota amanhã. Vale a maioria — se a maioria votar abrir correção, a lei entra na correção; empate mantém a lei."
+    : "Um poder por dia: o próximo poder só vota amanhã. Vale a maioria: 2 a 1 decide, e o empate não aprova.";
   const save = document.createElement("button");
   save.className = "subtle-button";
   save.type = "submit";
@@ -7222,36 +7529,57 @@ function tribunalLawVoteBox(law, kind, today) {
     event.preventDefault();
     const result = kind === "criacao"
       ? tribunalApproveLawCreation(law, nextPower, decision, reasonInput.value, today)
-      : tribunalApproveLawChange(law, nextPower, decision, reasonInput.value, today);
+      : kind === "revisao"
+        ? tribunalVoteLawReview(law, openReview ? openReview.id : "", nextPower, decision, reasonInput.value, today)
+        : tribunalApproveLawChange(law, nextPower, decision, reasonInput.value, today);
     if (!result.ok) {
       const messages = {
         "poder-fora-da-ordem": "Este poder não é o próximo a votar.",
-        "decisao-invalida": "Escolha aprovar ou reprovar.",
+        "decisao-invalida": kind === "revisao" ? "Escolha manter, abrir correção ou abster-se." : "Escolha aprovar, reprovar ou abster-se.",
         "motivo-vazio": "Escreva o motivo do voto.",
         "mesmo-dia": "Cada poder vota em um dia: o próximo poder só vota amanhã.",
         "data-invalida": "A data de hoje não é válida.",
         "lei-nao-proposta": "Esta lei não é mais uma proposta.",
-        "sem-correcao-pendente": "Não há correção pendente nesta lei."
+        "sem-correcao-pendente": "Não há correção pendente nesta lei.",
+        "revisao-invalida": "Não há revisão pendente nesta lei.",
+        "revisao-ja-decidida": "Esta revisão já foi decidida."
       };
       showToast(messages[result.error] || "Não foi possível registrar o voto.");
       return;
     }
     const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
-    if (result.outcome === "reprovado" && kind === "criacao") {
+    if ((result.outcome === "reprovado" || result.outcome === "empatado") && kind === "criacao") {
       if (index >= 0) tribunalData.laws.splice(index, 1);
       if (result.draft) tribunalData.lawDrafts.push(result.draft);
       saveTribunalData();
       renderTribunal();
-      showToast(`A lei não entra em vigor: ${next.label} reprovou. Ela ficou como rascunho para você ajustar.`);
+      showToast(result.outcome === "empatado"
+        ? "Empate entre os 3 poderes — a lei não entra em vigor. Ela ficou como rascunho para você ajustar."
+        : `A lei não entra em vigor: a maioria reprovou. Ela ficou como rascunho para você ajustar.`);
       return;
     }
     if (index >= 0 && result.law) tribunalData.laws[index] = result.law;
     saveTribunalData();
     renderTribunal();
     if (result.outcome === "aprovado") {
-      showToast(kind === "criacao" ? "Lei aprovada pelos 3 poderes — agora está em vigor." : "Correção aprovada pelos 3 poderes — a lei foi atualizada.", "success");
+      showToast(kind === "criacao" ? "Lei aprovada por maioria — agora está em vigor." : "Correção aprovada por maioria — a lei foi atualizada.", "success");
+    } else if (result.outcome === "mantida") {
+      showToast("A revisão decidiu manter a lei como está.", "success");
+    } else if (result.outcome === "abrir-correcao") {
+      // Fase 40 — se a trava de 30 dias ainda está valendo, a
+      // correção só pode ser proposta depois que ela vencer.
+      const reviewLock = result.law ? tribunalLawChangeLock(result.law, today) : null;
+      showToast(reviewLock && reviewLock.locked
+        ? `A revisão decidiu abrir correção — mas a trava de 30 dias vale até ${tribunalFormatDate(reviewLock.unlockDate)}: a correção só pode ser proposta a partir dessa data.`
+        : "A revisão decidiu abrir correção — edite a lei para propor a mudança. A correção passa pelos 3 poderes, um por dia, em 3 dias.", "success");
+    } else if (result.outcome === "empatada") {
+      showToast("Empate na revisão — a lei continua como está.", "success");
+    } else if (result.outcome === "reprovado") {
+      showToast("A maioria reprovou — a correção cai e a lei continua como estava.", "success");
+    } else if (result.outcome === "empatado") {
+      showToast("Empate entre os 3 poderes — a correção cai e a lei continua como estava.", "success");
     } else {
-      showToast(`Voto registrado: ${next.label} aprovou. O próximo poder vota amanhã.`, "success");
+      showToast(`Voto registrado: ${next.label} ${tribunalLawVoteLabel(decision, kind)}. O próximo poder vota amanhã.`, "success");
     }
   });
   box.append(form);
@@ -7278,13 +7606,21 @@ function renderTribunal() {
     const title = document.createElement("strong");
     title.textContent = `⚖️ ${tribunalLawNumberLabel(law.number)} — ${law.title} · ${status === "ativa" ? "Em vigor" : status === "expirada" ? "Vencida" : status === "proposta" ? "Proposta — aguardando os 3 poderes" : "Ainda não começou"}`;
     item.append(title);
+    // Fase 33 — "Ver descrição": abre o modal com a descrição completa
+    // da lei (artigos, cota, leis ligadas, votos, acusações e revisões).
+    const descriptionButton = document.createElement("button");
+    descriptionButton.className = "subtle-button tribunal-law-modal-toggle";
+    descriptionButton.type = "button";
+    descriptionButton.textContent = "Ver descrição";
+    descriptionButton.addEventListener("click", () => openTribunalLawModal(law));
+    item.append(descriptionButton);
     // Fase 30 — lei proposta: os votos dos 3 poderes, um por dia, em
     // 3 dias. Enquanto não passar, ela não está em vigor.
     if (law.status === "proposta") {
       const proposalLine = document.createElement("p");
       proposalLine.className = "tribunal-law-pending";
       const proposedDate = law.approval && typeof law.approval.proposedAt === "string" ? law.approval.proposedAt.slice(0, 10) : "";
-      proposalLine.textContent = `Proposta${proposedDate ? ` em ${tribunalFormatDate(proposedDate)}` : ""} — entra em vigor só depois que Religião, Ciência e História aprovarem, um por dia, em 3 dias.`;
+      proposalLine.textContent = `Proposta${proposedDate ? ` em ${tribunalFormatDate(proposedDate)}` : ""} — entra em vigor só depois que a maioria dos 3 poderes aprovar, um por dia, em 3 dias.`;
       item.append(proposalLine);
       item.append(tribunalLawVoteBox(law, "criacao", today));
     }
@@ -7294,6 +7630,17 @@ function renderTribunal() {
     quotaLine.className = "tribunal-law-quota";
     quotaLine.textContent = law.quotaDosesPerMonth === null ? "Cota: não definida — vale zero até você ajustar." : `Cota: ${law.quotaDosesPerMonth} ${law.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.`;
     item.append(quotaLine);
+    // Fase 40 — trava de 30 dias: lei em vigor não pode ser alterada
+    // antes de 30 dias da vigência ou da última correção aprovada. A
+    // linha mostra até quando está travada e o formulário de
+    // correção some enquanto isso (pedir revisão continua liberado).
+    const changeLock = tribunalLawChangeLock(law, today);
+    if (changeLock && changeLock.locked) {
+      const lockLine = document.createElement("p");
+      lockLine.className = "tribunal-law-lock";
+      lockLine.textContent = tribunalLawChangeLockLine(changeLock);
+      item.append(lockLine);
+    }
     // Fase 30 — correção pedida e última correção: quem pediu, quando,
     // e o motivo. A correção passa pelos 3 poderes, um por dia, em 3
     // dias — enquanto isso a lei é travada e a versão atual continua
@@ -7305,6 +7652,77 @@ function renderTribunal() {
       pendingLine.textContent = `Correção pedida${requestedDate ? ` em ${tribunalFormatDate(requestedDate)}` : ""} — a lei atual continua valendo enquanto os 3 poderes votam, um por dia, em 3 dias${law.pendingChange.reason ? `: "${law.pendingChange.reason}"` : "."}`;
       item.append(pendingLine);
       item.append(tribunalLawVoteBox(law, "correcao", today));
+    }
+    // Fase 33 — revisão da lei: o pedido com o motivo, a votação dos
+    // 3 poderes (manter ou abrir correção, um por dia, em 3 dias) e a
+    // última revisão decidida. Enquanto a revisão está pendente, a lei
+    // é travada: nem correção, nem outro pedido de revisão.
+    const openReview = tribunalLawReviewOpen(law);
+    if (openReview) {
+      const reviewLine = document.createElement("p");
+      reviewLine.className = "tribunal-law-pending";
+      const reviewDate = typeof openReview.requestedAt === "string" ? openReview.requestedAt.slice(0, 10) : "";
+      reviewLine.textContent = `Revisão pedida${reviewDate ? ` em ${tribunalFormatDate(reviewDate)}` : ""} — os 3 poderes decidem se mantêm a lei ou abrem uma correção, um por dia, em 3 dias${openReview.reason ? `: "${openReview.reason}"` : "."}`;
+      item.append(reviewLine);
+      item.append(tribunalLawVoteBox(law, "revisao", today));
+    }
+    const decidedReviews = (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).filter((entry) => entry && entry.status !== "aguardando");
+    if (decidedReviews.length) {
+      const lastReview = decidedReviews[decidedReviews.length - 1];
+      const reviewHistoryLine = document.createElement("p");
+      reviewHistoryLine.className = "tribunal-law-history";
+      const reviewOutcome = lastReview.status === "mantida" ? "mantida" : lastReview.status === "abrir-correcao" ? "abriu correção" : "empatada — lei mantida";
+      // Fase 40 — revisão que abriu correção durante a trava de 30
+      // dias: a correção só pode ser proposta depois que ela vencer.
+      const reviewLockNote = lastReview.status === "abrir-correcao" && changeLock && changeLock.locked
+        ? ` A correção só pode ser proposta a partir de ${tribunalFormatDate(changeLock.unlockDate)} (trava de 30 dias).`
+        : "";
+      reviewHistoryLine.textContent = `Última revisão: ${reviewOutcome}${lastReview.decidedAt ? ` em ${tribunalFormatDate(lastReview.decidedAt.slice(0, 10))}` : ""}${lastReview.reason ? ` — "${lastReview.reason}"` : "."}${reviewLockNote}`;
+      item.append(reviewHistoryLine);
+    }
+    // Fase 33 — pedir revisão: só para lei em vigor, sem correção
+    // pendente e sem revisão pendente (a lei é travada nos dois casos).
+    if (law.status === "ativa" && !law.pendingChange && !openReview) {
+      const reviewToggle = document.createElement("button");
+      reviewToggle.className = "subtle-button tribunal-law-review-toggle";
+      reviewToggle.type = "button";
+      reviewToggle.textContent = "Pedir revisão";
+      const reviewBox = document.createElement("form");
+      reviewBox.className = "tribunal-report-box hidden";
+      const reviewReasonLabel = document.createElement("label");
+      reviewReasonLabel.textContent = "Por que esta lei precisa ser revisada? (obrigatório)";
+      const reviewReasonInput = document.createElement("textarea");
+      reviewReasonInput.maxLength = 280;
+      reviewReasonInput.rows = 2;
+      reviewReasonInput.placeholder = "Ex.: A cota de 1 vinho por mês não está funcionando para mim.";
+      const reviewNote = document.createElement("p");
+      reviewNote.className = "tribunal-report-note";
+      // Fase 40 — pedir revisão pode durante a trava de 30 dias, mas
+      // a correção que ela abrir só pode ser proposta depois dela.
+      reviewNote.textContent = `Os 3 poderes decidem em 3 dias, um por dia: manter a lei ou abrir uma correção. Enquanto isso, a lei é travada.${changeLock && changeLock.locked ? ` Se a revisão abrir correção, ela só pode ser proposta a partir de ${tribunalFormatDate(changeLock.unlockDate)} (trava de 30 dias).` : ""}`;
+      const reviewSave = document.createElement("button");
+      reviewSave.className = "subtle-button";
+      reviewSave.type = "submit";
+      reviewSave.textContent = "Pedir revisão da lei";
+      reviewBox.append(reviewReasonLabel, reviewReasonInput, reviewNote, reviewSave);
+      reviewBox.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const updated = tribunalRequestLawReview(law, reviewReasonInput.value, new Date());
+        if (!updated) {
+          showToast("Escreva por que a lei precisa ser revisada.");
+          return;
+        }
+        tribunalData.laws[tribunalData.laws.findIndex((entry) => entry.id === law.id)] = updated;
+        saveTribunalData();
+        renderTribunal();
+        showToast("Revisão pedida. Os 3 poderes decidem em 3 dias, um por dia — manter a lei ou abrir uma correção.");
+      });
+      reviewToggle.addEventListener("click", () => {
+        const opening = reviewBox.classList.contains("hidden");
+        reviewBox.classList.toggle("hidden", !opening);
+        reviewToggle.textContent = opening ? "Fechar revisão" : "Pedir revisão";
+      });
+      item.append(reviewToggle, reviewBox);
     }
     const history = Array.isArray(law.history) ? law.history : [];
     if (history.length) {
@@ -7440,7 +7858,9 @@ function renderTribunal() {
     // a lei atual continua valendo até lá. Se já há uma correção
     // pedida, a lei é travada e o botão some até a votação terminar.
     // Só para lei em vigor: uma proposta ainda está sendo votada.
-    if (law.status === "ativa" && !law.pendingChange) {
+    // Fase 40 — durante a trava de 30 dias o botão também some: a
+    // linha da trava acima mostra a partir de quando pode alterar.
+    if (law.status === "ativa" && !law.pendingChange && !tribunalLawReviewOpen(law) && !(changeLock && changeLock.locked)) {
       const editToggle = document.createElement("button");
       editToggle.className = "subtle-button tribunal-law-edit-toggle";
       editToggle.type = "button";
@@ -7523,9 +7943,10 @@ function renderTribunal() {
           title: newTitle,
           articles: newArticles,
           quotaDosesPerMonth: newQuota
-        }, new Date(), editReasonInput.value);
+        }, new Date(), editReasonInput.value, today);
         if (!updated) {
-          showToast("Escreva o motivo da correção e mude pelo menos o título, um artigo ou a cota.");
+          const lockNow = tribunalLawChangeLock(law, today);
+          showToast(lockNow && lockNow.locked ? tribunalLawChangeLockLine(lockNow) : "Escreva o motivo da correção e mude pelo menos o título, um artigo ou a cota.");
           return;
         }
         tribunalData.laws[tribunalData.laws.findIndex((entry) => entry.id === law.id)] = updated;
@@ -7552,7 +7973,9 @@ function renderTribunal() {
       draftBox.className = "tribunal-law-draft";
       const powerLabel = (TRIBUNAL_LAW_POWERS.find((power) => power.id === draft.rejectedPower) || {}).label || "Um poder";
       const draftLine = document.createElement("p");
-      draftLine.textContent = `Rascunho: ${draft.title || "Lei sem título"} — reprovado por ${powerLabel}${draft.rejectedReason ? `: "${draft.rejectedReason}"` : ""}.`;
+      draftLine.textContent = draft.outcome === "empatado"
+        ? `Rascunho: ${draft.title || "Lei sem título"} — empate entre os 3 poderes${draft.rejectedReason ? `: "${draft.rejectedReason}"` : "."}`
+        : `Rascunho: ${draft.title || "Lei sem título"} — reprovado por ${powerLabel}${draft.rejectedReason ? `: "${draft.rejectedReason}"` : ""}.`;
       const resumeButton = document.createElement("button");
       resumeButton.className = "subtle-button";
       resumeButton.type = "button";
@@ -8132,8 +8555,12 @@ function submitTribunalLawChange(event) {
   const lawId = byId("tribunal-law-change-id").value;
   const law = tribunalData.laws.find((item) => item.id === lawId);
   if (!law) return;
-  const updated = tribunalRequestLawChange(law, { text: byId("tribunal-law-change-text").value, endDate: byId("tribunal-law-change-end").value }, new Date(), byId("tribunal-law-change-reason").value);
-  if (!updated) { showToast("Escreva o motivo da mudança e o novo texto ou a nova data de fim da lei."); return; }
+  const updated = tribunalRequestLawChange(law, { text: byId("tribunal-law-change-text").value, endDate: byId("tribunal-law-change-end").value }, new Date(), byId("tribunal-law-change-reason").value, studyDateValue());
+  if (!updated) {
+    const lockNow = tribunalLawChangeLock(law, studyDateValue());
+    showToast(lockNow && lockNow.locked ? tribunalLawChangeLockLine(lockNow) : "Escreva o motivo da mudança e o novo texto ou a nova data de fim da lei.");
+    return;
+  }
   const index = tribunalData.laws.findIndex((item) => item.id === lawId);
   tribunalData.laws[index] = updated;
   saveTribunalData();
@@ -9095,6 +9522,9 @@ byId("quick-checkin-close").addEventListener("click", closeQuickCheckin);
 byId("quick-checkin-skip").addEventListener("click", closeQuickCheckin);
 byId("quick-checkin-save").addEventListener("click", saveQuickCheckin);
 byId("quick-checkin-modal").addEventListener("click", (event) => { if (event.target === byId("quick-checkin-modal")) closeQuickCheckin(); });
+// Fase 33 — modal "Ver descrição" da lei: fecha no × ou tocando fora.
+byId("tribunal-law-modal-close").addEventListener("click", closeTribunalLawModal);
+byId("tribunal-law-modal").addEventListener("click", (event) => { if (event.target === byId("tribunal-law-modal")) closeTribunalLawModal(); });
 document.querySelectorAll("#quick-checkin-moods .quick-checkin-option").forEach((button) => button.addEventListener("click", () => {
   quickCheckinSelection.mood = Number(button.dataset.mood);
   document.querySelectorAll("#quick-checkin-moods .quick-checkin-option").forEach((item) => item.classList.toggle("selected", item === button));

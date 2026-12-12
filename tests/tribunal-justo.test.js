@@ -22,6 +22,8 @@ function extractConst(source, name) {
 
 const lawIdSource = app.match(/const TRIBUNAL_ALCOHOL_LAW_ID = "[^"]+";/)?.[0];
 expect(lawIdSource).toBeTruthy();
+const lawLockDaysSource = app.match(/const TRIBUNAL_LAW_CHANGE_LOCK_DAYS = [^;]+;/)?.[0];
+expect(lawLockDaysSource).toBeTruthy();
 const situationLabelsSource = app.match(/const TRIBUNAL_REPORT_SITUATION_LABELS = \{[^}]+\};/)?.[0];
 expect(situationLabelsSource).toBeTruthy();
 const hearingDaysSource = app.match(/const TRIBUNAL_HEARING_MAX_BUSINESS_DAYS = [^;]+;/)?.[0];
@@ -31,7 +33,7 @@ expect(hearingDecisionsSource).toBeTruthy();
 
 // Concatenação (não template literal): as funções usam crases e ${}.
 const tribunal = new Function(
-  lawIdSource + ";" + hearingDaysSource + ";" +
+  lawIdSource + ";" + lawLockDaysSource + ";" + hearingDaysSource + ";" +
   hearingDecisionsSource + ";" + situationLabelsSource + ";" +
   extractConst(app, "TRIBUNAL_BENCH") + ";" +
   extractConst(app, "TRIBUNAL_JURY") + ";" +
@@ -47,10 +49,12 @@ const tribunal = new Function(
   extractFunction(app, "tribunalAppeal") + ";" +
   extractFunction(app, "tribunalHoldHearing") + ";" +
   extractFunction(app, "tribunalHearingTodayLine") + ";" +
+  extractFunction(app, "tribunalLawChangeLock") + ";" +
   extractFunction(app, "tribunalRequestLawChange") + ";" +
   extractFunction(app, "tribunalLawPowerLabel") + ";" +
   extractFunction(app, "tribunalLawNextPower") + ";" +
   extractFunction(app, "tribunalLawAllApproved") + ";" +
+  extractFunction(app, "tribunalLawVoteTally") + ";" +
   extractFunction(app, "tribunalLawVote") + ";" +
   extractFunction(app, "tribunalApproveLawChange") + ";" +
   extractFunction(app, "tribunalCriteriaScore") + ";" +
@@ -365,21 +369,21 @@ describe("júri sorteado (Fase 15)", () => {
 describe("lei não muda na hora — motivo escrito e histórico (Fase 15)", () => {
   it("o pedido sem motivo não vale, e com motivo o histórico registra quem, quando e por quê", () => {
     const law = tribunalDefaultLaws()[0];
-    expect(tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00-03:00"), "")).toBeNull();
-    const requested = tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00-03:00"), "Quero testar o controle em festas.");
+    expect(tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2027-01-06T10:00:00-03:00"), "")).toBeNull();
+    const requested = tribunalRequestLawChange(law, { endDate: "2027-06-07" }, new Date("2027-01-06T10:00:00-03:00"), "Quero testar o controle em festas.");
     expect(requested.pendingChange.reason).toBe("Quero testar o controle em festas.");
     expect(requested.pendingChange.requestedBy).toBe("você");
     // Fase 30 — a correção só vale depois dos 3 poderes aprovarem em
     // 3 dias; a antiga regra das 24h não vale mais.
-    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede.", "2026-12-07");
+    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede.", "2027-01-06");
     expect(day1.law.history || []).toHaveLength(0);
-    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A ciência confirma.", "2026-12-08");
-    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2026-12-09");
+    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A ciência confirma.", "2027-01-07");
+    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2027-01-08");
     expect(day3.law.history).toHaveLength(1);
     expect(day3.law.history[0].reason).toBe("Quero testar o controle em festas.");
     expect(day3.law.history[0].requestedBy).toBe("você");
-    expect(day3.law.history[0].appliedAt.slice(0, 10)).toBe("2026-12-09");
-    expect(day3.law.history[0].effectiveDate).toBe("2026-12-09");
+    expect(day3.law.history[0].appliedAt.slice(0, 10)).toBe("2027-01-08");
+    expect(day3.law.history[0].effectiveDate).toBe("2027-01-08");
   });
 });
 
@@ -486,16 +490,16 @@ describe("dados da Fase 15 viajam na mesma chave (Fase 15)", () => {
   });
 
   it("a correção só vale depois dos 3 poderes aprovarem em 3 dias (Fase 30)", () => {
-    const requested = tribunalRequestLawChange(laws[0], { endDate: "2027-06-07" }, new Date("2026-12-07T10:00:00.000Z"), "Quero testar.");
-    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede.", "2026-12-07");
+    const requested = tribunalRequestLawChange(laws[0], { endDate: "2027-06-07" }, new Date("2027-01-06T10:00:00.000Z"), "Quero testar.");
+    const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede.", "2027-01-06");
     expect(day1.outcome).toBe("aguardando");
     expect(day1.law.endDate).toBe("2027-12-07");
-    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A ciência confirma.", "2026-12-08");
-    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2026-12-09");
+    const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A ciência confirma.", "2027-01-07");
+    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2027-01-08");
     expect(day3.outcome).toBe("aprovado");
     expect(day3.law.endDate).toBe("2027-06-07");
     expect(day3.law.history[0].outcome).toBe("aprovado");
-    expect(day3.law.history[0].effectiveDate).toBe("2026-12-09");
+    expect(day3.law.history[0].effectiveDate).toBe("2027-01-08");
   });
 });
 
