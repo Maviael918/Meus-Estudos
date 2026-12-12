@@ -330,11 +330,11 @@ describe("Fase 33 — modal Ver descrição da lei", () => {
     expect(data.history[0].outcome).toBe("aprovado");
   });
 
-  it("o modal da Lei Seca traz os 9 artigos, a cota 1 e o status em vigor", () => {
+  it("o modal da Lei Seca traz os 12 artigos (9 regras + 3 níveis da Fase 43), a cota 1 e o status em vigor", () => {
     const data = tribunalLawModalData(leiSeca(), tribunalDefaultLaws(), [], "2026-12-10");
     expect(data.title).toBe("Lei Seca");
     expect(data.number).toBe(1);
-    expect(data.articles).toHaveLength(9);
+    expect(data.articles).toHaveLength(12);
     expect(data.articles[8].text).toContain("família");
     expect(data.quotaDosesPerMonth).toBe(1);
     expect(data.statusLabel).toBe("Em vigor");

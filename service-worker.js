@@ -1,12 +1,10 @@
-const CACHE_NAME = "meus-estudos-v24";
+const CACHE_NAME = "meus-estudos-v25";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./style.css",
   "./study-rewards.css",
   "./app.js",
-  "./tribunal-icons-3d.js",
-  "./three.min.js",
   "./tribunal-veredito.css",
   "./tema-escuro.css",
   "./tribunal-veredito-juiz.webp",

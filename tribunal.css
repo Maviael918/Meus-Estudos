@@ -391,97 +391,6 @@
   font: 12px "DM Sans", sans-serif;
 }
 
-/* Fase 24/25 — Ícones 3D no Tribunal: uma cena pequena e leve no topo da
-   seção, com os ícones estáticos como fallback (visíveis até o 3D ligar
-   ou quando ele não pode rodar). Um só canvas, altura fixa de 170px.
-   Correção da Fase 25: o canvas e o fallback são position:absolute e
-   se cobrem — na Fase 24 o canvas era anexado no fluxo, depois dos
-   ícones estáticos, e ficava cortado para fora da caixa; e o
-   display:flex do fallback anulava o atributo hidden, então os ícones
-   estáticos nunca sumiam. */
-.tribunal-icons-3d {
-  position: relative;
-  height: 170px;
-  margin: 0 0 8px;
-  overflow: hidden;
-  border: 1px solid #e5ede3;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #fbfcfa 0%, #f3f0e2 100%);
-}
-
-.tribunal-icons-3d canvas {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 170px;
-}
-
-.tribunal-icons-3d-fallback {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  height: 100%;
-  font-size: 40px;
-  line-height: 1;
-}
-
-.tribunal-icons-3d-fallback[hidden] {
-  display: none;
-}
-
-.tribunal-icons-3d-fallback figure {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
-  min-width: 76px;
-  margin: 0;
-}
-
-.tribunal-icons-3d-fallback figcaption {
-  font-size: 10px;
-  font-weight: 700;
-  color: #758078;
-}
-
-.tribunal-icons-3d-fallback span {
-  display: inline-block;
-}
-
-.tribunal-icons-3d-toggle {
-  min-height: 48px;
-  padding: 7px 12px;
-  font-size: 11px;
-}
-
-.tribunal-icons-3d-status,
-.tribunal-icons-3d-tilt {
-  margin: 6px 0 0;
-  text-align: center;
-  font-size: 10px;
-  line-height: 1.5;
-  color: #758078;
-}
-
-.tribunal-icons-3d-tilt {
-  margin-bottom: 14px;
-  font-weight: 700;
-  color: #4f8057;
-}
-
-@media (max-width: 360px) {
-  .tribunal-icons-3d-fallback {
-    gap: 6px;
-  }
-
-  .tribunal-icons-3d-fallback figure {
-    min-width: 64px;
-  }
-}
-
 /* Fase 41 — placar colorido dos votos dos 3 poderes: números do
    placar e um chip por poder — verde favorável, vermelho contra,
    cinza abstenção ou ainda não votou. Chips quebram de linha e cabem
@@ -696,4 +605,66 @@
   font-size: 20px;
   font-weight: 700;
   color: #4f8a5e;
+}
+
+/* Fase 43 — condenação com base na lei, selo de manutenção e nível
+   de embriaguez: linhas sérias e legíveis no cartão, botões grandes
+   para tocar no iPhone. As cores do tema escuro ficam em
+   tema-escuro.css. */
+.tribunal-condenacao {
+  margin: 8px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid #d9b55d;
+  border-radius: 8px;
+  background: #fdf6e0;
+  color: #4c4a33 !important;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.tribunal-condenacao-fundamentacao {
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.tribunal-condenar-toggle,
+.tribunal-condenacao-cumprida,
+.tribunal-law-maintenance-toggle {
+  min-height: 48px;
+  margin-top: 8px;
+  margin-right: 6px;
+}
+
+.tribunal-law-maintenance {
+  margin: 6px 0 2px;
+  padding: 8px 10px;
+  border: 1px dashed #d9b55d;
+  border-radius: 8px;
+  background: #fdf6e0;
+  color: #6b5a1e !important;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.tribunal-law-condenacoes {
+  color: #66736a !important;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tribunal-law-maintenance-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.tribunal-law-maintenance-check input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  margin-top: 2px;
 }

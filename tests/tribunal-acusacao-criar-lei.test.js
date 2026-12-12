@@ -155,7 +155,8 @@ describe("Fase 30 — Lei Seca: lei, não sentença", () => {
 
   it("a Lei Seca é escrita em artigos com as regras, não como uma sentença", () => {
     const law = leiSeca();
-    expect(law.articles).toHaveLength(9);
+    // 9 artigos das regras + 3 dos níveis de embriaguez (Fase 43).
+    expect(law.articles).toHaveLength(12);
     const texts = law.articles.map((article) => article.text);
     expect(texts[0]).toContain("Nenhuma bebida alcoólica");
     expect(texts[0]).toContain("nem para degustar");
@@ -172,7 +173,10 @@ describe("Fase 30 — Lei Seca: lei, não sentença", () => {
     expect(texts[7]).toContain("zero");
     expect(texts[8]).toContain("2 taças em 2 horas");
     expect(texts[8]).toContain("uma por hora");
-    expect(law.articles.map((article) => article.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(texts[9]).toContain("Nível 1");
+    expect(texts[10]).toContain("Nível 2");
+    expect(texts[11]).toContain("Nível 3");
+    expect(law.articles.map((article) => article.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     // O texto curto da lei é um resumo das regras, não uma sentença.
     expect(law.text).toContain("Nenhuma bebida alcoólica");
     expect(law.text).not.toContain("por 1 ano");
@@ -560,7 +564,12 @@ describe("Fase 30 — corrigir a lei: trava e 3 poderes em 3 dias (a regra das 2
     });
     const law = legacy.laws[0];
     expect(law.number).toBe(1);
-    expect(law.articles).toEqual([{ number: 1, text: "Nenhuma bebida alcoólica de nenhum tipo, nem para degustar, por 1 ano." }]);
+    // O texto antigo vira o Art. 1º e a Fase 43 acrescenta os artigos
+    // dos níveis de embriaguez (backfill), sem perder nada.
+    expect(law.articles[0]).toEqual({ number: 1, text: "Nenhuma bebida alcoólica de nenhum tipo, nem para degustar, por 1 ano." });
+    expect(law.articles).toHaveLength(4);
+    expect(law.articles[3].text).toContain("Nível 3");
+    expect(law.emManutencao).toBe(true);
     expect(law.linkedLawIds).toEqual([]);
     expect(law.stance).toBe("negado");
     expect(law.quotaDosesPerMonth).toBeNull();

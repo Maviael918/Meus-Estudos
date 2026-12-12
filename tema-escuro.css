@@ -1006,32 +1006,6 @@ a {
   font-size: 13px;
 }
 
-/* Fase 25 — cena 3D: o fundo escuro faz o canvas se misturar ao tema;
-   o canvas continua absoluto e visível (nada aqui muda posição). */
-.tribunal-icons-3d {
-  background: linear-gradient(180deg, var(--tema-navy-2) 0%, var(--tema-navy-fundo) 100%);
-  border-color: var(--tema-linha);
-}
-
-.tribunal-icons-3d-fallback figcaption {
-  color: var(--tema-texto-suave);
-  font-size: 12px;
-}
-
-.tribunal-icons-3d-status,
-.tribunal-icons-3d-tilt {
-  color: var(--tema-texto-suave);
-  font-size: 12px;
-}
-
-.tribunal-icons-3d-tilt {
-  color: var(--tema-ouro-claro);
-}
-
-.tribunal-icons-3d-toggle {
-  font-size: 13px;
-}
-
 /* O cartão Veredito já é azul-marinho + dourado: só garante que nada
    do tema claro vaze por cima dele. */
 .tribunal-veredito-card {
@@ -1583,4 +1557,24 @@ a {
 .list-pagination-label {
   color: var(--tema-texto-suave);
   font-size: 15px;
+}
+
+/* Fase 43 — condenação e manutenção no tema escuro navy/dourado. */
+.tribunal-condenacao {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 14%);
+  color: var(--tema-texto) !important;
+  font-size: 15px;
+}
+
+.tribunal-law-maintenance {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 10%);
+  color: var(--tema-ouro-claro) !important;
+  font-size: 14px;
+}
+
+.tribunal-law-condenacoes {
+  color: var(--tema-texto-suave) !important;
+  font-size: 13px;
 }

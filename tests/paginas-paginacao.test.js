@@ -242,9 +242,10 @@ describe("Fase 42 — Tribunal em páginas separadas", () => {
 
   it("cada página guarda o que já existia, na mesma ordem de antes", () => {
     const at = (id) => tribunalSection.indexOf(`id="${id}"`);
-    // Início: cena 3D + sincronização + resumo.
-    expect(at("tribunal-page-inicio")).toBeLessThan(at("tribunal-icons-3d"));
-    expect(at("tribunal-icons-3d")).toBeLessThan(at("tribunal-overview"));
+    // Início: sincronização + resumo (a cena 3D saiu na Fase 43).
+    expect(at("tribunal-page-inicio")).toBeLessThan(at("tribunal-sync"));
+    expect(at("tribunal-sync")).toBeLessThan(at("tribunal-overview"));
+    expect(tribunalSection).not.toContain("tribunal-icons-3d");
     // Leis: livro de leis com placar/modal/História da bebida (botões no JS).
     expect(at("tribunal-page-leis")).toBeLessThan(at("tribunal-laws-list"));
     expect(at("tribunal-laws-list")).toBeLessThan(at("tribunal-law-form"));
@@ -327,6 +328,6 @@ describe("Fase 42 — paginação no resto do sistema", () => {
     expect(darkCss).toContain(".tribunal-tab.is-active");
     expect(darkCss).toContain(".tribunal-overview-row");
     expect(darkCss).toContain(".list-pagination-label");
-    expect(sw).toContain("meus-estudos-v24");
+    expect(sw).toContain("meus-estudos-v25");
   });
 });
