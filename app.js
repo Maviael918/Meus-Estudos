@@ -3760,6 +3760,7 @@ function announceCompletedDailyMissions(previousDone) {
     if (mission.done && !previousDone[index]) {
       showToast(`Missão concluída: ${mission.title}!`, "success");
       playFeedback("mission", [25, 40, 25]);
+      celebrationFireworks();
     }
   });
 }
@@ -4331,6 +4332,7 @@ function dayDistance(previous, current) {
 }
 function recordStudyResponse(question, correct) {
   const progress = studyProgress.achievements;
+  const levelBefore = studyLevel(studyPointBalance).level;
   const subject = question.subject.toLocaleUpperCase("pt-BR").slice(0, 80);
   const before = new Set(getStudyAchievements().filter((badge) => badge.unlocked).map((badge) => badge.id));
   progress.totalAnswered++; progress.subjectResponses[subject] = (progress.subjectResponses[subject] || 0) + 1;
@@ -4338,6 +4340,10 @@ function recordStudyResponse(question, correct) {
   const pointsAwarded = correct ? (/MATEMATICA|PORTUGUES/.test(normalizedSubject) ? 4 : 2) : 0;
   if (!cloudUser) studyPointBalance += pointsAwarded;
   progress.points = studyPointBalance;
+  // Subida de nível é conquista: fogos só aqui, nunca pela resposta certa
+  // em si (logado, o saldo só muda depois, no retorno do servidor — ver
+  // saveCloudStudyAnswer).
+  if (studyLevel(studyPointBalance).level > levelBefore) celebrationFireworks();
   if (correct) { progress.correctStreak++; progress.bestCorrectStreak = Math.max(progress.bestCorrectStreak, progress.correctStreak); }
   else progress.correctStreak = 0;
   const now = new Date(); const today = studyDateValue(now); const elapsed = dayDistance(progress.lastActiveDate, today);
@@ -4487,8 +4493,10 @@ function tickGuestStudyTimer() {
   studyProgress.achievements.studyRemainderSeconds = studyTimeRemainderSeconds;
   if (awardedPoints) {
     const wasGoldUnlocked = studyPointBalance >= 1000;
+    const levelBefore = studyLevel(studyPointBalance).level;
     studyPointBalance = Math.min(Number.MAX_SAFE_INTEGER, studyPointBalance + awardedPoints);
     studyProgress.achievements.points = studyPointBalance;
+    if (studyLevel(studyPointBalance).level > levelBefore) celebrationFireworks();
     renderAchievementGallery();
     showToast(`+${formatNumber(awardedPoints)} pontos por tempo de estudo!`, "success");
     playFeedbackSound("reward");
@@ -4550,8 +4558,14 @@ function syncStudyTimerState() {
 function saveCloudStudyAnswer(pointsAwarded) {
   if (!cloudUser) return;
   const ownerId = cloudUser.id;
+  const levelBefore = studyLevel(studyPointBalance).level;
   studyPointSaveChain = studyPointSaveChain.then(() => window.supabaseApp.recordStudyAnswer(pointsAwarded)).then((state) => {
-    if (cloudUser?.id === ownerId) updateStudyPointState(state);
+    if (cloudUser?.id === ownerId) {
+      updateStudyPointState(state);
+      // O saldo só muda aqui, no retorno do servidor: é o momento da
+      // conquista quando logado (nada dispara no carregamento/restauração).
+      if (studyLevel(studyPointBalance).level > levelBefore) celebrationFireworks();
+    }
   }).catch((error) => {
     console.error("Não foi possível registrar os pontos da resposta.", error);
     showToast("A resposta foi registrada, mas os pontos não foram sincronizados. Tente novamente.");
@@ -5129,6 +5143,7 @@ function closeStudyHelp() { const modal = byId("study-help-modal"); modal.classL
 function openStudyBadgeCelebration(badge) {
   if (!badge) return;
   playFeedback("badge", [60, 60, 120]);
+  celebrationFireworks();
   const modal = byId("study-badge-modal");
   if (!modal) return;
   byId("study-badge-title").textContent = badge.title;
@@ -5143,6 +5158,166 @@ function closeStudyBadgeCelebration() {
   if (!modal) return;
   modal.classList.add("hidden");
   modal.setAttribute("aria-hidden", "true");
+}
+// Fase 39 — fogos de artifício nas conquistas: overlay de tela cheia por
+// 5 segundos, só no momento em que a conquista acontece (missão diária
+// concluída, selo desbloqueado, subida de nível, subida de patente no
+// Veredito). Nunca em resposta certa — seria repetitivo. Sem áudio novo,
+// sem biblioteca nova, sem arquivo externo: um canvas com partículas
+// douradas nas cores do sistema. O canvas não bloqueia o app
+// (pointer-events: none) e um toque qualquer dispensa os fogos antes.
+// Com prefers-reduced-motion ativo, nada de animação.
+const CELEBRATION_FIREWORKS_DURATION_MS = 5000;
+const CELEBRATION_FIREWORKS_MAX_PARTICLES = 150;
+const CELEBRATION_FIREWORKS_MAX_PIXEL_RATIO = 1.5;
+const CELEBRATION_FIREWORKS_ROCKET_INTERVAL_MS = 380;
+const CELEBRATION_FIREWORKS_SPARK_COUNT = 26;
+const CELEBRATION_FIREWORKS_COLORS = ["#d4af37", "#f0c75e", "#ffffff", "#e8c96a"];
+let celebrationFireworksActive = null;
+function celebrationFireworksIsDone(elapsedMs) {
+  return Number.isFinite(elapsedMs) && elapsedMs >= CELEBRATION_FIREWORKS_DURATION_MS;
+}
+function celebrationFireworksShouldShow() {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    try {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    } catch (error) { /* sem matchMedia: segue e mostra */ }
+  }
+  return typeof document.createElement === "function" && typeof document.body !== "undefined" && document.body !== null;
+}
+function celebrationFireworksCreateRocket(width, height, random) {
+  const pick = typeof random === "function" ? random : Math.random;
+  return {
+    kind: "rocket",
+    x: width * 0.08 + pick() * width * 0.84,
+    y: height + 4,
+    vx: (pick() - 0.5) * 40,
+    vy: -(height * 0.55 + pick() * height * 0.25),
+    targetY: height * (0.15 + pick() * 0.35),
+    life: 0, maxLife: 0, size: 2.5,
+    color: "#f0c75e"
+  };
+}
+function celebrationFireworksCreateBurst(x, y, random) {
+  const pick = typeof random === "function" ? random : Math.random;
+  const sparks = [];
+  for (let i = 0; i < CELEBRATION_FIREWORKS_SPARK_COUNT; i += 1) {
+    const angle = pick() * Math.PI * 2;
+    const speed = 60 + pick() * 260;
+    sparks.push({
+      kind: "spark", x, y,
+      vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+      life: 0, maxLife: 0.9 + pick() * 0.6,
+      size: 1.5 + pick() * 2,
+      color: CELEBRATION_FIREWORKS_COLORS[Math.floor(pick() * CELEBRATION_FIREWORKS_COLORS.length)]
+    });
+  }
+  return sparks;
+}
+function celebrationFireworksStep(particles, dtSeconds, random) {
+  const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? Math.min(dtSeconds, 0.05) : 0.016;
+  const next = [];
+  for (const particle of particles) {
+    particle.life += dt;
+    if (particle.kind === "rocket") {
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      if (particle.y <= particle.targetY) {
+        next.push(...celebrationFireworksCreateBurst(particle.x, particle.y, random));
+        continue;
+      }
+      next.push(particle);
+      continue;
+    }
+    particle.vy += 320 * dt;
+    particle.vx *= (1 - 0.6 * dt);
+    particle.x += particle.vx * dt;
+    particle.y += particle.vy * dt;
+    if (particle.life < particle.maxLife) next.push(particle);
+  }
+  return next;
+}
+function celebrationFireworksStop() {
+  const active = celebrationFireworksActive;
+  if (!active) return;
+  celebrationFireworksActive = null;
+  if (typeof window !== "undefined") {
+    if (active.frameId !== null) {
+      if (active.frameKind === "raf" && typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(active.frameId);
+      if (active.frameKind === "timeout" && typeof window.clearTimeout === "function") window.clearTimeout(active.frameId);
+    }
+    if (active.timeoutId !== null && typeof window.clearTimeout === "function") window.clearTimeout(active.timeoutId);
+    if (active.onPointerDown && typeof window.removeEventListener === "function") window.removeEventListener("pointerdown", active.onPointerDown);
+  }
+  if (active.canvas) {
+    if (typeof active.canvas.remove === "function") active.canvas.remove();
+    else if (active.canvas.parentNode && typeof active.canvas.parentNode.removeChild === "function") active.canvas.parentNode.removeChild(active.canvas);
+  }
+}
+function celebrationFireworks() {
+  if (celebrationFireworksActive) return false;
+  if (!celebrationFireworksShouldShow()) return false;
+  const width = typeof window.innerWidth === "number" ? window.innerWidth : 0;
+  const height = typeof window.innerHeight === "number" ? window.innerHeight : 0;
+  if (!width || !height) return false;
+  const canvas = document.createElement("canvas");
+  canvas.className = "celebration-fireworks-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  const dpr = Math.min(typeof window.devicePixelRatio === "number" && window.devicePixelRatio > 0 ? window.devicePixelRatio : 1, CELEBRATION_FIREWORKS_MAX_PIXEL_RATIO);
+  canvas.width = Math.floor(width * dpr);
+  canvas.height = Math.floor(height * dpr);
+  const context = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+  if (!context) return false;
+  document.body.appendChild(canvas);
+  const now = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+  const startedAt = now();
+  let particles = [];
+  let lastAt = startedAt;
+  let lastRocketAt = 0;
+  const active = { canvas, frameId: null, frameKind: "", timeoutId: null, onPointerDown: null };
+  celebrationFireworksActive = active;
+  const stop = () => celebrationFireworksStop();
+  active.onPointerDown = () => stop();
+  if (typeof window.addEventListener === "function") window.addEventListener("pointerdown", active.onPointerDown);
+  const draw = (frameNow) => {
+    if (celebrationFireworksActive !== active) return;
+    const elapsed = frameNow - startedAt;
+    if (celebrationFireworksIsDone(elapsed)) { stop(); return; }
+    const dtSeconds = Math.min(Math.max((frameNow - lastAt) / 1000, 0), 0.05);
+    lastAt = frameNow;
+    if (elapsed - lastRocketAt >= CELEBRATION_FIREWORKS_ROCKET_INTERVAL_MS && particles.length < CELEBRATION_FIREWORKS_MAX_PARTICLES) {
+      particles.push(celebrationFireworksCreateRocket(width, height, Math.random));
+      lastRocketAt = elapsed;
+    }
+    particles = celebrationFireworksStep(particles, dtSeconds, Math.random);
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    context.clearRect(0, 0, width, height);
+    for (const particle of particles) {
+      context.globalAlpha = particle.kind === "rocket" ? 1 : Math.max(0, 1 - particle.life / particle.maxLife);
+      context.fillStyle = particle.color;
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.globalAlpha = 1;
+    schedule();
+  };
+  const schedule = () => {
+    if (celebrationFireworksActive !== active) return;
+    if (typeof window.requestAnimationFrame === "function") {
+      active.frameKind = "raf";
+      active.frameId = window.requestAnimationFrame(draw);
+    } else {
+      active.frameKind = "timeout";
+      active.frameId = window.setTimeout(() => draw(now()), 33);
+    }
+  };
+  // O loop já para sozinho aos 5s pelo relógio; o timeout é só garantia
+  // caso o requestAnimationFrame trave (aba em segundo plano).
+  if (typeof window.setTimeout === "function") active.timeoutId = window.setTimeout(stop, CELEBRATION_FIREWORKS_DURATION_MS);
+  schedule();
+  return true;
 }
 // Desafio relâmpago: 5 minutos para responder até 10 questões do banco, com a
 // contagem regressiva no próprio modal de questões. Os pontos são só os de
@@ -7694,10 +7869,13 @@ function tribunalVereditoRenderScene() {
     let coinGain = score.coins + (session.isDaily ? TRIBUNAL_VEREDITO_DAILY_BONUS_COINS : 0);
     let updated = tribunalData.veredito;
     if (!session.finished) {
+      const rankBefore = tribunalVereditoRank(tribunalData.veredito.totalVictories).level;
       updated = tribunalVereditoApplyEnding(tribunalData.veredito, score, { isDaily: session.isDaily, today: session.today });
       tribunalData.veredito = updated;
       saveTribunalData();
       session.finished = true;
+      // Subida de patente é conquista (só muda com vitória total).
+      if (tribunalVereditoRank(updated.totalVictories).level > rankBefore) celebrationFireworks();
     }
     tribunalVereditoDialogue(stage, "Juiz", TRIBUNAL_VEREDITO_PORTRAITS.juiz, `O tribunal decide: ${tribunalVereditoEndingLabel(score.ending)}. Você acertou ${score.correct} de ${score.total} decisões-chave. O veredito de verdade do caso continua valendo a regra de sempre — ele só aparece amanhã, com a cabeça fria.`);
     const stars = document.createElement("p");
