@@ -346,7 +346,7 @@ describe("Jogo da Vida Real — página jogável e arquivos", () => {
     expect(sw).toContain("./simulador/index.html");
     expect(sw).toContain("./simulador/simulador.js");
     expect(sw).toContain("./simulador/simulador.css");
-    expect(sw).toContain("meus-estudos-v22");
+    expect(sw).toContain("meus-estudos-v23");
   });
 
   it("o resumo de status traz patente, XP e sequência", () => {

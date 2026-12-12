@@ -320,6 +320,6 @@ describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
     expect(sw).toContain('"./tribunal-veredito-juiz.webp"');
     expect(sw).toContain('"./tribunal-veredito-advogado.webp"');
     expect(sw).toContain('"./tribunal-veredito-testemunha.webp"');
-    expect(sw).toContain("meus-estudos-v22");
+    expect(sw).toContain("meus-estudos-v23");
   });
 });

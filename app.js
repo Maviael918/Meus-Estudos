@@ -1920,6 +1920,14 @@ function tribunalDefaultLaws() {
     // família convivem, e o juiz aplica o mais rígido quando julga.
     text: "Nenhuma bebida alcoólica, nem para degustar, com medida corretiva em caso de deslize.",
     reason: "Alto índice de descontrole com álcool.",
+    // Fase 41 — descrição, validade e punição da lei (pedido dele em
+    // 2026-12-12): toda lei mostra o que manda, quanto tempo vale e a
+    // pena se descumprir. A punição abaixo é a que ele ditou; a
+    // validade é a que a lei já tinha. São campos editáveis pela
+    // correção (3 poderes em 3 dias, trava de 30 dias), não constantes.
+    descricao: "Nenhuma bebida alcoólica, nem para degustar — valem as cotas e a exceção da família escritas nos artigos.",
+    validade: "De 07/12/2026 a 07/12/2027 (1 ano).",
+    punicao: "Pena de 1 a 6 meses sem beber, conforme a gravidade, com multa de até 20 horas alternadas.",
     startDate: "2026-12-07",
     endDate: "2027-12-07",
     status: "ativa",
@@ -2207,6 +2215,12 @@ function tribunalCreateLaw(laws, input, today) {
   const safe = input && typeof input === "object" ? input : {};
   const title = typeof safe.title === "string" ? safe.title.trim().slice(0, 80) : "";
   const reason = typeof safe.reason === "string" ? safe.reason.trim().slice(0, 140) : "";
+  // Fase 41 — descrição (o que a lei manda), validade (quanto tempo
+  // vale) e punição (a pena se descumprir): toda lei nasce com os três
+  // campos, mesmo que vazios, para preencher depois pela correção.
+  const descricao = typeof safe.descricao === "string" ? safe.descricao.trim().slice(0, 280) : "";
+  const validade = typeof safe.validade === "string" ? safe.validade.trim().slice(0, 140) : "";
+  const punicao = typeof safe.punicao === "string" ? safe.punicao.trim().slice(0, 280) : "";
   const stance = TRIBUNAL_LAW_STANCES.includes(safe.stance) ? safe.stance : "condicoes";
   const startDate = tribunalIsValidDate(safe.startDate) ? safe.startDate : "";
   const endDate = tribunalIsValidDate(safe.endDate) ? safe.endDate : "";
@@ -2215,7 +2229,7 @@ function tribunalCreateLaw(laws, input, today) {
   // Cota de doses por mês: campo ajustável, nunca fixo no código.
   // Vazio (null) = zero até ele definir a quantidade.
   const quotaDosesPerMonth = Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null;
-  const draftBase = { title, reason, stance, startDate, endDate, articles, linkedLawIds, quotaDosesPerMonth };
+  const draftBase = { title, reason, descricao, validade, punicao, stance, startDate, endDate, articles, linkedLawIds, quotaDosesPerMonth };
   if (!title) return { ok: false, error: "titulo-obrigatorio", draft: draftBase };
   if (!startDate || !endDate || endDate <= startDate) return { ok: false, error: "datas-invalidas", draft: draftBase };
   if (!articles.length) return { ok: false, error: "artigo-obrigatorio", draft: draftBase };
@@ -2224,7 +2238,7 @@ function tribunalCreateLaw(laws, input, today) {
   const law = {
     id: `lei-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     number: tribunalNextLawNumber(existing),
-    title, text, reason, startDate, endDate, status: "proposta", pendingChange: null,
+    title, text, reason, descricao, validade, punicao, startDate, endDate, status: "proposta", pendingChange: null,
     articles, linkedLawIds, stance, quotaDosesPerMonth, powers: null,
     reviewRequests: [],
     approval: { proposedAt, votes: {}, effectiveDate: "" }, history: []
@@ -2449,6 +2463,33 @@ function tribunalLawVoteLabel(decision, kind) {
   if (decision === "abstencao") return "absteve-se";
   return decision;
 }
+// Fase 41 — placar colorido dos votos dos 3 poderes (pedido dele em
+// 2026-12-12: "religião votou, colore um voto favorável"). Cada poder
+// ganha um estado para o chip: favoravel (verde), contra (vermelho),
+// abstencao ou aguardando (cinza) — e os números do placar, tipo
+// "2 a 0". Na revisão, favorável é manter a lei e contra é abrir
+// correção. Função pura: a tela é montada por
+// tribunalLawScoreboardElement.
+function tribunalLawScoreboard(votes, kind) {
+  const cast = votes && typeof votes === "object" ? votes : {};
+  const favorDecision = kind === "revisao" ? "manter" : "aprovado";
+  const againstDecision = kind === "revisao" ? "abrir-correcao" : "reprovado";
+  let favor = 0, against = 0, abstencao = 0, aguardando = 0;
+  const chips = TRIBUNAL_LAW_POWER_ORDER.map((powerId) => {
+    const vote = cast[powerId];
+    const decision = vote && typeof vote === "object" && typeof vote.decision === "string" ? vote.decision : "";
+    let state = "aguardando";
+    if (decision === favorDecision) { state = "favoravel"; favor += 1; }
+    else if (decision === againstDecision) { state = "contra"; against += 1; }
+    else if (decision === "abstencao") { state = "abstencao"; abstencao += 1; }
+    else aguardando += 1;
+    return { powerId, label: tribunalLawPowerLabel(powerId), decision, state };
+  });
+  const detailParts = [];
+  if (abstencao) detailParts.push(`${abstencao} ${abstencao === 1 ? "abstenção" : "abstenções"}`);
+  if (aguardando) detailParts.push(`${aguardando} ${aguardando === 1 ? "poder ainda não votou" : "poderes ainda não votaram"}`);
+  return { chips, favor, against, abstencao, aguardando, score: `${favor} a ${against}`, detail: detailParts.join(" · ") };
+}
 // Um voto por dia: o poder precisa ser o próximo da ordem, o motivo é
 // obrigatório e a data precisa ser depois do dia do voto anterior (o
 // primeiro voto pode ser no mesmo dia da proposta).
@@ -2500,7 +2541,11 @@ function tribunalApproveLawCreation(law, powerId, decision, reason, date) {
     ? `Empate ${tally.aprovado} a ${tally.reprovado}${tally.abstencao ? `, com ${tally.abstencao} ${tally.abstencao === 1 ? "abstenção" : "abstenções"}` : ""} entre os 3 poderes — a lei não entrou em vigor.`
     : votes[rejectedPower].reason;
   const draft = {
-    id: tribunalUid(), title: law.title, reason: law.reason, startDate: law.startDate, endDate: law.endDate,
+    id: tribunalUid(), title: law.title, reason: law.reason,
+    descricao: typeof law.descricao === "string" ? law.descricao : "",
+    validade: typeof law.validade === "string" ? law.validade : "",
+    punicao: typeof law.punicao === "string" ? law.punicao : "",
+    startDate: law.startDate, endDate: law.endDate,
     stance: law.stance, articles: law.articles, linkedLawIds: law.linkedLawIds, quotaDosesPerMonth: law.quotaDosesPerMonth,
     votes, outcome: tally.outcome, rejectedPower, rejectedReason, createdAt: new Date().toISOString()
   };
@@ -2601,6 +2646,12 @@ function tribunalRequestLawChange(law, patch, now, reason, today) {
     if (articles.length) cleanPatch.articles = articles;
   }
   if (patch.quotaDosesPerMonth === null || (Number.isSafeInteger(patch.quotaDosesPerMonth) && patch.quotaDosesPerMonth >= 0)) cleanPatch.quotaDosesPerMonth = patch.quotaDosesPerMonth;
+  // Fase 41 — descrição, validade e punição também se corrigem pelo
+  // mesmo caminho (3 poderes em 3 dias). Texto vazio vale: é assim que
+  // ele apaga um campo que não quer mais.
+  if (typeof patch.descricao === "string") cleanPatch.descricao = patch.descricao.trim().slice(0, 280);
+  if (typeof patch.validade === "string") cleanPatch.validade = patch.validade.trim().slice(0, 140);
+  if (typeof patch.punicao === "string") cleanPatch.punicao = patch.punicao.trim().slice(0, 280);
   if (!Object.keys(cleanPatch).length) return null;
   return { ...law, pendingChange: { patch: cleanPatch, requestedAt, reason: cleanReason, requestedBy: "você", votes: {} } };
 }
@@ -2682,6 +2733,10 @@ function tribunalLawModalData(law, laws, accusations, today) {
   const changeVotes = law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {};
   return {
     id: law.id, number: law.number, title: law.title, text: law.text, reason: law.reason,
+    // Fase 41 — descrição, validade e punição no modal, com destaque.
+    descricao: typeof law.descricao === "string" ? law.descricao : "",
+    validade: typeof law.validade === "string" ? law.validade : "",
+    punicao: typeof law.punicao === "string" ? law.punicao : "",
     startDate: law.startDate, endDate: law.endDate, status, statusLabel,
     stance: law.stance, stanceLabel: tribunalLawStanceLabel(law.stance),
     articles: (Array.isArray(law.articles) ? law.articles : []).map((article) => ({ number: article.number, text: article.text })),
@@ -2689,6 +2744,9 @@ function tribunalLawModalData(law, laws, accusations, today) {
     // Fase 40 — trava de 30 dias: até quando a lei não pode ser
     // alterada (null para proposta ou lei sem data de vigência).
     changeLock: tribunalLawChangeLock(law, today),
+    // Fase 41 — o modal mostra o placar colorido mesmo com 0 votos
+    // quando a votação está aberta (proposta ou correção pendente).
+    pendingChange: Boolean(law.pendingChange && typeof law.pendingChange === "object"),
     creationVotes, changeVotes,
     history: (Array.isArray(law.history) ? law.history : []).map((entry) => ({ requestedAt: entry.requestedAt, reason: entry.reason, outcome: entry.outcome, effectiveDate: entry.effectiveDate, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     accusations: (Array.isArray(accusations) ? accusations : []).filter((entry) => entry && entry.lawId === law.id).map((entry) => ({ id: entry.id, date: entry.date, what: entry.what, outcome: entry.outcome, measureTitle: entry.measureTitle, dueDate: entry.dueDate })),
@@ -3503,6 +3561,10 @@ function normalizeTribunalData(value) {
   const cleanId = (item) => typeof item.id === "string" ? item.id.slice(0, 80) : "";
   const cleanLaws = Array.isArray(value.laws) ? value.laws.filter((item) => item && typeof item === "object" && cleanId(item) && isDate(item.startDate) && isDate(item.endDate)).map((item, index) => ({
     id: cleanId(item), number: Number.isSafeInteger(item.number) && item.number >= 1 ? item.number : index + 1, title: cleanText(item.title, 80) || "Lei", text: cleanText(item.text, 280), reason: cleanText(item.reason, 140),
+    // Fase 41 — descrição, validade e punição viajam com a lei na
+    // mesma chave e na mesma tabela tribunal_sync, sem migração. Lei
+    // antiga não tem os campos: ficam vazios, sem quebrar nada.
+    descricao: cleanText(item.descricao, 280), validade: cleanText(item.validade, 140), punicao: cleanText(item.punicao, 280),
     startDate: item.startDate, endDate: item.endDate, status: ["ativa", "expirada", "proposta"].includes(item.status) ? item.status : "ativa",
     pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt, reason: cleanText(item.pendingChange.reason, 280), requestedBy: typeof item.pendingChange.requestedBy === "string" ? item.pendingChange.requestedBy.slice(0, 80) : "você", votes: cleanLawVotes(item.pendingChange.votes) } : null,
     history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado", "empatado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
@@ -3526,6 +3588,25 @@ function normalizeTribunalData(value) {
     // votos dos 3 poderes (manter, abrir correção ou abster-se).
     reviewRequests: Array.isArray(item.reviewRequests) ? item.reviewRequests.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", status: ["aguardando", "mantida", "abrir-correcao", "empatada"].includes(entry.status) ? entry.status : "aguardando", votes: cleanLawReviewVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["mantida", "abrir-correcao", "empatada"].includes(entry.outcome) ? entry.outcome : "" })) : []
   })) : [];
+  // Fase 41 — preenchimento inicial da Lei Seca (o que ele ditou em
+  // 2026-12-12 e autorizou alterar diretamente): se a lei do álcool
+  // ainda não tiver descrição, validade ou punição, o código preenche
+  // com o texto ditado — a validade sai das datas que a lei já tem — e
+  // o valor entra no estado, para persistir no próximo sync. Só
+  // preenche campo ausente: se ele um dia apagar um campo pela
+  // correção, o campo vazio é respeitado. As alterações futuras
+  // continuam passando pelos 3 poderes e pela trava de 30 dias.
+  const rawLaws = Array.isArray(value.laws) ? value.laws : [];
+  for (const law of cleanLaws) {
+    if (law.id !== TRIBUNAL_ALCOHOL_LAW_ID) continue;
+    const raw = rawLaws.find((item) => item && typeof item === "object" && item.id === law.id) || {};
+    if (typeof raw.descricao !== "string") law.descricao = "Nenhuma bebida alcoólica, nem para degustar — valem as cotas e a exceção da família escritas nos artigos.";
+    if (typeof raw.validade !== "string") {
+      const fmt = (date) => { const parts = String(date).split("-"); return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : date; };
+      law.validade = `De ${fmt(law.startDate)} a ${fmt(law.endDate)}.`;
+    }
+    if (typeof raw.punicao !== "string") law.punicao = "Pena de 1 a 6 meses sem beber, conforme a gravidade, com multa de até 20 horas alternadas.";
+  }
   // Fase 30 — votos dos 3 poderes: cada voto tem decisão, motivo
   // escrito e data (um poder por dia, em 3 dias).
   function cleanLawVotes(votes) {
@@ -3617,6 +3698,7 @@ function normalizeTribunalData(value) {
   })) : [];
   const cleanLawDrafts = Array.isArray(value.lawDrafts) ? value.lawDrafts.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
     id: cleanId(item), title: cleanText(item.title, 80), reason: cleanText(item.reason, 140),
+    descricao: cleanText(item.descricao, 280), validade: cleanText(item.validade, 140), punicao: cleanText(item.punicao, 280),
     startDate: isDate(item.startDate) ? item.startDate : "", endDate: isDate(item.endDate) ? item.endDate : "",
     articles: Array.isArray(item.articles) ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 10).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [],
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id))].map((id) => id.slice(0, 80)) : [],
@@ -4091,7 +4173,15 @@ function openTribunalLawModal(law) {
       body.append(item);
     }
   };
-  addSection("Descrição", [
+  // Fase 41 — descrição, validade e punição com destaque, logo no
+  // começo do modal: o que a lei manda, quanto tempo vale e a pena se
+  // descumprir. Campo vazio aparece como "não definida ainda".
+  addSection("Descrição, validade e punição", [
+    `Descrição: ${data.descricao || "não definida ainda."}`,
+    `Validade: ${data.validade || "não definida ainda."}`,
+    `Punição se descumprir: ${data.punicao || "não definida ainda."}`
+  ]);
+  addSection("Dados da lei", [
     `Status: ${data.statusLabel}.`,
     `${data.reason}`,
     `Vale de ${tribunalFormatDate(data.startDate)} até ${tribunalFormatDate(data.endDate)}.`,
@@ -4113,8 +4203,26 @@ function openTribunalLawModal(law) {
     if (!vote) return null;
     return `${tribunalLawPowerLabel(powerId)}: ${tribunalLawVoteLabel(vote.decision, kind)} em ${tribunalFormatDate(vote.date)} — "${vote.reason}"`;
   }).filter(Boolean);
-  addSection("Votos dos 3 poderes — criação", voteLines(data.creationVotes, "criacao"));
-  addSection("Votos dos 3 poderes — correção em andamento", voteLines(data.changeVotes, "correcao"));
+  // Fase 41 — seção de votos com o placar colorido no topo. Votação
+  // aberta (proposta ou correção pendente) mostra o placar mesmo com
+  // 0 votos, para ele ver quem ainda falta votar.
+  const addVoteSection = (heading, votes, kind, forceShow) => {
+    const lines = voteLines(votes, kind);
+    if (!lines.length && !forceShow) return;
+    const title = document.createElement("h4");
+    title.className = "tribunal-law-modal-heading";
+    title.textContent = heading;
+    body.append(title);
+    body.append(tribunalLawScoreboardElement(votes, kind));
+    for (const line of lines) {
+      const item = document.createElement("p");
+      item.className = "tribunal-law-modal-line";
+      item.textContent = line;
+      body.append(item);
+    }
+  };
+  addVoteSection("Votos dos 3 poderes — criação", data.creationVotes, "criacao", data.status === "proposta");
+  addVoteSection("Votos dos 3 poderes — correção em andamento", data.changeVotes, "correcao", data.pendingChange);
   const historyLines = data.history.map((entry) => {
     const outcome = entry.outcome === "aprovado" ? "aprovada" : entry.outcome === "reprovado" ? "reprovada" : entry.outcome === "empatado" ? "empatada" : entry.outcome;
     const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : entry.appliedAt ? tribunalFormatDate(entry.appliedAt.slice(0, 10)) : "";
@@ -4130,13 +4238,115 @@ function openTribunalLawModal(law) {
     const votes = voteLines(entry.votes, "revisao");
     return `${tribunalFormatDate(entry.requestedAt.slice(0, 10))}: "${entry.reason}" — ${status}${decided}${votes.length ? ` — ${votes.join("; ")}` : ""}.`;
   });
-  addSection("Revisões pedidas", reviewLines);
+  // Fase 41 — revisão em votação também ganha o placar colorido
+  // (verde = manter a lei, vermelho = abrir correção, cinza = o resto).
+  if (reviewLines.length) {
+    const title = document.createElement("h4");
+    title.className = "tribunal-law-modal-heading";
+    title.textContent = "Revisões pedidas";
+    body.append(title);
+    const openReview = data.reviewRequests.find((entry) => entry.status === "aguardando");
+    if (openReview) body.append(tribunalLawScoreboardElement(openReview.votes, "revisao"));
+    for (const line of reviewLines) {
+      const item = document.createElement("p");
+      item.className = "tribunal-law-modal-line";
+      item.textContent = line;
+      body.append(item);
+    }
+  }
   modal.classList.remove("hidden");
   modal.setAttribute("aria-hidden", "false");
   modal.querySelector(".modal-close")?.focus();
 }
 function closeTribunalLawModal() {
   const modal = byId("tribunal-law-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+}
+// Fase 41 — "História da bebida": slides educativos e vídeos
+// explicativos, abertos pelo botão na lei do álcool. O conteúdo mora
+// em tribunal-historia-bebida.js (window.tribunalHistoriaBebida), no
+// estilo das aulas da Fase 38. Ler não dá nem tira ponto, e nada aqui
+// usa dado de saúde dele.
+let tribunalHistoriaSlideIndex = 0;
+function renderTribunalHistoriaSlide() {
+  const content = typeof window !== "undefined" ? window.tribunalHistoriaBebida : null;
+  const body = byId("tribunal-historia-body");
+  if (!content || !body || !Array.isArray(content.slides) || !content.slides.length) return;
+  tribunalHistoriaSlideIndex = Math.max(0, Math.min(content.slides.length - 1, tribunalHistoriaSlideIndex));
+  const slide = content.slides[tribunalHistoriaSlideIndex];
+  body.replaceChildren();
+  const intro = document.createElement("p");
+  intro.className = "tribunal-historia-intro";
+  intro.textContent = content.intro || "";
+  body.append(intro);
+  const slideTitle = document.createElement("h3");
+  slideTitle.className = "tribunal-historia-slide-title";
+  slideTitle.textContent = slide.title;
+  const slideText = document.createElement("p");
+  slideText.className = "tribunal-historia-slide-text";
+  slideText.textContent = slide.text;
+  body.append(slideTitle, slideText);
+  if (slide.analogy) {
+    const analogy = document.createElement("p");
+    analogy.className = "tribunal-historia-analogy";
+    analogy.textContent = `Pense assim: ${slide.analogy}`;
+    body.append(analogy);
+  }
+  const nav = document.createElement("div");
+  nav.className = "tribunal-historia-nav";
+  const prev = document.createElement("button");
+  prev.className = "subtle-button";
+  prev.type = "button";
+  prev.textContent = "← Voltar";
+  prev.disabled = tribunalHistoriaSlideIndex === 0;
+  prev.addEventListener("click", () => { tribunalHistoriaSlideIndex -= 1; renderTribunalHistoriaSlide(); });
+  const counter = document.createElement("span");
+  counter.className = "tribunal-historia-counter";
+  counter.textContent = `${tribunalHistoriaSlideIndex + 1} de ${content.slides.length}`;
+  const next = document.createElement("button");
+  next.className = "subtle-button";
+  next.type = "button";
+  next.textContent = tribunalHistoriaSlideIndex === content.slides.length - 1 ? "Recomeçar" : "Avançar →";
+  next.addEventListener("click", () => {
+    tribunalHistoriaSlideIndex = tribunalHistoriaSlideIndex === content.slides.length - 1 ? 0 : tribunalHistoriaSlideIndex + 1;
+    renderTribunalHistoriaSlide();
+  });
+  nav.append(prev, counter, next);
+  body.append(nav);
+  const videosTitle = document.createElement("h4");
+  videosTitle.className = "tribunal-law-modal-heading";
+  videosTitle.textContent = "Vídeos explicativos";
+  body.append(videosTitle);
+  const videosList = document.createElement("ul");
+  videosList.className = "tribunal-historia-videos";
+  for (const video of Array.isArray(content.videos) ? content.videos : []) {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = video.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = `▶ ${video.title}`;
+    const meta = document.createElement("small");
+    meta.textContent = `${video.channel}${video.note ? ` — ${video.note}` : ""}`;
+    link.append(meta);
+    item.append(link);
+    videosList.append(item);
+  }
+  body.append(videosList);
+}
+function openTribunalHistoriaBebida() {
+  const modal = byId("tribunal-historia-modal");
+  if (!modal) return;
+  tribunalHistoriaSlideIndex = 0;
+  renderTribunalHistoriaSlide();
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+  modal.querySelector(".modal-close")?.focus();
+}
+function closeTribunalHistoriaBebida() {
+  const modal = byId("tribunal-historia-modal");
   if (!modal) return;
   modal.classList.add("hidden");
   modal.setAttribute("aria-hidden", "true");
@@ -7458,6 +7668,31 @@ function renderTribunalHearings(today) {
 // todos os kinds agora têm 3 opções: aprovar/manter, reprovar/
 // abrir correção e abster-se — sempre com motivo escrito. Vale a
 // maioria: 2 a 1 decide, e o empate não aprova.
+// Fase 41 — placar colorido na tela: os números ("2 a 0") e um chip
+// por poder — verde favorável, vermelho contra, cinza abstenção ou
+// ainda não votou — para ver de relance quem já votou e como. Usado na
+// caixa de votação da lista de leis e no modal "Ver descrição".
+function tribunalLawScoreboardElement(votes, kind) {
+  const board = tribunalLawScoreboard(votes, kind);
+  const wrap = document.createElement("div");
+  wrap.className = "tribunal-law-scoreboard";
+  const score = document.createElement("p");
+  score.className = "tribunal-law-score";
+  score.textContent = `Placar: ${board.score}${board.detail ? ` · ${board.detail}` : ""}`;
+  wrap.append(score);
+  const chips = document.createElement("div");
+  chips.className = "tribunal-law-score-chips";
+  for (const chip of board.chips) {
+    const el = document.createElement("span");
+    el.className = `tribunal-law-score-chip is-${chip.state}`;
+    const mark = chip.state === "favoravel" ? "✓" : chip.state === "contra" ? "✕" : chip.state === "abstencao" ? "—" : "…";
+    const stateLabel = chip.state === "aguardando" ? "ainda não votou" : tribunalLawVoteLabel(chip.decision, kind);
+    el.textContent = `${mark} ${chip.label}: ${stateLabel}`;
+    chips.append(el);
+  }
+  wrap.append(chips);
+  return wrap;
+}
 function tribunalLawVoteBox(law, kind, today) {
   const openReview = kind === "revisao" ? tribunalLawReviewOpen(law) : null;
   const votes = kind === "criacao"
@@ -7467,6 +7702,9 @@ function tribunalLawVoteBox(law, kind, today) {
       : (law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {});
   const box = document.createElement("div");
   box.className = "tribunal-law-votes";
+  // Fase 41 — placar colorido no topo da votação: verde favorável,
+  // vermelho contra, cinza abstenção ou ainda não votou.
+  box.append(tribunalLawScoreboardElement(votes, kind));
   const nextPower = tribunalLawNextPower(votes);
   for (const power of TRIBUNAL_LAW_POWERS) {
     const vote = votes[power.id];
@@ -7614,6 +7852,17 @@ function renderTribunal() {
     descriptionButton.textContent = "Ver descrição";
     descriptionButton.addEventListener("click", () => openTribunalLawModal(law));
     item.append(descriptionButton);
+    // Fase 41 — "História da bebida" na lei do álcool: slides sobre a
+    // história e o que ela causou, com vídeos explicativos. Conhecimento
+    // para a cabeça fria decidir — sem bronca e sem ponto.
+    if (law.id === TRIBUNAL_ALCOHOL_LAW_ID) {
+      const historiaButton = document.createElement("button");
+      historiaButton.className = "subtle-button tribunal-historia-toggle";
+      historiaButton.type = "button";
+      historiaButton.textContent = "📖 História da bebida";
+      historiaButton.addEventListener("click", openTribunalHistoriaBebida);
+      item.append(historiaButton);
+    }
     // Fase 30 — lei proposta: os votos dos 3 poderes, um por dia, em
     // 3 dias. Enquanto não passar, ela não está em vigor.
     if (law.status === "proposta") {
@@ -7630,6 +7879,19 @@ function renderTribunal() {
     quotaLine.className = "tribunal-law-quota";
     quotaLine.textContent = law.quotaDosesPerMonth === null ? "Cota: não definida — vale zero até você ajustar." : `Cota: ${law.quotaDosesPerMonth} ${law.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.`;
     item.append(quotaLine);
+    // Fase 41 — resumo da lei na lista: validade e punição de relance
+    // (a descrição completa fica no modal "Ver descrição").
+    const validadeText = typeof law.validade === "string" ? law.validade.trim() : "";
+    const punicaoText = typeof law.punicao === "string" ? law.punicao.trim() : "";
+    if (validadeText || punicaoText) {
+      const summaryLine = document.createElement("p");
+      summaryLine.className = "tribunal-law-summary";
+      const parts = [];
+      if (validadeText) parts.push(`Validade: ${validadeText}`);
+      if (punicaoText) parts.push(`Punição: ${punicaoText.length > 90 ? `${punicaoText.slice(0, 90)}…` : punicaoText}`);
+      summaryLine.textContent = parts.join(" · ");
+      item.append(summaryLine);
+    }
     // Fase 40 — trava de 30 dias: lei em vigor não pode ser alterada
     // antes de 30 dias da vigência ou da última correção aprovada. A
     // linha mostra até quando está travada e o formulário de
@@ -7914,6 +8176,32 @@ function renderTribunal() {
       editQuotaInput.step = "1";
       editQuotaInput.placeholder = "Ex.: 2";
       editQuotaInput.value = law.quotaDosesPerMonth === null ? "" : String(law.quotaDosesPerMonth);
+      // Fase 41 — descrição, validade e punição também se corrigem
+      // aqui, pelo mesmo caminho dos 3 poderes em 3 dias.
+      const editDescricaoLabel = document.createElement("label");
+      editDescricaoLabel.textContent = "Descrição — o que a lei manda";
+      const editDescricaoInput = document.createElement("textarea");
+      editDescricaoInput.className = "tribunal-law-edit-descricao";
+      editDescricaoInput.maxLength = 280;
+      editDescricaoInput.rows = 2;
+      editDescricaoInput.placeholder = "Ex.: Nenhuma bebida alcoólica, nem para degustar.";
+      editDescricaoInput.value = typeof law.descricao === "string" ? law.descricao : "";
+      const editValidadeLabel = document.createElement("label");
+      editValidadeLabel.textContent = "Validade da lei";
+      const editValidadeInput = document.createElement("input");
+      editValidadeInput.className = "tribunal-law-edit-validade";
+      editValidadeInput.type = "text";
+      editValidadeInput.maxLength = 140;
+      editValidadeInput.placeholder = "Ex.: 1 ano, de 07/12/2026 a 07/12/2027";
+      editValidadeInput.value = typeof law.validade === "string" ? law.validade : "";
+      const editPunicaoLabel = document.createElement("label");
+      editPunicaoLabel.textContent = "Punição se descumprir";
+      const editPunicaoInput = document.createElement("textarea");
+      editPunicaoInput.className = "tribunal-law-edit-punicao";
+      editPunicaoInput.maxLength = 280;
+      editPunicaoInput.rows = 2;
+      editPunicaoInput.placeholder = "Ex.: Pena de 1 a 6 meses sem beber, conforme a gravidade.";
+      editPunicaoInput.value = typeof law.punicao === "string" ? law.punicao : "";
       const editReasonLabel = document.createElement("label");
       editReasonLabel.textContent = "Motivo da correção (obrigatório)";
       const editReasonInput = document.createElement("textarea");
@@ -7927,7 +8215,7 @@ function renderTribunal() {
       editSave.className = "subtle-button";
       editSave.type = "submit";
       editSave.textContent = "Pedir correção da lei";
-      editBox.append(editTitleLabel, editTitleInput, editArticlesLabel, editArticlesBox, editAddArticle, editQuotaLabel, editQuotaInput, editReasonLabel, editReasonInput, editNote, editSave);
+      editBox.append(editTitleLabel, editTitleInput, editArticlesLabel, editArticlesBox, editAddArticle, editQuotaLabel, editQuotaInput, editDescricaoLabel, editDescricaoInput, editValidadeLabel, editValidadeInput, editPunicaoLabel, editPunicaoInput, editReasonLabel, editReasonInput, editNote, editSave);
       editBox.addEventListener("submit", (event) => {
         event.preventDefault();
         const quotaRaw = editQuotaInput.value.trim();
@@ -7935,18 +8223,27 @@ function renderTribunal() {
         const newQuota = quotaRaw === "" ? null : Number(quotaRaw);
         const newArticles = editArticleInputs.map((input, index) => ({ number: index + 1, text: input.value.trim() })).filter((article) => article.text);
         const sameArticles = JSON.stringify(newArticles) === JSON.stringify(articles.map((article) => ({ number: article.number, text: article.text })));
-        if (newTitle === law.title && newQuota === law.quotaDosesPerMonth && sameArticles) {
-          showToast("Nada mudou — corrija o título, um artigo ou a cota para pedir a correção.");
+        const newDescricao = editDescricaoInput.value.trim();
+        const newValidade = editValidadeInput.value.trim();
+        const newPunicao = editPunicaoInput.value.trim();
+        if (newTitle === law.title && newQuota === law.quotaDosesPerMonth && sameArticles
+          && newDescricao === (typeof law.descricao === "string" ? law.descricao : "")
+          && newValidade === (typeof law.validade === "string" ? law.validade : "")
+          && newPunicao === (typeof law.punicao === "string" ? law.punicao : "")) {
+          showToast("Nada mudou — corrija o título, um artigo, a cota, a descrição, a validade ou a punição para pedir a correção.");
           return;
         }
         const updated = tribunalRequestLawChange(law, {
           title: newTitle,
           articles: newArticles,
-          quotaDosesPerMonth: newQuota
+          quotaDosesPerMonth: newQuota,
+          descricao: newDescricao,
+          validade: newValidade,
+          punicao: newPunicao
         }, new Date(), editReasonInput.value, today);
         if (!updated) {
           const lockNow = tribunalLawChangeLock(law, today);
-          showToast(lockNow && lockNow.locked ? tribunalLawChangeLockLine(lockNow) : "Escreva o motivo da correção e mude pelo menos o título, um artigo ou a cota.");
+          showToast(lockNow && lockNow.locked ? tribunalLawChangeLockLine(lockNow) : "Escreva o motivo da correção e mude pelo menos o título, um artigo, a cota, a descrição, a validade ou a punição.");
           return;
         }
         tribunalData.laws[tribunalData.laws.findIndex((entry) => entry.id === law.id)] = updated;
@@ -8576,6 +8873,9 @@ function tribunalFillLawForm(draft) {
   const safe = draft && typeof draft === "object" ? draft : {};
   byId("tribunal-law-title").value = typeof safe.title === "string" ? safe.title : "";
   byId("tribunal-law-reason").value = typeof safe.reason === "string" ? safe.reason : "";
+  byId("tribunal-law-descricao").value = typeof safe.descricao === "string" ? safe.descricao : "";
+  byId("tribunal-law-validade").value = typeof safe.validade === "string" ? safe.validade : "";
+  byId("tribunal-law-punicao").value = typeof safe.punicao === "string" ? safe.punicao : "";
   byId("tribunal-law-start").value = typeof safe.startDate === "string" ? safe.startDate : "";
   byId("tribunal-law-end").value = typeof safe.endDate === "string" ? safe.endDate : "";
   byId("tribunal-law-stance").value = TRIBUNAL_LAW_STANCES.includes(safe.stance) ? safe.stance : "condicoes";
@@ -8601,6 +8901,9 @@ function submitTribunalLaw(event) {
   const result = tribunalCreateLaw(tribunalData.laws, {
     title: byId("tribunal-law-title").value,
     reason: byId("tribunal-law-reason").value,
+    descricao: byId("tribunal-law-descricao").value,
+    validade: byId("tribunal-law-validade").value,
+    punicao: byId("tribunal-law-punicao").value,
     startDate: byId("tribunal-law-start").value,
     endDate: byId("tribunal-law-end").value,
     stance: byId("tribunal-law-stance").value,
@@ -9525,6 +9828,9 @@ byId("quick-checkin-modal").addEventListener("click", (event) => { if (event.tar
 // Fase 33 — modal "Ver descrição" da lei: fecha no × ou tocando fora.
 byId("tribunal-law-modal-close").addEventListener("click", closeTribunalLawModal);
 byId("tribunal-law-modal").addEventListener("click", (event) => { if (event.target === byId("tribunal-law-modal")) closeTribunalLawModal(); });
+// Fase 41 — modal "História da bebida": fecha no × ou tocando fora.
+byId("tribunal-historia-close").addEventListener("click", closeTribunalHistoriaBebida);
+byId("tribunal-historia-modal").addEventListener("click", (event) => { if (event.target === byId("tribunal-historia-modal")) closeTribunalHistoriaBebida(); });
 document.querySelectorAll("#quick-checkin-moods .quick-checkin-option").forEach((button) => button.addEventListener("click", () => {
   quickCheckinSelection.mood = Number(button.dataset.mood);
   document.querySelectorAll("#quick-checkin-moods .quick-checkin-option").forEach((item) => item.classList.toggle("selected", item === button));
