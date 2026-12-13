@@ -125,3 +125,45 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
 .achievement-grid-wrap {
   min-width: 0;
 }
+
+/* Fase 44 — botão "Pedir ajuda à Malaca" na tela da pergunta: grande,
+   largura total, fácil de tocar no iPhone, sem apertar as alternativas. */
+.study-help-malaca-button {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  margin: 10px 0 8px;
+  padding: 12px 14px;
+  border: 2px solid #d9b55d;
+  border-radius: 10px;
+  background: #fff8e6;
+  color: #6b5410;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.study-help-malaca-button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.study-help-malaca-note {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: #3f7049;
+}
+
+.study-help-malaca-text {
+  display: block;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 10px;
+  border: 1px solid #d9b55d;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  resize: vertical;
+}
