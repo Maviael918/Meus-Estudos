@@ -146,7 +146,7 @@ const studyDateValue = (date = new Date()) => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 function initialStudyProgress() {
-  return { version: 1, adminCursor: 0, errorReview: [], achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0, missionDay: null, missionsToday: { answered: 0, correct: 0, minutes: 0 } } };
+  return { version: 1, adminCursor: 0, errorReview: [], helpRequests: [], achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0, missionDay: null, missionsToday: { answered: 0, correct: 0, minutes: 0 } } };
 }
 // Fase 37 — selo negativo vermelho + revisão espaçada dos erros de estudo.
 // A fila vive dentro de studyProgress.errorReview e sincroniza junto com o
@@ -208,6 +208,100 @@ function studyErrorReviewRemove(queue, questionId) {
 function studyErrorReviewCount(queue) {
   return normalizeStudyErrorReview(queue).length;
 }
+// Fase 44 — botão "🆘 Pedir ajuda à Malaca" na tela da pergunta (questão
+// normal, revisão de erro e desafio relâmpago usam o mesmo modal). O site
+// não tem integração direta com o chat da Muse, então o caminho é copiar a
+// pergunta pronta para a área de transferência e o Maviael colar no chat
+// com a Malaca. O texto NUNCA revela a resposta certa nem a explicação.
+// Pedir ajuda não muda pontuação nem regras: só fica marcado no progresso
+// (studyProgress.helpRequests, sincroniza no mesmo JSONB, sem migração),
+// para saber depois quais questões foram feitas "com ajuda".
+const STUDY_HELP_MALACA_BUTTON_LABEL = "🆘 Pedir ajuda à Malaca";
+const STUDY_HELP_MALACA_COPIED_MESSAGE = "Pergunta copiada! Cole no chat com a Malaca.";
+const STUDY_HELP_MALACA_MANUAL_MESSAGE = "Não consegui copiar sozinho. Toque e segure no texto abaixo, copie e cole no chat com a Malaca.";
+const STUDY_HELP_REQUESTS_MAX = 100;
+function studyHelpMalacaSubjectLabel(subject) {
+  const clean = typeof subject === "string" ? subject.trim() : "";
+  if (!clean) return "estudos";
+  const lower = clean.toLocaleLowerCase("pt-BR");
+  return lower.charAt(0).toLocaleUpperCase("pt-BR") + lower.slice(1);
+}
+function studyHelpMalacaText(question, selectedIndex = null) {
+  if (!question || typeof question !== "object") return "";
+  const prompt = typeof question.question === "string" ? question.question.trim() : "";
+  const options = Array.isArray(question.options)
+    ? question.options.map((option) => (typeof option === "string" ? option.trim() : ""))
+    : [];
+  if (!prompt || options.length < 2 || options.some((option) => !option)) return "";
+  const lines = [`Malaca, me ajuda nessa questão de ${studyHelpMalacaSubjectLabel(question.subject)}?`];
+  const topic = typeof question.topic === "string" ? question.topic.trim() : "";
+  if (topic && topic.toLocaleUpperCase("pt-BR") !== String(question.subject || "").trim().toLocaleUpperCase("pt-BR")) {
+    lines.push(`Tema: ${topic}`);
+  }
+  lines.push("", prompt, "");
+  options.forEach((option, index) => {
+    lines.push(`${String.fromCharCode(65 + index)}) ${option.trim()}`);
+  });
+  if (Number.isSafeInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < options.length) {
+    lines.push("", `Eu estava pensando na alternativa ${String.fromCharCode(65 + selectedIndex)}.`);
+  }
+  lines.push("", "Me ajuda a entender e a responder, por favor.");
+  return lines.join("\n");
+}
+function normalizeStudyHelpRequests(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry) => entry && typeof entry === "object"
+    && typeof entry.questionId === "string" && /^admin:\d+$/.test(entry.questionId)
+    && typeof entry.subject === "string"
+    && typeof entry.requestedAt === "string" && Number.isFinite(Date.parse(entry.requestedAt))
+  ).map((entry) => ({ questionId: entry.questionId, subject: entry.subject, requestedAt: entry.requestedAt }))
+    .slice(-STUDY_HELP_REQUESTS_MAX);
+}
+function studyHelpRequestAdd(list, question, now = new Date()) {
+  const entries = normalizeStudyHelpRequests(list);
+  const questionId = typeof question?.id === "string" ? question.id : "";
+  if (!/^admin:\d+$/.test(questionId)) return entries;
+  const parsed = new Date(now);
+  const requestedAt = Number.isFinite(parsed.getTime()) ? parsed.toISOString() : new Date().toISOString();
+  const without = entries.filter((entry) => entry.questionId !== questionId);
+  without.push({
+    questionId,
+    subject: typeof question?.subject === "string" ? question.subject : "",
+    requestedAt
+  });
+  return without.slice(-STUDY_HELP_REQUESTS_MAX);
+}
+function studyHelpRequestedFor(list, questionId) {
+  return normalizeStudyHelpRequests(list).some((entry) => entry.questionId === questionId);
+}
+async function copyTextToClipboard(text, nav, doc) {
+  const value = typeof text === "string" ? text : "";
+  if (!value) return false;
+  const navigatorRef = nav || (typeof navigator !== "undefined" ? navigator : null);
+  if (navigatorRef?.clipboard?.writeText) {
+    try {
+      await navigatorRef.clipboard.writeText(value);
+      return true;
+    } catch (error) { /* cai para o fallback abaixo */ }
+  }
+  const documentRef = doc || (typeof document !== "undefined" ? document : null);
+  if (!documentRef?.createElement || !documentRef.body) return false;
+  const textarea = documentRef.createElement("textarea");
+  textarea.value = value;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  documentRef.body.appendChild(textarea);
+  try {
+    textarea.select();
+    if (typeof textarea.setSelectionRange === "function") textarea.setSelectionRange(0, value.length);
+    return typeof documentRef.execCommand === "function" && documentRef.execCommand("copy") === true;
+  } catch (error) {
+    return false;
+  } finally {
+    textarea.remove();
+  }
+}
 function normalizeStudyProgress(value) {
   if (!value || typeof value !== "object") return initialStudyProgress();
   const achievements = value.achievements && typeof value.achievements === "object" ? value.achievements : {};
@@ -218,6 +312,7 @@ function normalizeStudyProgress(value) {
     version: 1,
     adminCursor: nonnegative(value.adminCursor),
     errorReview: normalizeStudyErrorReview(value.errorReview),
+    helpRequests: normalizeStudyHelpRequests(value.helpRequests),
     achievements: {
       totalAnswered: nonnegative(achievements.totalAnswered), subjectResponses,
       correctStreak: nonnegative(achievements.correctStreak), bestCorrectStreak: nonnegative(achievements.bestCorrectStreak),
@@ -5930,6 +6025,7 @@ function startAdminPractice() {
     byId("study-question-prompt").textContent = question.question;
     byId("study-question-feedback").textContent = ""; byId("study-question-feedback").className = "quiz-feedback";
     byId("study-answer-key").classList.add("hidden"); byId("study-next-question").classList.add("hidden"); byId("study-question-submit").classList.remove("hidden"); byId("study-question-submit").disabled = true;
+    resetStudyHelpMalaca();
     byId("study-next-question").textContent = "Próxima questão →";
     const options = byId("study-question-options"); options.replaceChildren();
     question.options.forEach((label, index) => {
@@ -5968,7 +6064,7 @@ function submitStudyAnswer() {
     playFeedback("correct", [20]);
     feedback.textContent = `Correto! +${pointsAwarded} pontos. ${question.explanation}`; feedback.className = "quiz-feedback correct";
     byId("study-question-options").querySelectorAll(".quiz-option").forEach((option, index) => { option.disabled = true; option.classList.toggle("correct", index === question.correctIndex); });
-    byId("study-question-submit").disabled = true; byId("study-next-question").classList.remove("hidden");
+    byId("study-question-submit").disabled = true; byId("study-next-question").classList.remove("hidden"); hideStudyHelpMalaca();
   } else {
     playFeedback("wrong", [30, 50, 30]);
     feedback.textContent = "Essa alternativa não está correta. Reveja o enunciado e tente outra vez."; feedback.className = "quiz-feedback";
@@ -5979,9 +6075,54 @@ function revealStudyAnswer() {
   if (!activeStudyQuestion) return;
   const question = activeStudyQuestion.question; const answer = question.correctIndex;
   byId("study-question-feedback").textContent = `Gabarito: ${String.fromCharCode(65 + answer)}. ${question.options[answer]} ${question.explanation}`;
-  byId("study-question-feedback").className = "quiz-feedback correct"; byId("study-answer-key").classList.add("hidden");
+  byId("study-question-feedback").className = "quiz-feedback correct"; byId("study-answer-key").classList.add("hidden"); hideStudyHelpMalaca();
   byId("study-question-options").querySelectorAll(".quiz-option").forEach((option, index) => { option.disabled = true; option.classList.toggle("correct", index === answer); });
   byId("study-next-question").classList.remove("hidden");
+}
+// Fase 44 — tocar em "🆘 Pedir ajuda à Malaca" copia a pergunta pronta
+// (sem gabarito) para colar no chat com a Malaca. A questão em andamento
+// não é tocada: ele volta e responde normalmente, com a mesma pontuação.
+function resetStudyHelpMalaca() {
+  const button = byId("study-help-malaca");
+  if (button) { button.classList.remove("hidden"); button.disabled = false; button.textContent = STUDY_HELP_MALACA_BUTTON_LABEL; }
+  const note = byId("study-help-malaca-note");
+  if (note) { note.textContent = ""; note.classList.add("hidden"); }
+  const text = byId("study-help-malaca-text");
+  if (text) { text.value = ""; text.classList.add("hidden"); }
+}
+function hideStudyHelpMalaca() {
+  byId("study-help-malaca")?.classList.add("hidden");
+  byId("study-help-malaca-note")?.classList.add("hidden");
+  byId("study-help-malaca-text")?.classList.add("hidden");
+}
+async function askMalacaHelp() {
+  if (!activeStudyQuestion) return;
+  const { question } = activeStudyQuestion;
+  const text = studyHelpMalacaText(question, selectedAnswer);
+  if (!text) { showToast("Não consegui montar o texto da pergunta."); return; }
+  // Marca "com ajuda" no progresso (sem mudar pontos nem regras).
+  studyProgress.helpRequests = studyHelpRequestAdd(studyProgress.helpRequests, question, new Date());
+  saveStudyProgress();
+  const button = byId("study-help-malaca");
+  if (button) button.disabled = true;
+  const copied = await copyTextToClipboard(text);
+  if (button) button.disabled = false;
+  const note = byId("study-help-malaca-note");
+  const manualText = byId("study-help-malaca-text");
+  if (copied) {
+    if (manualText) { manualText.value = ""; manualText.classList.add("hidden"); }
+    if (note) { note.textContent = `✓ ${STUDY_HELP_MALACA_COPIED_MESSAGE} Depois volte aqui e responda.`; note.classList.remove("hidden"); }
+    showToast(STUDY_HELP_MALACA_COPIED_MESSAGE, "success");
+  } else {
+    if (note) { note.textContent = STUDY_HELP_MALACA_MANUAL_MESSAGE; note.classList.remove("hidden"); }
+    if (manualText) {
+      manualText.value = text;
+      manualText.classList.remove("hidden");
+      manualText.focus();
+      manualText.select();
+    }
+    showToast("Copie o texto da pergunta e cole no chat com a Malaca.");
+  }
 }
 function openStudyHelp() { const modal = byId("study-help-modal"); modal.classList.remove("hidden"); modal.setAttribute("aria-hidden", "false"); byId("close-study-help").focus(); }
 function closeStudyHelp() { const modal = byId("study-help-modal"); modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); byId("open-study-help").focus(); }
@@ -6216,6 +6357,7 @@ function endStudyChallenge(reason) {
   byId("study-question-feedback").textContent = "";
   byId("study-question-feedback").className = "quiz-feedback";
   byId("study-answer-key").classList.add("hidden");
+  hideStudyHelpMalaca();
   byId("study-question-submit").classList.add("hidden");
   const nextButton = byId("study-next-question");
   nextButton.textContent = "Fechar desafio";
@@ -10412,6 +10554,7 @@ byId("notification-rule-form").addEventListener("submit", saveNotificationRemind
 byId("notification-rule-condition").addEventListener("change", updateNotificationRuleConditionFields);
 byId("notification-rule-cancel").addEventListener("click", () => byId("notification-rule-dialog").close());
 byId("study-answer-key").addEventListener("click", revealStudyAnswer);
+byId("study-help-malaca").addEventListener("click", () => { void askMalacaHelp(); });
 byId("study-next-question").addEventListener("click", advanceStudyQuestion);
 byId("start-study-challenge").addEventListener("click", startStudyChallenge);
 byId("start-study-flashcards").addEventListener("click", openStudyFlashcards);
