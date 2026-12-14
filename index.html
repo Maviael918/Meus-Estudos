@@ -709,6 +709,7 @@
               <p class="finance-sidebar-label">MEU SISTEMA</p>
               <button class="finance-side-link is-active" id="finance-show-overview" data-finance-page="overview" type="button"><span aria-hidden="true">▦</span> Dashboard</button>
               <p class="finance-sidebar-label">NOVO LANÇAMENTO</p>
+              <button class="finance-side-link finance-create-link" id="finance-quick-open" type="button"><span aria-hidden="true">⚡</span> Gasto rápido</button>
               <button class="finance-side-link finance-create-link" data-finance-page="new-expense" type="button"><span aria-hidden="true">＋</span> Nova despesa</button>
               <button class="finance-side-link finance-create-link" data-finance-page="new-income" type="button"><span aria-hidden="true">＋</span> Nova receita</button>
               <p class="finance-sidebar-label">ACOMPANHAMENTO</p>
@@ -719,6 +720,7 @@
               <button class="finance-side-link" data-finance-page="bills-receivable" type="button"><span aria-hidden="true">▣</span> Contas a receber</button>
               <button class="finance-side-link" data-finance-page="accounts" type="button"><span aria-hidden="true">▤</span> Minhas contas</button>
               <button class="finance-side-link" data-finance-page="transfers" type="button"><span aria-hidden="true">⇄</span> Transferências</button>
+              <button class="finance-side-link" data-finance-page="quotas" type="button"><span aria-hidden="true">🎯</span> Cotas</button>
               <button class="finance-side-link" data-finance-page="planning" type="button"><span aria-hidden="true">◎</span> Planejamento</button>
               <button class="finance-side-link" data-finance-page="calendar" type="button"><span aria-hidden="true">▦</span> Calendário</button>
               <button class="finance-side-link" data-finance-page="history" type="button"><span aria-hidden="true">☷</span> Histórico</button>
@@ -729,6 +731,22 @@
             </aside>
             <div class="finance-main-panel">
               <div class="finance-dashboard-view" id="finance-dashboard-view">
+                <section class="finance-central-card" aria-labelledby="finance-central-title">
+                  <div class="finance-central-brand">
+                    <img class="finance-central-logo" src="mvlsystem-logo.svg" alt="Logomarca MVLsystem" width="320" height="96">
+                    <div class="finance-central-copy">
+                      <h3 id="finance-central-title">Banco central das suas finanças</h3>
+                      <p>Tudo cai aqui e é calculado aqui: gasto do carro, gasolina e gasto do dia a dia.</p>
+                      <p class="finance-central-origin" id="finance-central-origin" aria-live="polite"></p>
+                      <p class="finance-central-quota-alert hidden" id="finance-central-quota-alert" aria-live="polite"></p>
+                    </div>
+                  </div>
+                  <div class="finance-central-actions">
+                    <button class="finance-central-button is-quick" id="finance-quick-open-main" type="button"><span aria-hidden="true">⚡</span> Gasto rápido</button>
+                    <button class="finance-central-button" id="finance-pdf-button" type="button"><span aria-hidden="true">📄</span> Gerar PDF</button>
+                    <button class="finance-central-button" id="finance-quotas-open" type="button"><span aria-hidden="true">🎯</span> Minhas cotas</button>
+                  </div>
+                </section>
                 <div class="finance-summary-grid" aria-label="Resumo financeiro">
                   <article class="finance-summary-card"><span>Saldo disponível</span><strong id="personal-finance-total-balance">R$ 0,00</strong><small>Todas as contas ativas</small></article>
                   <article class="finance-summary-card"><span>Saldo do mês</span><strong id="personal-finance-balance">R$ 0,00</strong><small>Receitas menos despesas</small></article>
@@ -764,6 +782,7 @@
                       <label>Estado<select id="personal-finance-status" name="status"><option value="paid">Paga / recebida</option><option value="pending">Pendente</option><option value="forecast">Prevista</option></select></label>
                     </div>
                     <label>Recorrência<select id="personal-finance-recurrence" name="recurrence"><option value="once">Única</option><option value="weekly">Semanal</option><option value="monthly">Mensal</option><option value="yearly">Anual</option></select></label>
+                    <p class="finance-quota-hint">A categoria liga o gasto à cota: despesa paga na categoria da cota conta no limite dela (veja em Cotas).</p>
                     <div class="finance-category-fields" id="finance-category-fields">
                       <label>Categoria<select id="personal-finance-category"><option value="">Sem categoria</option></select></label>
                       <label>Subcategoria<select id="personal-finance-subcategory" disabled><option value="">Selecione uma categoria</option></select></label>
@@ -1013,6 +1032,32 @@
         <button class="primary-button quiz-submit" id="auth-submit" type="submit">Entrar</button>
         <button class="text-button auth-mode-toggle" id="auth-mode-toggle" type="button">Ainda não tem conta? Criar conta</button>
       </form>
+    </div>
+    <!-- Fase 47 — janelinha do gasto rápido das Finanças: um toque no
+         valor fixo (R$ 20, R$ 50 ou R$ 100) ou o valor digitado, a cota
+         ou categoria, e Salvar lança a despesa paga de hoje. -->
+    <div class="modal-backdrop hidden" id="finance-quick-modal" role="dialog" aria-modal="true" aria-labelledby="finance-quick-title" aria-hidden="true">
+      <section class="quiz-card finance-quick-card">
+        <button class="modal-close" id="finance-quick-close" type="button" aria-label="Fechar gasto rápido">×</button>
+        <h2 id="finance-quick-title"><span aria-hidden="true">⚡</span> Gasto rápido</h2>
+        <p class="quiz-intro">Toque no valor, escolha a cota ou categoria e salve. Entra como despesa paga de hoje.</p>
+        <div class="finance-quick-fixed" role="group" aria-label="Valores fixos de gasto">
+          <button class="finance-quick-fixed-button" type="button" data-finance-quick-amount="2000" aria-pressed="false">R$ 20</button>
+          <button class="finance-quick-fixed-button" type="button" data-finance-quick-amount="5000" aria-pressed="false">R$ 50</button>
+          <button class="finance-quick-fixed-button" type="button" data-finance-quick-amount="10000" aria-pressed="false">R$ 100</button>
+        </div>
+        <label class="finance-quick-label" for="finance-quick-amount">Outro valor (R$)</label>
+        <input class="finance-quick-amount-input" id="finance-quick-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 35,50">
+        <label class="finance-quick-label" for="finance-quick-target">Cota ou categoria</label>
+        <select class="finance-quick-select" id="finance-quick-target"></select>
+        <label class="finance-quick-label" for="finance-quick-description">Descrição (opcional)</label>
+        <input class="finance-quick-text-input" id="finance-quick-description" type="text" maxlength="80" placeholder="Ex.: lanche, cinema, mercado">
+        <label class="finance-quick-label" for="finance-quick-account">Conta</label>
+        <select class="finance-quick-select" id="finance-quick-account"></select>
+        <p class="finance-quick-error" id="finance-quick-error" aria-live="polite"></p>
+        <button class="primary-button quiz-submit finance-quick-confirm" id="finance-quick-confirm" type="button">Salvar gasto</button>
+        <button class="text-button finance-quick-cancel" id="finance-quick-cancel" type="button">Cancelar</button>
+      </section>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite" data-type="info"></div>
     <div class="finance-save-alert hidden" id="finance-save-alert" role="status" aria-live="polite"><div class="finance-save-alert-card"><span class="finance-save-alert-check" aria-hidden="true">✓</span><span id="finance-save-alert-message">Salvo com sucesso!</span></div></div>
