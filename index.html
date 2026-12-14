@@ -314,7 +314,7 @@
             <div><p class="eyebrow">CONTROLE DO VEÍCULO</p><h2 id="car-system-title">Meu Carro <span aria-hidden="true">🚗</span></h2></div>
             <button class="subtle-button car-back-button" id="car-back-to-central" type="button">← <span>Central de Sistemas</span></button>
           </div>
-          <div class="car-actions" aria-label="Ações do sistema Meu Carro"><button class="car-action is-active" id="car-show-dashboard" type="button">Resumo</button><button class="car-action" id="car-show-settings" type="button">Configurações</button></div>
+          <div class="car-actions" aria-label="Ações do sistema Meu Carro"><button class="car-action is-active" id="car-show-dashboard" type="button">Resumo</button><button class="car-action" id="car-show-maintenance" type="button">🔧 Manutenção</button><button class="car-action" id="car-show-settings" type="button">Configurações</button></div>
           <div class="car-sync-status"><p id="car-sync-note" aria-live="polite">Seus dados ficam salvos neste dispositivo.</p><button class="text-button hidden" id="car-retry-sync" type="button">Tentar sincronizar novamente</button></div>
           <div id="car-dashboard-view">
           <!-- Fase 45 — botão rápido de gasolina: grande, no topo do
@@ -336,6 +336,40 @@
           </div>
           <section class="car-panel panel car-records-panel"><div class="section-heading"><div><p class="eyebrow">HISTÓRICO DO VEÍCULO</p><h3>Manutenções, seguros e pagamentos</h3></div></div><div id="car-records-list" class="car-records-list"></div></section>
           </div>
+          <!-- Fase 46 — página de Manutenção do veículo: agenda do que o
+               carro precisa (peça perto de se gastar, segurança), sem
+               valores. Separada do Resumo para não bagunçar. -->
+          <section class="car-maintenance-view hidden" id="car-maintenance-view" aria-labelledby="car-maintenance-title">
+            <section class="car-panel panel car-maintenance-intro">
+              <p class="eyebrow">AGENDA DO VEÍCULO</p>
+              <h3 id="car-maintenance-title">🔧 Manutenção do Gol</h3>
+              <p class="car-maintenance-copy">Aqui não é gasto: é a agenda do que o carro precisa — a peça que está perto de se gastar, a segurança do veículo e o que ainda falta verificar. Sem valores: preço e pagamento continuam no Resumo e em Finanças.</p>
+              <p class="car-maintenance-copy">A lista inicial é só uma sugestão de itens comuns, todos como “a verificar” e sem nenhuma data ou km inventados. Edite, exclua o que não servir e adicione o que faltar.</p>
+              <div class="car-maintenance-summary" id="car-maintenance-summary" aria-live="polite"></div>
+              <form class="car-maintenance-km-form" id="car-maintenance-km-form">
+                <label>Km atual do carro (se souber)<input id="car-maintenance-current-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 145000"></label>
+                <button class="subtle-button car-maintenance-km-save" type="submit">Salvar km</button>
+              </form>
+              <p class="car-maintenance-hint">Com o km atual, a agenda avisa também pelo km. Pode deixar vazio e usar só as datas.</p>
+            </section>
+            <section class="car-panel panel">
+              <h3 id="car-maintenance-form-title">Novo item da agenda</h3>
+              <form id="car-maintenance-form" class="car-form car-maintenance-form">
+                <label class="car-wide-field">Peça ou serviço<input id="car-maintenance-name" maxlength="80" placeholder="Ex.: Pastilhas de freio" required></label>
+                <label>Situação<select id="car-maintenance-status"><option value="check">A verificar</option><option value="ok">Em dia</option><option value="soon">Próximo</option><option value="overdue">Vencido</option><option value="done">Feito</option></select></label>
+                <label>Vencer até (data, se souber)<input id="car-maintenance-due-date" type="date"></label>
+                <label>Vencer até (km, se souber)<input id="car-maintenance-due-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 150000"></label>
+                <label>Repetir a cada (meses, opcional)<input id="car-maintenance-interval-months" type="number" min="1" max="120" step="1" inputmode="numeric" placeholder="Ex.: 6"></label>
+                <label>Repetir a cada (km, opcional)<input id="car-maintenance-interval-km" type="number" min="1" step="1" inputmode="numeric" placeholder="Ex.: 10000"></label>
+                <label class="car-wide-field">Observação (opcional)<input id="car-maintenance-note" maxlength="240" placeholder="Ex.: apitando ao frear"></label>
+                <div class="car-record-form-actions car-wide-field"><button class="primary-button" id="car-maintenance-submit" type="submit">Salvar item</button><button class="subtle-button hidden" id="car-maintenance-cancel-edit" type="button">Cancelar edição</button></div>
+              </form>
+            </section>
+            <section class="car-panel panel car-maintenance-list-panel">
+              <div class="section-heading"><div><p class="eyebrow">O QUE O CARRO PRECISA</p><h3>Itens da agenda</h3></div></div>
+              <div id="car-maintenance-list" class="car-maintenance-list"></div>
+            </section>
+          </section>
           <section class="car-settings-view hidden" id="car-settings-view" aria-labelledby="car-settings-title">
             <div class="car-settings-grid">
               <section class="car-panel panel"><p class="eyebrow">PLANEJAMENTO</p><h3 id="car-settings-title">Cota mensal do veículo</h3><p class="car-settings-copy">Defina quanto pretende gastar por mês com o Gol. O resumo mostrará quanto já foi usado.</p><form class="car-form" id="car-budget-form"><label class="car-wide-field">Cota mensal (R$)<input id="car-budget-amount" type="number" min="0" step="0.01" placeholder="0,00"></label><button class="primary-button" type="submit">Salvar cota</button></form></section>
@@ -363,6 +397,26 @@
             <p class="car-fuel-error" id="car-fuel-error" aria-live="polite"></p>
             <button class="primary-button quiz-submit car-fuel-confirm" id="car-fuel-confirm" type="button">Salvar gasolina</button>
             <button class="text-button car-fuel-cancel" id="car-fuel-cancel" type="button">Cancelar</button>
+          </section>
+        </div>
+        <!-- Fase 46 — janelinha de concluir um item da agenda de
+             manutenção: registra quando foi feito e, se ele quiser, já
+             deixa o próximo vencimento (sugerido pelo intervalo). -->
+        <div class="modal-backdrop hidden" id="car-maintenance-done-modal" role="dialog" aria-modal="true" aria-labelledby="car-maintenance-done-title" aria-hidden="true">
+          <section class="quiz-card car-maintenance-done-card">
+            <button class="modal-close" id="car-maintenance-done-close" type="button" aria-label="Fechar marcar como feito">×</button>
+            <p class="quiz-kicker"><span>MEU CARRO</span><span>MANUTENÇÃO</span></p>
+            <h2 id="car-maintenance-done-title">✅ Marcar como feito</h2>
+            <p class="quiz-intro" id="car-maintenance-done-name"></p>
+            <form class="car-form car-maintenance-done-form" id="car-maintenance-done-form">
+              <label>Feito em<input id="car-maintenance-done-date" type="date" required></label>
+              <label>Km quando fez (opcional)<input id="car-maintenance-done-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 145000"></label>
+              <label>Próxima vez até (data, opcional)<input id="car-maintenance-next-date" type="date"></label>
+              <label>Próxima vez até (km, opcional)<input id="car-maintenance-next-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 155000"></label>
+              <p class="car-maintenance-hint car-wide-field" id="car-maintenance-done-hint"></p>
+              <button class="primary-button quiz-submit car-wide-field" id="car-maintenance-done-confirm" type="submit">Salvar como feito</button>
+              <button class="text-button car-wide-field" id="car-maintenance-done-cancel" type="button">Cancelar</button>
+            </form>
           </section>
         </div>
         <section class="bemestar-system" id="bemestar" aria-labelledby="bemestar-title">

@@ -173,7 +173,7 @@ describe("Fase 45 — botão e janelinha na tela Meu Carro", () => {
     expect(darkStyles).toContain("var(--tema-ouro)");
   });
 
-  it("service worker sobe para v27 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v27");
+  it("service worker sobe para v28 para o iPhone pegar a versão nova", () => {
+    expect(sw).toContain("meus-estudos-v28");
   });
 });

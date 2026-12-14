@@ -146,7 +146,7 @@ const studyDateValue = (date = new Date()) => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 function initialStudyProgress() {
-  return { version: 1, adminCursor: 0, errorReview: [], helpRequests: [], achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0, missionDay: null, missionsToday: { answered: 0, correct: 0, minutes: 0 } } };
+  return { version: 1, adminCursor: 0, errorReview: [], helpRequests: [], carMaintenance: carMaintenanceInitialAgenda(), achievements: { totalAnswered: 0, subjectResponses: {}, correctStreak: 0, bestCorrectStreak: 0, activeDayStreak: 0, bestActiveDayStreak: 0, lastActiveDate: null, lastResponseAt: null, returnedAfter24h: false, points: 0, studySeconds: 0, studyRemainderSeconds: 0, missionDay: null, missionsToday: { answered: 0, correct: 0, minutes: 0 } } };
 }
 // Fase 37 — selo negativo vermelho + revisão espaçada dos erros de estudo.
 // A fila vive dentro de studyProgress.errorReview e sincroniza junto com o
@@ -274,6 +274,237 @@ function studyHelpRequestAdd(list, question, now = new Date()) {
 function studyHelpRequestedFor(list, questionId) {
   return normalizeStudyHelpRequests(list).some((entry) => entry.questionId === questionId);
 }
+// Fase 46 — página "Manutenção" dentro do Meu Carro: agenda do veículo,
+// NÃO valores. É o que o carro precisa, a peça perto de se gastar e a
+// segurança do veículo — sem preço, sem gasto, sem lançamento em
+// Finanças. A agenda mora em studyProgress.carMaintenance, dentro do
+// JSON já sincronizado da conta (study_progress.progress, JSONB, o
+// mesmo caminho de errorReview e helpRequests): nenhuma migração nova,
+// nenhum registro de gasto criado, nenhum dado do carro/Finanças
+// tocado. Os registros do veículo no Supabase são individuais e exigem
+// valor e data, então não servem para uma agenda sem valores.
+// Bloco puro (sem DOM) para os testes avaliarem direto.
+const CAR_MAINTENANCE_SOON_DAYS = 30;
+const CAR_MAINTENANCE_SOON_KM = 1000;
+const CAR_MAINTENANCE_STATUSES = ["check", "ok", "soon", "overdue", "done"];
+function carMaintenanceStatusLabel(status) {
+  return ({ check: "A verificar", ok: "Em dia", soon: "Próximo", overdue: "Vencido", done: "Feito" })[status] || "A verificar";
+}
+function carMaintenanceSuggestedItems() {
+  return [
+    { name: "Óleo do motor", note: "Confira o nível na vareta e quando foi a última troca." },
+    { name: "Filtro de óleo", note: "Costuma trocar junto com o óleo do motor." },
+    { name: "Filtro de ar do motor", note: "Filtro sujo faz o carro gastar mais combustível." },
+    { name: "Pastilhas de freio", note: "Segurança: apito ou pedal baixo são sinal de desgaste." },
+    { name: "Fluido de freio", note: "Segurança: confira o nível no reservatório." },
+    { name: "Pneus", note: "Confira desgaste, calibragem e o estepe." },
+    { name: "Alinhamento e balanceamento", note: "Volante puxando ou tremendo é sinal para conferir." },
+    { name: "Correia dentada", note: "Se romper, o prejuízo no motor é grande." },
+    { name: "Bateria", note: "Partida lenta ou luz fraca são sinais de bateria no fim." },
+    { name: "Líquido de arrefecimento (radiador)", note: "Confira o nível com o motor frio, nunca quente." },
+    { name: "Velas de ignição", note: "Falha ou dificuldade para ligar pode ser vela gasta." },
+    { name: "Lâmpadas e faróis", note: "Segurança: farol, lanterna, seta e luz de freio acendendo." }
+  ];
+}
+function carMaintenanceInitialAgenda() {
+  return { initialized: false, currentKm: null, items: [], updatedAt: null };
+}
+function carMaintenanceValidDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+function carMaintenanceValidKm(value) {
+  return Number.isSafeInteger(value) && value >= 0 && value <= 9999999;
+}
+function carMaintenanceOptionalKm(value) {
+  return carMaintenanceValidKm(value) ? value : null;
+}
+function carMaintenanceOptionalPositive(value, max) {
+  return Number.isSafeInteger(value) && value >= 1 && value <= max ? value : null;
+}
+function normalizeCarMaintenanceItem(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const id = typeof entry.id === "string" ? entry.id.trim() : "";
+  const name = typeof entry.name === "string" ? entry.name.trim().slice(0, 80) : "";
+  if (!id || !name) return null;
+  return {
+    id,
+    name,
+    status: CAR_MAINTENANCE_STATUSES.includes(entry.status) ? entry.status : "check",
+    dueDate: carMaintenanceValidDate(entry.dueDate) ? entry.dueDate : null,
+    dueKm: carMaintenanceOptionalKm(entry.dueKm),
+    intervalMonths: carMaintenanceOptionalPositive(entry.intervalMonths, 120),
+    intervalKm: carMaintenanceOptionalPositive(entry.intervalKm, 999999),
+    note: typeof entry.note === "string" ? entry.note.trim().slice(0, 240) : "",
+    lastDoneDate: carMaintenanceValidDate(entry.lastDoneDate) ? entry.lastDoneDate : null,
+    lastDoneKm: carMaintenanceOptionalKm(entry.lastDoneKm),
+    suggested: entry.suggested === true,
+    createdAt: typeof entry.createdAt === "string" && Number.isFinite(Date.parse(entry.createdAt)) ? entry.createdAt : null,
+    updatedAt: typeof entry.updatedAt === "string" && Number.isFinite(Date.parse(entry.updatedAt)) ? entry.updatedAt : null
+  };
+}
+function normalizeCarMaintenanceAgenda(value) {
+  if (!value || typeof value !== "object") return carMaintenanceInitialAgenda();
+  const items = [];
+  const seen = new Set();
+  for (const entry of Array.isArray(value.items) ? value.items : []) {
+    const item = normalizeCarMaintenanceItem(entry);
+    if (!item || seen.has(item.id)) continue;
+    seen.add(item.id);
+    items.push(item);
+    if (items.length >= 200) break;
+  }
+  return {
+    initialized: value.initialized === true,
+    currentKm: carMaintenanceOptionalKm(value.currentKm),
+    items,
+    updatedAt: typeof value.updatedAt === "string" && Number.isFinite(Date.parse(value.updatedAt)) ? value.updatedAt : null
+  };
+}
+// A lista sugerida nasce uma única vez: só quando a agenda ainda não foi
+// inicializada. Depois disso a flag fica gravada — item excluído não
+// ressuscita e agenda vazia de propósito continua vazia. Os itens
+// nascem "a verificar", sem data nem km inventados, e o updatedAt fica
+// nulo até ele mexer em algo: assim uma lista recém-sugerida neste
+// aparelho nunca sobrescreve a agenda de verdade já sincronizada.
+function carMaintenanceEnsureAgenda(value, makeId, nowIso) {
+  const agenda = normalizeCarMaintenanceAgenda(value);
+  if (agenda.initialized) return { agenda, seeded: false };
+  const items = carMaintenanceSuggestedItems().map((suggested) => normalizeCarMaintenanceItem({
+    id: makeId(), name: suggested.name, note: suggested.note, status: "check",
+    dueDate: null, dueKm: null, suggested: true, createdAt: nowIso, updatedAt: nowIso
+  })).filter(Boolean);
+  return {
+    agenda: { initialized: true, currentKm: agenda.currentKm, items, updatedAt: agenda.updatedAt },
+    seeded: true
+  };
+}
+function carMaintenanceTouch(value, nowIso) {
+  const agenda = normalizeCarMaintenanceAgenda(value);
+  return { ...agenda, initialized: true, updatedAt: nowIso };
+}
+function carMaintenanceDaysUntil(dueDate, today) {
+  if (!carMaintenanceValidDate(dueDate) || !carMaintenanceValidDate(today)) return null;
+  const [dueYear, dueMonth, dueDay] = dueDate.split("-").map(Number);
+  const [year, month, day] = today.split("-").map(Number);
+  return Math.round((Date.UTC(dueYear, dueMonth - 1, dueDay) - Date.UTC(year, month - 1, day)) / 86400000);
+}
+// A situação mostrada junta o que ele marcou com o vencimento: passou da
+// data ou do km, é "vencido" mesmo se estava "em dia"; faltam até 30
+// dias ou até 1.000 km, é "próximo". Sem vencimento informado, vale o
+// que ele marcou na mão.
+function carMaintenanceEffectiveStatus(item, today, currentKm) {
+  const manual = CAR_MAINTENANCE_STATUSES.includes(item?.status) ? item.status : "check";
+  let computed = null;
+  const days = carMaintenanceDaysUntil(item?.dueDate, today);
+  if (days !== null) computed = days < 0 ? "overdue" : days <= CAR_MAINTENANCE_SOON_DAYS ? "soon" : null;
+  if (carMaintenanceValidKm(item?.dueKm) && carMaintenanceValidKm(currentKm)) {
+    const remainingKm = item.dueKm - currentKm;
+    if (remainingKm < 0) computed = "overdue";
+    else if (remainingKm <= CAR_MAINTENANCE_SOON_KM && computed !== "overdue") computed = "soon";
+  }
+  if (computed === "overdue") return "overdue";
+  if (computed === "soon" && manual !== "overdue") return "soon";
+  return manual;
+}
+function carMaintenanceSortItems(items, today, currentKm) {
+  const order = { overdue: 0, soon: 1, check: 2, ok: 3, done: 4 };
+  return (Array.isArray(items) ? items : []).slice().sort((first, second) => {
+    const firstStatus = carMaintenanceEffectiveStatus(first, today, currentKm);
+    const secondStatus = carMaintenanceEffectiveStatus(second, today, currentKm);
+    if (order[firstStatus] !== order[secondStatus]) return order[firstStatus] - order[secondStatus];
+    const firstDue = first.dueDate || "9999-12-31";
+    const secondDue = second.dueDate || "9999-12-31";
+    if (firstDue !== secondDue) return firstDue.localeCompare(secondDue);
+    const firstKm = carMaintenanceValidKm(first.dueKm) ? first.dueKm : Number.MAX_SAFE_INTEGER;
+    const secondKm = carMaintenanceValidKm(second.dueKm) ? second.dueKm : Number.MAX_SAFE_INTEGER;
+    if (firstKm !== secondKm) return firstKm - secondKm;
+    return String(first.name).localeCompare(String(second.name), "pt-BR");
+  });
+}
+function carMaintenanceSummary(items, today, currentKm) {
+  const summary = { overdue: 0, soon: 0, check: 0, ok: 0, done: 0, total: 0 };
+  for (const item of Array.isArray(items) ? items : []) {
+    summary[carMaintenanceEffectiveStatus(item, today, currentKm)] += 1;
+    summary.total += 1;
+  }
+  return summary;
+}
+function carMaintenanceAddMonths(dateValue, months) {
+  if (!carMaintenanceValidDate(dateValue) || !Number.isSafeInteger(months) || months < 1) return null;
+  const [year, month, day] = dateValue.split("-").map(Number);
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  const result = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), Math.min(day, lastDay)));
+  const pad = (part) => String(part).padStart(2, "0");
+  return `${result.getUTCFullYear()}-${pad(result.getUTCMonth() + 1)}-${pad(result.getUTCDate())}`;
+}
+function carMaintenanceNextDueSuggestion(item, doneDate, doneKm) {
+  return {
+    dueDate: item?.intervalMonths ? carMaintenanceAddMonths(doneDate, item.intervalMonths) : null,
+    dueKm: item?.intervalKm && carMaintenanceValidKm(doneKm) ? doneKm + item.intervalKm : null
+  };
+}
+function carMaintenanceBuildItem(values, existing, makeId, nowIso) {
+  const name = typeof values?.name === "string" ? values.name.trim().slice(0, 80) : "";
+  if (!name) return null;
+  const dueDate = values.dueDate ? values.dueDate : null;
+  if (dueDate !== null && !carMaintenanceValidDate(dueDate)) return null;
+  const item = normalizeCarMaintenanceItem({
+    id: existing?.id || makeId(),
+    name,
+    status: values.status,
+    dueDate,
+    dueKm: values.dueKm ?? null,
+    intervalMonths: values.intervalMonths ?? null,
+    intervalKm: values.intervalKm ?? null,
+    note: values.note || "",
+    lastDoneDate: existing?.lastDoneDate || null,
+    lastDoneKm: existing?.lastDoneKm ?? null,
+    suggested: false,
+    createdAt: existing?.createdAt || nowIso,
+    updatedAt: nowIso
+  });
+  return item;
+}
+function carMaintenanceMarkDone(item, values, nowIso) {
+  if (!item || !carMaintenanceValidDate(values?.doneDate)) return null;
+  const nextDueDate = values.nextDueDate ? values.nextDueDate : null;
+  if (nextDueDate !== null && !carMaintenanceValidDate(nextDueDate)) return null;
+  const doneKm = values.doneKm ?? null;
+  if (doneKm !== null && !carMaintenanceValidKm(doneKm)) return null;
+  const nextDueKm = values.nextDueKm ?? null;
+  if (nextDueKm !== null && !carMaintenanceValidKm(nextDueKm)) return null;
+  return normalizeCarMaintenanceItem({
+    ...item,
+    status: nextDueDate || nextDueKm !== null ? "ok" : "done",
+    dueDate: nextDueDate,
+    dueKm: nextDueKm,
+    lastDoneDate: values.doneDate,
+    lastDoneKm: doneKm,
+    suggested: false,
+    updatedAt: nowIso
+  });
+}
+// Ao entrar na conta ou receber atualização em tempo real, a agenda mais
+// recente ganha; agenda nunca inicializada nunca apaga a que já existe.
+function carMaintenanceReconcile(localValue, remoteValue) {
+  const local = normalizeCarMaintenanceAgenda(localValue);
+  const remote = normalizeCarMaintenanceAgenda(remoteValue);
+  if (local.initialized && !remote.initialized) return { agenda: local, source: "local" };
+  if (!local.initialized) return { agenda: remote, source: "remote" };
+  const localTime = local.updatedAt ? Date.parse(local.updatedAt) : 0;
+  const remoteTime = remote.updatedAt ? Date.parse(remote.updatedAt) : 0;
+  return localTime > remoteTime ? { agenda: local, source: "local" } : { agenda: remote, source: "remote" };
+}
+function carMaintenanceFormatDate(dateValue) {
+  if (!carMaintenanceValidDate(dateValue)) return "";
+  const [year, month, day] = dateValue.split("-");
+  return `${day}/${month}/${year}`;
+}
+// Fim do bloco puro da Fase 46.
 async function copyTextToClipboard(text, nav, doc) {
   const value = typeof text === "string" ? text : "";
   if (!value) return false;
@@ -313,6 +544,7 @@ function normalizeStudyProgress(value) {
     adminCursor: nonnegative(value.adminCursor),
     errorReview: normalizeStudyErrorReview(value.errorReview),
     helpRequests: normalizeStudyHelpRequests(value.helpRequests),
+    carMaintenance: normalizeCarMaintenanceAgenda(value.carMaintenance),
     achievements: {
       totalAnswered: nonnegative(achievements.totalAnswered), subjectResponses,
       correctStreak: nonnegative(achievements.correctStreak), bestCorrectStreak: nonnegative(achievements.bestCorrectStreak),
@@ -439,11 +671,18 @@ async function refreshRealtimeChanges(ownerId, tables) {
     tasks.push((async () => {
       const saved = await window.supabaseApp.loadStudyProgress(ownerId);
       if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId || !saved) return;
+      const localMaintenanceAgenda = studyProgress.carMaintenance;
       studyProgress = normalizeStudyProgress(saved.progress);
+      // Fase 46 — a agenda de manutenção viaja neste mesmo JSON: a
+      // versão mais recente ganha, sem apagar edição feita offline.
+      const reconciledAgenda = carMaintenanceReconcile(localMaintenanceAgenda, studyProgress.carMaintenance);
+      studyProgress.carMaintenance = reconciledAgenda.agenda;
       studyProgress.achievements.points = studyPointBalance;
       try { localStorage.setItem(studyStorageKey, JSON.stringify(studyProgress)); }
       catch (error) { console.warn("Não foi possível atualizar o progresso local de estudos.", error); }
       renderStudy();
+      renderCarMaintenance();
+      if (reconciledAgenda.source === "local") saveStudyProgress();
     })());
   }
   if (tables.has("study_reminders")) {
@@ -6546,8 +6785,14 @@ async function activateUser(user) {
   await stopStudyTimer();
   cloudUser = user; studyCloudReady = false; setAccountButton();
   setRealtimeStatus("connecting", "Carregando dados da conta…");
+  const localMaintenanceAgenda = studyProgress.carMaintenance;
   const saved = await window.supabaseApp.loadStudyProgress(user.id);
   studyProgress = saved ? normalizeStudyProgress(saved.progress) : loadGuestStudyProgress();
+  // Fase 46 — agenda de manutenção feita antes de entrar (ou offline)
+  // não se perde no login, e a da conta não é sobrescrita por lista
+  // recém-sugerida: ganha a mais recente (ver carMaintenanceReconcile).
+  const reconciledAgenda = carMaintenanceReconcile(localMaintenanceAgenda, studyProgress.carMaintenance);
+  studyProgress.carMaintenance = reconciledAgenda.agenda;
   const pointState = await window.supabaseApp.initializeStudyPoints(
     studyProgress.achievements.points,
     studyProgress.achievements.studySeconds,
@@ -6578,7 +6823,7 @@ async function activateUser(user) {
   studyCloudReady = true;
   syncSystemReminderActivityHeartbeat();
   tribunalSyncOnLogin();
-  if (!saved) await window.supabaseApp.saveStudyProgress(user.id, structuredClone(studyProgress));
+  if (!saved || reconciledAgenda.source === "local") await window.supabaseApp.saveStudyProgress(user.id, structuredClone(studyProgress));
   await window.financeApp?.setUser(user);
   await setCarUser(user);
   await startRealtimeSync(user.id);
@@ -7435,6 +7680,7 @@ function renderCarSystem() {
   renderCarExpenseTypes();
   renderCarExpenseChart();
   renderCarMonthlyChart();
+  renderCarMaintenance();
 
   const list = byId("car-records-list"); list.replaceChildren();
   if (!carData.records.length) {
@@ -7486,6 +7732,241 @@ function resetCarRecordForm() {
   byId("car-record-cancel-edit").classList.add("hidden");
   byId("car-record-date").value = localDateInputValue();
   byId("car-send-finance").checked = true;
+}
+
+// Fase 46 — tela da agenda de manutenção (página própria dentro do Meu
+// Carro). Só agenda: nenhum campo de valor, nenhum registro de gasto,
+// nenhum lançamento em Finanças nasce daqui.
+let activeCarMaintenanceItemId = null;
+let carMaintenanceDoneItemId = null;
+
+function carMaintenanceNewId() {
+  return crypto.randomUUID?.() || `manutencao-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function carMaintenanceAgenda() {
+  const ensured = carMaintenanceEnsureAgenda(studyProgress.carMaintenance, carMaintenanceNewId, new Date().toISOString());
+  if (ensured.seeded) {
+    studyProgress.carMaintenance = ensured.agenda;
+    saveStudyProgress();
+  }
+  return studyProgress.carMaintenance;
+}
+
+function saveCarMaintenanceAgenda(message) {
+  studyProgress.carMaintenance = carMaintenanceTouch(studyProgress.carMaintenance, new Date().toISOString());
+  saveStudyProgress();
+  renderCarMaintenance();
+  if (message) showToast(message, "success");
+}
+
+function carMaintenanceStatusSeal(status) {
+  const seal = document.createElement("span");
+  seal.className = `car-maintenance-seal is-${status}`;
+  seal.textContent = `${({ overdue: "🔴", soon: "🟡", check: "🔍", ok: "🟢", done: "✅" })[status] || "🔍"} ${carMaintenanceStatusLabel(status)}`;
+  return seal;
+}
+
+function carMaintenanceItemMetaLines(item, today, currentKm) {
+  const lines = [];
+  if (item.dueDate) {
+    const days = carMaintenanceDaysUntil(item.dueDate, today);
+    const when = days === null ? "" : days < 0
+      ? ` (venceu há ${Math.abs(days)} ${Math.abs(days) === 1 ? "dia" : "dias"})`
+      : days === 0 ? " (vence hoje)"
+      : ` (faltam ${days} ${days === 1 ? "dia" : "dias"})`;
+    lines.push(`📅 Vencer até ${carMaintenanceFormatDate(item.dueDate)}${when}`);
+  }
+  if (carMaintenanceValidKm(item.dueKm)) {
+    let when = "";
+    if (carMaintenanceValidKm(currentKm)) {
+      const remaining = item.dueKm - currentKm;
+      when = remaining < 0
+        ? ` (passou ${formatNumber(Math.abs(remaining))} km)`
+        : remaining === 0 ? " (é o km atual)"
+        : ` (faltam ${formatNumber(remaining)} km)`;
+    }
+    lines.push(`🛣️ Vencer até ${formatNumber(item.dueKm)} km${when}`);
+  }
+  if (item.lastDoneDate) {
+    lines.push(`✅ Última vez: feito em ${carMaintenanceFormatDate(item.lastDoneDate)}${carMaintenanceValidKm(item.lastDoneKm) ? ` · ${formatNumber(item.lastDoneKm)} km` : ""}`);
+  }
+  if (item.intervalMonths || item.intervalKm) {
+    const parts = [];
+    if (item.intervalMonths) parts.push(`a cada ${item.intervalMonths} ${item.intervalMonths === 1 ? "mês" : "meses"}`);
+    if (item.intervalKm) parts.push(`a cada ${formatNumber(item.intervalKm)} km`);
+    lines.push(`🔁 Repete ${parts.join(" ou ")}`);
+  }
+  if (item.note) lines.push(item.note);
+  if (item.suggested) lines.push("Item sugerido — ajuste ou exclua como quiser.");
+  return lines;
+}
+
+function renderCarMaintenance() {
+  const list = byId("car-maintenance-list");
+  if (!list) return;
+  const agenda = carMaintenanceAgenda();
+  const today = localDateInputValue();
+  const summary = carMaintenanceSummary(agenda.items, today, agenda.currentKm);
+  const summaryBox = byId("car-maintenance-summary");
+  summaryBox.replaceChildren();
+  const chips = [
+    ["overdue", `🔴 ${summary.overdue} ${summary.overdue === 1 ? "vencido" : "vencidos"}`],
+    ["soon", `🟡 ${summary.soon} ${summary.soon === 1 ? "próximo" : "próximos"}`],
+    ["check", `🔍 ${summary.check} a verificar`],
+    ["ok", `🟢 ${summary.ok} em dia`],
+    ["done", `✅ ${summary.done} ${summary.done === 1 ? "feito" : "feitos"}`]
+  ];
+  for (const [status, label] of chips) {
+    const chip = document.createElement("span");
+    chip.className = `car-maintenance-chip is-${status}`;
+    chip.textContent = label;
+    summaryBox.append(chip);
+  }
+  const kmInput = byId("car-maintenance-current-km");
+  if (document.activeElement !== kmInput) {
+    kmInput.value = carMaintenanceValidKm(agenda.currentKm) ? String(agenda.currentKm) : "";
+  }
+  list.replaceChildren();
+  if (!agenda.items.length) {
+    const empty = document.createElement("p");
+    empty.className = "car-empty";
+    empty.textContent = "A agenda está vazia. Adicione acima o que o carro precisa.";
+    list.append(empty);
+    applyListPagination(list, "car-maintenance", 5);
+    return;
+  }
+  for (const item of carMaintenanceSortItems(agenda.items, today, agenda.currentKm)) {
+    const status = carMaintenanceEffectiveStatus(item, today, agenda.currentKm);
+    const card = document.createElement("article");
+    card.className = `car-maintenance-item is-${status}`;
+    const heading = document.createElement("div");
+    heading.className = "car-maintenance-item-heading";
+    const title = document.createElement("strong");
+    title.textContent = item.name;
+    heading.append(title, carMaintenanceStatusSeal(status));
+    card.append(heading);
+    for (const line of carMaintenanceItemMetaLines(item, today, agenda.currentKm)) {
+      const meta = document.createElement("small");
+      meta.textContent = line;
+      card.append(meta);
+    }
+    const actions = document.createElement("div");
+    actions.className = "car-maintenance-actions";
+    const done = document.createElement("button");
+    done.type = "button"; done.className = "subtle-button car-maintenance-done-button";
+    done.dataset.carMaintenanceAction = "done"; done.dataset.carMaintenanceId = item.id;
+    done.setAttribute("aria-label", `Marcar ${item.name} como feito`);
+    done.textContent = "✅ Feito";
+    const edit = document.createElement("button");
+    edit.type = "button"; edit.className = "subtle-button";
+    edit.dataset.carMaintenanceAction = "edit"; edit.dataset.carMaintenanceId = item.id;
+    edit.setAttribute("aria-label", `Editar ${item.name}`);
+    edit.textContent = "Editar";
+    const remove = document.createElement("button");
+    remove.type = "button"; remove.className = "subtle-button";
+    remove.dataset.carMaintenanceAction = "delete"; remove.dataset.carMaintenanceId = item.id;
+    remove.setAttribute("aria-label", `Excluir ${item.name} da agenda`);
+    remove.textContent = "Excluir";
+    actions.append(done, edit, remove);
+    card.append(actions);
+    list.append(card);
+  }
+  // Fase 46 — agenda paginada como o resto do sistema (5 por página).
+  applyListPagination(list, "car-maintenance", 5);
+}
+
+function resetCarMaintenanceForm() {
+  activeCarMaintenanceItemId = null;
+  byId("car-maintenance-form").reset();
+  byId("car-maintenance-status").value = "check";
+  byId("car-maintenance-form-title").textContent = "Novo item da agenda";
+  byId("car-maintenance-submit").textContent = "Salvar item";
+  byId("car-maintenance-cancel-edit").classList.add("hidden");
+}
+
+function editCarMaintenanceItem(itemId) {
+  const item = carMaintenanceAgenda().items.find((entry) => entry.id === itemId);
+  if (!item) { showToast("Este item não está mais na agenda."); return; }
+  activeCarMaintenanceItemId = item.id;
+  byId("car-maintenance-form-title").textContent = "Editar item da agenda";
+  byId("car-maintenance-submit").textContent = "Salvar alterações";
+  byId("car-maintenance-cancel-edit").classList.remove("hidden");
+  byId("car-maintenance-name").value = item.name;
+  byId("car-maintenance-status").value = item.status;
+  byId("car-maintenance-due-date").value = item.dueDate || "";
+  byId("car-maintenance-due-km").value = carMaintenanceValidKm(item.dueKm) ? String(item.dueKm) : "";
+  byId("car-maintenance-interval-months").value = item.intervalMonths ? String(item.intervalMonths) : "";
+  byId("car-maintenance-interval-km").value = item.intervalKm ? String(item.intervalKm) : "";
+  byId("car-maintenance-note").value = item.note || "";
+  byId("car-maintenance-form").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function deleteCarMaintenanceItem(itemId) {
+  const agenda = carMaintenanceAgenda();
+  const item = agenda.items.find((entry) => entry.id === itemId);
+  if (!item) { showToast("Este item não está mais na agenda."); return; }
+  if (!window.confirm(`Excluir “${item.name}” da agenda de manutenção?`)) return;
+  agenda.items = agenda.items.filter((entry) => entry.id !== itemId);
+  if (activeCarMaintenanceItemId === itemId) resetCarMaintenanceForm();
+  saveCarMaintenanceAgenda("Item excluído da agenda.");
+}
+
+function carMaintenanceOptionalNumberInput(id) {
+  const raw = byId(id).value.trim();
+  if (!raw) return { value: null, valid: true };
+  const value = Number(raw);
+  return { value, valid: Number.isSafeInteger(value) && value >= 0 };
+}
+
+function openCarMaintenanceDoneModal(itemId) {
+  const agenda = carMaintenanceAgenda();
+  const item = agenda.items.find((entry) => entry.id === itemId);
+  if (!item) { showToast("Este item não está mais na agenda."); return; }
+  carMaintenanceDoneItemId = item.id;
+  byId("car-maintenance-done-name").textContent = item.name;
+  const today = localDateInputValue();
+  byId("car-maintenance-done-date").value = today;
+  byId("car-maintenance-done-km").value = carMaintenanceValidKm(agenda.currentKm) ? String(agenda.currentKm) : "";
+  const suggestion = carMaintenanceNextDueSuggestion(item, today, agenda.currentKm);
+  byId("car-maintenance-next-date").value = suggestion.dueDate || "";
+  byId("car-maintenance-next-km").value = suggestion.dueKm !== null ? String(suggestion.dueKm) : "";
+  byId("car-maintenance-done-hint").textContent = item.intervalMonths || item.intervalKm
+    ? "O próximo vencimento já veio sugerido pelo intervalo do item — pode ajustar ou apagar."
+    : "Se souber, já deixe o próximo vencimento. Pode deixar vazio.";
+  const modal = byId("car-maintenance-done-modal");
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+}
+
+function closeCarMaintenanceDoneModal() {
+  carMaintenanceDoneItemId = null;
+  const modal = byId("car-maintenance-done-modal");
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+function saveCarMaintenanceDone() {
+  const agenda = carMaintenanceAgenda();
+  const index = agenda.items.findIndex((entry) => entry.id === carMaintenanceDoneItemId);
+  if (index < 0) { closeCarMaintenanceDoneModal(); showToast("Este item não está mais na agenda."); return; }
+  const doneKm = carMaintenanceOptionalNumberInput("car-maintenance-done-km");
+  const nextKm = carMaintenanceOptionalNumberInput("car-maintenance-next-km");
+  if (!doneKm.valid || !nextKm.valid) { showToast("Informe o km só com números, ou deixe vazio."); return; }
+  const updated = carMaintenanceMarkDone(agenda.items[index], {
+    doneDate: byId("car-maintenance-done-date").value,
+    doneKm: doneKm.value,
+    nextDueDate: byId("car-maintenance-next-date").value || null,
+    nextDueKm: nextKm.value
+  }, new Date().toISOString());
+  if (!updated) { showToast("Confira a data em que foi feito."); return; }
+  agenda.items[index] = updated;
+  if (carMaintenanceValidKm(doneKm.value) && (!carMaintenanceValidKm(agenda.currentKm) || doneKm.value > agenda.currentKm)) {
+    agenda.currentKm = doneKm.value;
+  }
+  closeCarMaintenanceDoneModal();
+  saveCarMaintenanceAgenda(`“${updated.name}” marcado como feito.`);
+  playFeedbackSound("tap");
 }
 
 // Fase 45 — botão rápido "⛽ Adicionar gasolina" no Meu Carro. Um toque
@@ -7911,11 +8392,15 @@ async function deleteCarRecord(recordId) {
 }
 
 function showCarView(view) {
+  const maintenance = view === "maintenance";
   const settings = view === "settings";
-  byId("car-dashboard-view").classList.toggle("hidden", settings);
+  byId("car-dashboard-view").classList.toggle("hidden", maintenance || settings);
+  byId("car-maintenance-view").classList.toggle("hidden", !maintenance);
   byId("car-settings-view").classList.toggle("hidden", !settings);
-  byId("car-show-dashboard").classList.toggle("is-active", !settings);
+  byId("car-show-dashboard").classList.toggle("is-active", !maintenance && !settings);
+  byId("car-show-maintenance").classList.toggle("is-active", maintenance);
   byId("car-show-settings").classList.toggle("is-active", settings);
+  if (maintenance) renderCarMaintenance();
 }
 
 function setCarSyncStatus(message, failed = false) {
@@ -10567,7 +11052,68 @@ async function refreshCarFromCloud(ownerId) {
 
 
 byId("car-show-dashboard").addEventListener("click", () => showCarView("dashboard"));
+byId("car-show-maintenance").addEventListener("click", () => showCarView("maintenance"));
 byId("car-show-settings").addEventListener("click", () => showCarView("settings"));
+// Fase 46 — agenda de manutenção: km atual, adicionar/editar item,
+// marcar como feito e excluir (com confirmação). Nada aqui cria gasto.
+byId("car-maintenance-km-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const currentKm = carMaintenanceOptionalNumberInput("car-maintenance-current-km");
+  if (!currentKm.valid) { showToast("Informe o km atual só com números, ou deixe vazio."); return; }
+  carMaintenanceAgenda().currentKm = currentKm.value;
+  saveCarMaintenanceAgenda(currentKm.value === null ? "Km atual apagado da agenda." : "Km atual salvo na agenda.");
+});
+byId("car-maintenance-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const dueKm = carMaintenanceOptionalNumberInput("car-maintenance-due-km");
+  const intervalMonths = carMaintenanceOptionalNumberInput("car-maintenance-interval-months");
+  const intervalKm = carMaintenanceOptionalNumberInput("car-maintenance-interval-km");
+  if (!dueKm.valid || !intervalMonths.valid || !intervalKm.valid) {
+    showToast("Informe km e intervalos só com números, ou deixe vazio.");
+    return;
+  }
+  const agenda = carMaintenanceAgenda();
+  const existing = activeCarMaintenanceItemId
+    ? agenda.items.find((entry) => entry.id === activeCarMaintenanceItemId)
+    : null;
+  if (activeCarMaintenanceItemId && !existing) {
+    resetCarMaintenanceForm();
+    showToast("Este item não está mais na agenda.");
+    return;
+  }
+  const item = carMaintenanceBuildItem({
+    name: byId("car-maintenance-name").value,
+    status: byId("car-maintenance-status").value,
+    dueDate: byId("car-maintenance-due-date").value || null,
+    dueKm: dueKm.value,
+    intervalMonths: intervalMonths.value || null,
+    intervalKm: intervalKm.value || null,
+    note: byId("car-maintenance-note").value
+  }, existing, carMaintenanceNewId, new Date().toISOString());
+  if (!item) { showToast("Dê um nome à peça ou serviço."); return; }
+  if (existing) agenda.items[agenda.items.findIndex((entry) => entry.id === existing.id)] = item;
+  else agenda.items.push(item);
+  resetCarMaintenanceForm();
+  saveCarMaintenanceAgenda(existing ? "Item da agenda atualizado." : "Item adicionado à agenda.");
+  playFeedbackSound("tap");
+});
+byId("car-maintenance-cancel-edit").addEventListener("click", resetCarMaintenanceForm);
+byId("car-maintenance-list").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-car-maintenance-action]");
+  if (!button) return;
+  if (button.dataset.carMaintenanceAction === "done") openCarMaintenanceDoneModal(button.dataset.carMaintenanceId);
+  else if (button.dataset.carMaintenanceAction === "edit") editCarMaintenanceItem(button.dataset.carMaintenanceId);
+  else if (button.dataset.carMaintenanceAction === "delete") deleteCarMaintenanceItem(button.dataset.carMaintenanceId);
+});
+byId("car-maintenance-done-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveCarMaintenanceDone();
+});
+byId("car-maintenance-done-close").addEventListener("click", closeCarMaintenanceDoneModal);
+byId("car-maintenance-done-cancel").addEventListener("click", closeCarMaintenanceDoneModal);
+byId("car-maintenance-done-modal").addEventListener("click", (event) => {
+  if (event.target === byId("car-maintenance-done-modal")) closeCarMaintenanceDoneModal();
+});
 byId("car-retry-sync").addEventListener("click", () => { if (cloudUser) setCarUser(cloudUser); });
 // Fase 45 — janelinha da gasolina: abrir, valor fixo de um toque,
 // digitar outro valor, salvar ou cancelar sem salvar nada.
@@ -10915,6 +11461,7 @@ document.addEventListener("keydown", (event) => {
   if (!byId("study-help-modal").classList.contains("hidden")) closeStudyHelp();
   if (!byId("study-badge-modal").classList.contains("hidden")) closeStudyBadgeCelebration();
   if (!byId("car-fuel-modal").classList.contains("hidden")) closeCarFuelModal();
+  if (!byId("car-maintenance-done-modal").classList.contains("hidden")) closeCarMaintenanceDoneModal();
   closeStudyFlashcards();
   closeStudyQuestion(); closeAuthModal(); closeBemestarModals();
 });

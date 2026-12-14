@@ -1638,3 +1638,71 @@ a {
 .car-fuel-error {
   color: #ff9d94;
 }
+
+/* Fase 46 — página de Manutenção do veículo no tema escuro
+   navy/dourado: selos coloridos por situação, sem alarme exagerado. */
+.car-maintenance-copy {
+  color: var(--tema-texto-suave);
+}
+
+.car-maintenance-chip {
+  border-color: var(--tema-linha);
+  background: var(--tema-navy-2);
+  color: var(--tema-texto);
+}
+
+.car-maintenance-chip.is-overdue { border-color: #8a3b35; background: rgb(217 83 74 / 16%); color: #ffb3ab; }
+.car-maintenance-chip.is-soon { border-color: var(--tema-ouro-escuro); background: rgb(212 175 55 / 14%); color: var(--tema-ouro-claro); }
+.car-maintenance-chip.is-check { border-color: var(--tema-linha); background: var(--tema-navy-3); color: var(--tema-texto); }
+.car-maintenance-chip.is-ok,
+.car-maintenance-chip.is-done { border-color: var(--tema-verde-forte); background: rgb(124 196 138 / 14%); color: var(--tema-verde); }
+
+.car-maintenance-km-form label {
+  color: var(--tema-texto-suave);
+}
+
+.car-maintenance-km-form input {
+  border-color: var(--tema-linha);
+  background: var(--tema-campo);
+  color: var(--tema-texto);
+}
+
+.car-maintenance-hint {
+  color: var(--tema-texto-fraco);
+}
+
+.car-maintenance-item {
+  border-color: var(--tema-linha-suave);
+  border-left-color: var(--tema-linha);
+  background: var(--tema-cartao-2);
+}
+
+.car-maintenance-item.is-overdue { border-left-color: var(--tema-vermelho-forte); background: rgb(217 83 74 / 10%); }
+.car-maintenance-item.is-soon { border-left-color: var(--tema-ouro); background: rgb(212 175 55 / 8%); }
+.car-maintenance-item.is-ok,
+.car-maintenance-item.is-done { border-left-color: var(--tema-verde-forte); }
+
+.car-maintenance-item-heading strong {
+  color: var(--tema-texto);
+}
+
+.car-maintenance-seal {
+  background: var(--tema-navy-3);
+  color: var(--tema-texto);
+}
+
+.car-maintenance-seal.is-check { background: var(--tema-navy-3); color: var(--tema-texto); }
+.car-maintenance-seal.is-overdue { background: rgb(217 83 74 / 24%); color: #ffb3ab; }
+.car-maintenance-seal.is-soon { background: rgb(212 175 55 / 22%); color: var(--tema-ouro-claro); }
+.car-maintenance-seal.is-ok,
+.car-maintenance-seal.is-done { background: rgb(124 196 138 / 20%); color: var(--tema-verde); }
+
+.car-maintenance-item small {
+  color: var(--tema-texto-suave);
+}
+
+.car-maintenance-done-button {
+  border-color: var(--tema-verde-forte);
+  background: rgb(124 196 138 / 14%);
+  color: var(--tema-verde);
+}
