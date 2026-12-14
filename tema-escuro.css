@@ -1602,3 +1602,39 @@ a {
   color: var(--tema-texto);
   font-size: 15px;
 }
+
+/* Fase 45 — "⛽ Adicionar gasolina" no tema escuro navy/dourado. */
+.car-fuel-button {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 14%);
+  color: var(--tema-ouro-claro);
+}
+
+.car-fuel-button:hover {
+  background: rgb(212 175 55 / 22%);
+}
+
+.car-fuel-fixed-button {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 14%);
+  color: var(--tema-ouro-claro);
+}
+
+.car-fuel-fixed-button.is-selected {
+  background: var(--tema-ouro);
+  color: #14213d;
+}
+
+.car-fuel-amount-label {
+  color: var(--tema-texto-suave);
+}
+
+.car-fuel-amount-input {
+  border-color: var(--tema-ouro);
+  background: var(--tema-campo);
+  color: var(--tema-texto);
+}
+
+.car-fuel-error {
+  color: #ff9d94;
+}

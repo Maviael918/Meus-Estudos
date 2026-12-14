@@ -317,6 +317,10 @@
           <div class="car-actions" aria-label="Ações do sistema Meu Carro"><button class="car-action is-active" id="car-show-dashboard" type="button">Resumo</button><button class="car-action" id="car-show-settings" type="button">Configurações</button></div>
           <div class="car-sync-status"><p id="car-sync-note" aria-live="polite">Seus dados ficam salvos neste dispositivo.</p><button class="text-button hidden" id="car-retry-sync" type="button">Tentar sincronizar novamente</button></div>
           <div id="car-dashboard-view">
+          <!-- Fase 45 — botão rápido de gasolina: grande, no topo do
+               Resumo, abre a janelinha com valores fixos (40/50/100)
+               e campo para outro valor. -->
+          <button class="car-fuel-button" id="car-fuel-open" type="button"><span class="car-fuel-button-icon" aria-hidden="true">⛽</span><span class="car-fuel-button-copy"><strong>Adicionar gasolina</strong><small>Toque, escolha o valor e pronto</small></span></button>
           <div class="car-summary-grid">
             <article class="car-summary-card"><span class="car-summary-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 8-2 2-1.5-3.7A2 2 0 0 0 15.646 5H8.4a2 2 0 0 0-1.903 1.257L5 10 3 8"/><path d="M7 14h.01M17 14h.01"/><rect width="18" height="8" x="3" y="10" rx="2"/><path d="M5 18v2M19 18v2"/></svg>Veículo</span><strong id="car-name-summary">Meu veículo</strong><small id="car-plate-summary">Cadastre os dados do carro</small></article>
             <article class="car-summary-card"><span class="car-summary-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>Gasto neste mês</span><strong id="car-monthly-cost">R$ 0,00</strong><small>Enviado para Finanças</small></article>
@@ -339,6 +343,28 @@
             </div>
           </section>
         </section>
+        <!-- Fase 45 — janelinha da gasolina: valores fixos de um toque
+             (R$ 40, R$ 50, R$ 100) ou outro valor digitado. Salva como
+             registro do carro (Gasto · Combustível · hoje · Pago) e
+             envia para Finanças pelo caminho que já existe. -->
+        <div class="modal-backdrop hidden" id="car-fuel-modal" role="dialog" aria-modal="true" aria-labelledby="car-fuel-title" aria-hidden="true">
+          <section class="quiz-card car-fuel-card">
+            <button class="modal-close" id="car-fuel-close" type="button" aria-label="Fechar adicionar gasolina">×</button>
+            <p class="quiz-kicker"><span>MEU CARRO</span><span>ABASTECIMENTO</span></p>
+            <h2 id="car-fuel-title"><span aria-hidden="true">⛽</span> Adicionar gasolina</h2>
+            <p class="quiz-intro">Quanto você gastou? Toque no valor ou digite outro.</p>
+            <div class="car-fuel-fixed" role="group" aria-label="Valores fixos de gasolina">
+              <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="4000" aria-pressed="false">R$ 40</button>
+              <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="5000" aria-pressed="false">R$ 50</button>
+              <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="10000" aria-pressed="false">R$ 100</button>
+            </div>
+            <label class="car-fuel-amount-label" for="car-fuel-amount">Outro valor (R$)</label>
+            <input class="car-fuel-amount-input" id="car-fuel-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 50,50">
+            <p class="car-fuel-error" id="car-fuel-error" aria-live="polite"></p>
+            <button class="primary-button quiz-submit car-fuel-confirm" id="car-fuel-confirm" type="button">Salvar gasolina</button>
+            <button class="text-button car-fuel-cancel" id="car-fuel-cancel" type="button">Cancelar</button>
+          </section>
+        </div>
         <section class="bemestar-system" id="bemestar" aria-labelledby="bemestar-title">
           <div class="section-heading bemestar-system-heading">
             <div><p class="eyebrow">CUIDADO COM VOCÊ</p><h2 id="bemestar-title">Bem-estar <span aria-hidden="true">🌿</span></h2></div>
