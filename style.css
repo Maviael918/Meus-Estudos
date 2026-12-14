@@ -167,3 +167,119 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
   text-align: left;
   resize: vertical;
 }
+
+/* Fase 45 — botão rápido "⛽ Adicionar gasolina" no topo do Meu Carro e
+   a janelinha de valores: tudo grande, para o dedo no iPhone. */
+.car-fuel-button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 76px;
+  margin-bottom: 12px;
+  padding: 14px 18px;
+  border: 2px solid #d9b55d;
+  border-radius: 14px;
+  background: #fff8e6;
+  color: #6b5410;
+  text-align: left;
+}
+
+.car-fuel-button-icon {
+  font-size: 40px;
+  line-height: 1;
+}
+
+.car-fuel-button-copy {
+  display: grid;
+  gap: 2px;
+}
+
+.car-fuel-button-copy strong {
+  font: 800 22px Nunito, sans-serif;
+  letter-spacing: -.2px;
+}
+
+.car-fuel-button-copy small {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.car-fuel-card h2 {
+  font-size: 24px;
+}
+
+.car-fuel-fixed {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 6px 0 16px;
+}
+
+.car-fuel-fixed-button {
+  min-height: 64px;
+  padding: 10px 6px;
+  border: 2px solid #d9b55d;
+  border-radius: 12px;
+  background: #fff8e6;
+  color: #6b5410;
+  font: 800 20px Nunito, sans-serif;
+}
+
+.car-fuel-fixed-button.is-selected {
+  background: #d9b55d;
+  color: #fff;
+}
+
+.car-fuel-fixed-button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.car-fuel-amount-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #637066;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.car-fuel-amount-input {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 14px;
+  border: 1px solid #dfe7dd;
+  border-radius: 10px;
+  color: #344238;
+  background: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.car-fuel-error {
+  min-height: 22px;
+  margin: 8px 0 4px;
+  color: #bd5d54;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+.car-fuel-confirm {
+  min-height: 56px;
+  font-size: 17px;
+}
+
+.car-fuel-confirm:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.car-fuel-cancel {
+  display: block;
+  min-height: 48px;
+  margin: 6px auto 0;
+  font-size: 15px;
+}

@@ -7488,6 +7488,180 @@ function resetCarRecordForm() {
   byId("car-send-finance").checked = true;
 }
 
+// Fase 45 — botão rápido "⛽ Adicionar gasolina" no Meu Carro. Um toque
+// no botão, um toque no valor fixo (R$ 40, R$ 50 ou R$ 100) ou o valor
+// digitado, e Salvar. Nada de litros/km/posto: o registro do carro não
+// tem esses campos, então o abastecimento entra pelo caminho que já
+// existe — registro tipo "expense", categoria "Combustível", descrição
+// "Gasolina", data de hoje, estado "paid" — e vai para Finanças pelo
+// syncCarRecordFinance de sempre (idempotente por vehicle:<id do
+// registro>, sem duplicar lançamento). Dá para corrigir depois pelo
+// Editar do histórico, como qualquer registro.
+const CAR_FUEL_FIXED_AMOUNTS_CENTS = [4000, 5000, 10000];
+const CAR_FUEL_CATEGORY = "Combustível";
+const CAR_FUEL_DESCRIPTION = "Gasolina";
+const CAR_FUEL_INVALID_MESSAGE = "Informe um valor maior que zero. Ex.: 50 ou 50,50.";
+
+// Aceita o jeito brasileiro de digitar: "50", "50,50", "50.50",
+// "1.234,56", "R$ 50". Vazio, zero, negativo ou texto não viram valor:
+// retorna null e quem chamou mostra o aviso sem salvar nada.
+function parseCarFuelAmountCents(value) {
+  if (typeof value !== "string") return null;
+  let text = value.trim().replace(/^R\$\s*/i, "").replace(/\s+/g, "");
+  if (!text) return null;
+  if (text.includes(",")) {
+    // Vírgula é o decimal; pontos antes dela são separador de milhar.
+    text = text.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
+    // "1.000" sem vírgula é mil reais, não um real.
+    text = text.replace(/\./g, "");
+  }
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  const [reais, centavos = ""] = text.split(".");
+  const amountCents = Number(reais) * 100 + Number(centavos.padEnd(2, "0"));
+  if (!Number.isSafeInteger(amountCents) || amountCents < 1) return null;
+  return amountCents;
+}
+
+function buildCarFuelRecord(amountCents, date, id) {
+  if (!Number.isSafeInteger(amountCents) || amountCents < 1) return null;
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  if (typeof id !== "string" || !id) return null;
+  return {
+    id,
+    type: "expense",
+    expenseCategory: CAR_FUEL_CATEGORY,
+    description: CAR_FUEL_DESCRIPTION,
+    amountCents,
+    date,
+    status: "paid",
+    sentToFinance: false
+  };
+}
+
+let carFuelSaving = false;
+// Registro já salvo no carro cuja ida para Finanças falhou: enquanto a
+// janelinha estiver aberta, tocar em Salvar de novo tenta o MESMO
+// registro (mesma chave de idempotência), nunca cria outro.
+let carFuelPendingRecord = null;
+
+function setCarFuelError(message) {
+  byId("car-fuel-error").textContent = message || "";
+}
+
+function selectCarFuelFixedButton(amountCents) {
+  document.querySelectorAll("[data-car-fuel-amount]").forEach((button) => {
+    const selected = Number(button.dataset.carFuelAmount) === amountCents;
+    button.classList.toggle("is-selected", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+}
+
+function openCarFuelModal() {
+  carFuelPendingRecord = null;
+  byId("car-fuel-amount").value = "";
+  setCarFuelError("");
+  selectCarFuelFixedButton(null);
+  const modal = byId("car-fuel-modal");
+  modal.classList.remove("hidden");
+  modal.setAttribute("aria-hidden", "false");
+}
+
+function closeCarFuelModal() {
+  if (carFuelSaving) return;
+  carFuelPendingRecord = null;
+  const modal = byId("car-fuel-modal");
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+function setCarFuelSaving(saving) {
+  carFuelSaving = saving;
+  byId("car-fuel-confirm").disabled = saving;
+  byId("car-fuel-cancel").disabled = saving;
+  byId("car-fuel-close").disabled = saving;
+  byId("car-fuel-amount").disabled = saving;
+  document.querySelectorAll("[data-car-fuel-amount]").forEach((button) => { button.disabled = saving; });
+}
+
+async function saveCarFuelFromModal() {
+  if (carFuelSaving) return;
+  const amountCents = parseCarFuelAmountCents(byId("car-fuel-amount").value);
+  if (amountCents === null) {
+    setCarFuelError(CAR_FUEL_INVALID_MESSAGE);
+    byId("car-fuel-amount").focus();
+    return;
+  }
+  setCarFuelError("");
+  // Reaproveita o registro pendente (retry) ou cria um novo, igual ao
+  // formulário "Novo registro": entra no histórico e salva no aparelho
+  // antes de qualquer sincronização.
+  let record = carFuelPendingRecord;
+  if (record) {
+    record.amountCents = amountCents;
+  } else {
+    record = buildCarFuelRecord(amountCents, localDateInputValue(), createFinanceItemId());
+    if (!record) { setCarFuelError(CAR_FUEL_INVALID_MESSAGE); return; }
+    carData.records.push(record);
+  }
+  saveCarData();
+  // Desabilita tudo enquanto salva: sem toque duplo criando dois
+  // abastecimentos (e dois lançamentos em Finanças).
+  setCarFuelSaving(true);
+  let syncFailed = false;
+  let financeSyncFailed = false;
+  try {
+    await syncCarRecordFinance(record, true);
+  } catch (error) {
+    syncFailed = true;
+    financeSyncFailed = true;
+    console.error("Não foi possível sincronizar a gasolina em Finanças.", error);
+  }
+  if (cloudUser) {
+    try {
+      const vehicleId = await ensureCarCloudVehicle();
+      await window.supabaseApp.upsertVehicleRecord({
+        id: record.id, ownerId: cloudUser.id, vehicleId, type: record.type, expenseCategory: record.expenseCategory,
+        description: record.description, amountCents: record.amountCents, date: record.date, status: record.status,
+        financeTransactionId: record.financeTransactionId
+      });
+      delete record.syncPending;
+      delete record.syncPendingVersion;
+    } catch (error) {
+      syncFailed = true;
+      record.syncPending = true;
+      record.syncPendingVersion = CAR_RECORD_SYNC_VERSION;
+      console.error("Não foi possível sincronizar o registro de gasolina.", error);
+    }
+  }
+  saveCarData();
+  renderCarSystem();
+  setCarFuelSaving(false);
+  if (financeSyncFailed) {
+    // Igual ao formulário: o registro fica salvo no carro e a nova
+    // tentativa atualiza o mesmo registro/lançamento, sem duplicar.
+    carFuelPendingRecord = record;
+    setCarFuelError("Gasolina salva no carro, mas não foi para Finanças. Confira a conexão e toque em Salvar de novo — não vai duplicar.");
+    setCarSyncStatus("Gasolina salva, mas o lançamento em Finanças não foi sincronizado.", true);
+    showToast("Gasolina salva, mas o lançamento em Finanças não foi sincronizado. Confira a conexão e tente novamente.", "warning");
+    return;
+  }
+  carFuelPendingRecord = null;
+  closeCarFuelModal();
+  if (syncFailed) {
+    setCarSyncStatus("Gasolina salva, mas uma alteração não foi sincronizada.", true);
+    showToast(`⛽ Gasolina de ${formatBRL(record.amountCents)} salva, mas uma alteração não foi sincronizada. Confira a conexão e tente novamente.`, "warning");
+  } else {
+    if (cloudUser) setCarSyncStatus("Dados do veículo sincronizados com sua conta.");
+    showToast(record.sentToFinance
+      ? `⛽ Gasolina de ${formatBRL(record.amountCents)} salva e enviada para Finanças.`
+      : cloudUser
+        ? `⛽ Gasolina de ${formatBRL(record.amountCents)} salva e sincronizada.`
+        : `⛽ Gasolina de ${formatBRL(record.amountCents)} salva neste dispositivo.`, "success");
+  }
+  playFeedbackSound("tap");
+}
+
 // Sincronização central de Finanças (Fase 1): único ponto que cria, atualiza
 // em place ou anula um lançamento financeiro a partir de outro sistema.
 // Idempotência: idempotencyKey = sourceSystem + ":" + sourceRecordId
@@ -10395,6 +10569,28 @@ async function refreshCarFromCloud(ownerId) {
 byId("car-show-dashboard").addEventListener("click", () => showCarView("dashboard"));
 byId("car-show-settings").addEventListener("click", () => showCarView("settings"));
 byId("car-retry-sync").addEventListener("click", () => { if (cloudUser) setCarUser(cloudUser); });
+// Fase 45 — janelinha da gasolina: abrir, valor fixo de um toque,
+// digitar outro valor, salvar ou cancelar sem salvar nada.
+byId("car-fuel-open").addEventListener("click", openCarFuelModal);
+byId("car-fuel-close").addEventListener("click", closeCarFuelModal);
+byId("car-fuel-cancel").addEventListener("click", closeCarFuelModal);
+byId("car-fuel-modal").addEventListener("click", (event) => { if (event.target === byId("car-fuel-modal")) closeCarFuelModal(); });
+document.querySelectorAll("[data-car-fuel-amount]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const amountCents = Number(button.dataset.carFuelAmount);
+    byId("car-fuel-amount").value = (amountCents / 100).toFixed(2).replace(".", ",");
+    selectCarFuelFixedButton(amountCents);
+    setCarFuelError("");
+  });
+});
+byId("car-fuel-amount").addEventListener("input", () => {
+  selectCarFuelFixedButton(parseCarFuelAmountCents(byId("car-fuel-amount").value));
+  setCarFuelError("");
+});
+byId("car-fuel-amount").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") { event.preventDefault(); void saveCarFuelFromModal(); }
+});
+byId("car-fuel-confirm").addEventListener("click", () => { void saveCarFuelFromModal(); });
 byId("car-budget-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const amountCents = Math.round(Number(byId("car-budget-amount").value || 0) * 100);
@@ -10718,6 +10914,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   if (!byId("study-help-modal").classList.contains("hidden")) closeStudyHelp();
   if (!byId("study-badge-modal").classList.contains("hidden")) closeStudyBadgeCelebration();
+  if (!byId("car-fuel-modal").classList.contains("hidden")) closeCarFuelModal();
   closeStudyFlashcards();
   closeStudyQuestion(); closeAuthModal(); closeBemestarModals();
 });

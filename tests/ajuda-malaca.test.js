@@ -218,7 +218,7 @@ describe("Fase 44 — botão na tela da pergunta", () => {
     expect(darkStyles).toContain("var(--tema-ouro)");
   });
 
-  it("service worker sobe para v26 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v26");
+  it("service worker sobe para v27 para o iPhone pegar a versão nova", () => {
+    expect(sw).toContain("meus-estudos-v27");
   });
 });
