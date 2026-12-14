@@ -1706,3 +1706,45 @@ a {
   background: rgb(124 196 138 / 14%);
   color: var(--tema-verde);
 }
+
+/* Fase 47 — banco central MVLsystem, cotas e gasto rápido no tema
+   azul-marinho/dourado. */
+.finance-central-card {
+  border-color: var(--tema-ouro);
+  background: var(--tema-navy-2);
+}
+.finance-central-copy h3 { color: var(--tema-texto); }
+.finance-central-copy p { color: var(--tema-texto-suave); }
+.finance-central-origin { color: var(--tema-ouro-claro) !important; }
+.finance-central-button {
+  border-color: var(--tema-ouro);
+  background: var(--tema-navy-3);
+  color: var(--tema-texto);
+}
+.finance-central-button.is-quick { background: var(--tema-ouro); color: var(--tema-navy); }
+.finance-quota-hint { color: var(--tema-texto-suave); }
+.finance-quota-track { background: var(--tema-campo); }
+.finance-quota-track i { background: var(--tema-verde-forte); }
+.finance-quota-card.is-warn .finance-quota-track i { background: var(--tema-ouro-escuro); }
+.finance-quota-card.is-over .finance-quota-track i { background: var(--tema-vermelho-forte); }
+.finance-quota-card.is-warn { border-color: var(--tema-ouro-escuro); }
+.finance-quota-card.is-over { border-color: var(--tema-vermelho-forte); }
+.finance-quota-state.is-ok { color: var(--tema-verde); }
+.finance-quota-state.is-warn { color: var(--tema-ouro-claro); }
+.finance-quota-state.is-over { color: var(--tema-vermelho-texto); }
+.finance-quota-action.is-danger { color: var(--tema-vermelho-texto); }
+.finance-quick-fixed-button {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 14%);
+  color: var(--tema-ouro-claro);
+}
+.finance-quick-fixed-button.is-selected { background: var(--tema-ouro); color: var(--tema-navy); }
+.finance-quick-label { color: var(--tema-texto-suave); }
+.finance-quick-amount-input,
+.finance-quick-select,
+.finance-quick-text-input {
+  border-color: var(--tema-linha);
+  background: var(--tema-campo);
+  color: var(--tema-texto);
+}
+.finance-quick-error { color: var(--tema-vermelho-texto); }
