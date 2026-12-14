@@ -80,7 +80,11 @@ describe("daily missions", () => {
     const normalizeErrorReview = extractFunction(app, "normalizeStudyErrorReview");
     // Fase 44: idem para a marcação "com ajuda" (helpRequests).
     const normalizeHelpRequests = extractFunction(app, "normalizeStudyHelpRequests");
-    const normalizeStudyProgress = new Function(`const STUDY_HELP_REQUESTS_MAX = 100; ${initial}; ${normalizeErrorReview}; ${normalizeHelpRequests}; ${normalize}; return normalizeStudyProgress;`)();
+    // Fase 46: idem para a agenda de manutenção do carro
+    // (carMaintenance), que viaja no mesmo JSON sincronizado.
+    const carMaintenanceBlock = app.match(/const CAR_MAINTENANCE_SOON_DAYS[\s\S]*?\/\/ Fim do bloco puro da Fase 46\./)?.[0];
+    expect(carMaintenanceBlock).toBeTruthy();
+    const normalizeStudyProgress = new Function(`const STUDY_HELP_REQUESTS_MAX = 100; ${carMaintenanceBlock}\n; ${initial}; ${normalizeErrorReview}; ${normalizeHelpRequests}; ${normalize}; return normalizeStudyProgress;`)();
     const kept = normalizeStudyProgress({
       version: 1,
       adminCursor: 3,
@@ -92,6 +96,7 @@ describe("daily missions", () => {
     expect(kept.achievements.missionsToday).toEqual({ answered: 5, correct: 3, minutes: 10 });
     expect(kept.errorReview).toEqual([]);
     expect(kept.helpRequests).toEqual([]);
+    expect(kept.carMaintenance).toEqual({ initialized: false, currentKm: null, items: [], updatedAt: null });
     const legacy = normalizeStudyProgress({ version: 1, adminCursor: 0, achievements: { totalAnswered: 40, points: 120 } });
     expect(legacy.achievements.points).toBe(120);
     expect(legacy.achievements.totalAnswered).toBe(40);

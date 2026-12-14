@@ -283,3 +283,220 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
   margin: 6px auto 0;
   font-size: 15px;
 }
+
+/* Fase 46 — página de Manutenção do veículo (agenda, sem valores):
+   aba própria entre Resumo e Configurações, selos por situação e
+   botões grandes para o dedo no iPhone. */
+.car-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.car-action {
+  min-height: 52px;
+  font-size: 15px;
+}
+
+.car-maintenance-view {
+  display: grid;
+  gap: 12px;
+}
+
+.car-maintenance-view.hidden {
+  display: none;
+}
+
+.car-maintenance-copy {
+  margin: 0 0 10px;
+  color: #637066;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.car-maintenance-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.car-maintenance-chip {
+  padding: 8px 12px;
+  border: 1px solid #dfe7dd;
+  border-radius: 999px;
+  background: #f6faf6;
+  color: #405347;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.car-maintenance-chip.is-overdue { border-color: #e5b4ae; background: #fdf0ee; color: #9c3a31; }
+.car-maintenance-chip.is-soon { border-color: #e8d995; background: #fff8e6; color: #7a5c10; }
+.car-maintenance-chip.is-check { border-color: #cfd8e3; background: #eef3f9; color: #3d5a80; }
+.car-maintenance-chip.is-ok { border-color: #bcd8c0; background: #edf6e9; color: #2f6d47; }
+.car-maintenance-chip.is-done { border-color: #bcd8c0; background: #edf6e9; color: #2f6d47; }
+
+.car-maintenance-km-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.car-maintenance-km-form label {
+  display: grid;
+  gap: 5px;
+  color: #637066;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.car-maintenance-km-form input {
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid #dfe7dd;
+  border-radius: 8px;
+  padding: 0 12px;
+  color: #344238;
+  background: #fff;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.car-maintenance-km-save {
+  min-height: 52px;
+  padding: 0 18px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.car-maintenance-hint {
+  margin: 8px 0 0;
+  color: #879188;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.car-maintenance-form .car-wide-field,
+.car-maintenance-done-form .car-wide-field {
+  grid-column: 1 / -1;
+}
+
+.car-maintenance-form label,
+.car-maintenance-done-form label {
+  font-size: 13px;
+}
+
+.car-maintenance-form input,
+.car-maintenance-form select,
+.car-maintenance-done-form input {
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.car-maintenance-form .primary-button,
+.car-maintenance-form .subtle-button {
+  min-height: 52px;
+  font-size: 16px;
+}
+
+.car-maintenance-list {
+  display: grid;
+  gap: 10px;
+}
+
+.car-maintenance-item {
+  padding: 14px;
+  border: 1px solid #e6ece4;
+  border-left: 6px solid #cfd8e3;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.car-maintenance-item.is-overdue { border-left-color: #d9534a; background: #fdf6f5; }
+.car-maintenance-item.is-soon { border-left-color: #d9b55d; background: #fffaf0; }
+.car-maintenance-item.is-ok,
+.car-maintenance-item.is-done { border-left-color: #69a874; }
+
+.car-maintenance-item-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.car-maintenance-item-heading strong {
+  color: #314438;
+  font: 800 18px Nunito, sans-serif;
+}
+
+.car-maintenance-seal {
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #eef3f9;
+  color: #3d5a80;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.car-maintenance-seal.is-check { background: #eef3f9; color: #3d5a80; }
+.car-maintenance-seal.is-overdue { background: #f9dedb; color: #9c3a31; }
+.car-maintenance-seal.is-soon { background: #f7ead0; color: #7a5c10; }
+.car-maintenance-seal.is-ok,
+.car-maintenance-seal.is-done { background: #dff0dc; color: #2f6d47; }
+
+.car-maintenance-item small {
+  display: block;
+  margin-top: 4px;
+  color: #637066;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.car-maintenance-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.car-maintenance-actions .subtle-button {
+  min-height: 52px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.car-maintenance-done-button {
+  border-color: #69a874;
+  background: #edf6e9;
+  color: #2f6d47;
+}
+
+.car-maintenance-done-card h2 {
+  font-size: 24px;
+}
+
+.car-maintenance-done-form .primary-button {
+  min-height: 56px;
+  font-size: 17px;
+}
+
+.car-maintenance-done-form .text-button {
+  min-height: 48px;
+  font-size: 15px;
+}
+
+@media (max-width: 560px) {
+  .car-action {
+    min-height: 56px;
+    padding: 6px 4px;
+    font-size: 14px;
+  }
+
+  .car-maintenance-km-form {
+    grid-template-columns: 1fr;
+  }
+}
