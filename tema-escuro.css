@@ -1731,6 +1731,27 @@ a {
   color: var(--tema-texto);
 }
 .finance-central-button.is-quick { background: var(--tema-ouro); color: var(--tema-navy); }
+/* Fase 50 — cartão "Atualizar tudo" da Central no tema navy/dourado. */
+.central-sync-card {
+  border-color: var(--tema-ouro);
+  background: var(--tema-navy-2);
+  color: var(--tema-texto);
+}
+.central-sync-copy h3 { color: var(--tema-texto); }
+.central-sync-note { color: var(--tema-texto-suave); }
+.central-sync-status { color: var(--tema-texto-suave); }
+.central-sync-status[data-state="local"],
+.central-sync-status[data-state="error"],
+.central-sync-status[data-state="offline"] { color: var(--tema-ouro-claro); }
+.central-sync-areas li {
+  border-color: var(--tema-linha);
+  background: var(--tema-navy-3);
+  color: var(--tema-texto-suave);
+}
+.central-sync-areas li[data-state="ok"] { border-color: var(--tema-verde-forte); color: var(--tema-verde); }
+.central-sync-areas li[data-state="error"],
+.central-sync-areas li[data-state="offline"],
+.central-sync-areas li[data-state="local"] { border-color: var(--tema-ouro-escuro); color: var(--tema-ouro-claro); }
 .finance-quota-hint { color: var(--tema-texto-suave); }
 .finance-quota-track { background: var(--tema-campo); }
 .finance-quota-track i { background: var(--tema-verde-forte); }

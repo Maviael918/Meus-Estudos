@@ -106,7 +106,9 @@ describe("Fase 49 — sistema inteiro sincroniza ao abrir/voltar/online", () => 
     const block = app.match(/async function syncAllSystems[\s\S]*?\n\}/)?.[0] || "";
     expect(block.indexOf("flushStudyProgress")).toBeGreaterThan(-1);
     expect(block.indexOf("flushStudyProgress")).toBeLessThan(block.indexOf("refreshRealtimeChanges"));
-    expect(block).toContain("tribunalSyncFlush()");
+    // Fase 50: aguarda a subida do pendente (antes era tribunalSyncFlush
+    // sem esperar, e o download seguinte via "em voo" e marcava erro).
+    expect(block).toContain("await tribunalSyncUploadNow()");
   });
 
   it("Tribunal entrou no Realtime", () => {
@@ -121,6 +123,6 @@ describe("Fase 49 — sistema inteiro sincroniza ao abrir/voltar/online", () => 
   });
 
   it("cache novo para o aparelho pegar a correção", () => {
-    expect(sw).toContain("meus-estudos-v31");
+    expect(sw).toContain("meus-estudos-v32");
   });
 });

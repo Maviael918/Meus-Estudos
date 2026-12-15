@@ -572,6 +572,78 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
 .finance-sync-status[data-state="error"],
 .finance-sync-status[data-state="offline"] { color: #ffd98a; }
 .finance-central-button:active { transform: scale(.98); }
+/* Fase 50 — cartão de sincronização do sistema inteiro na Central:
+   compacto, botão grande de tocar no iPhone, selos por área. */
+.central-sync-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 16px;
+  align-items: center;
+  margin-bottom: 16px;
+  padding: 16px 18px;
+  border: 2px solid #d9b55d;
+  border-radius: 14px;
+  background: #0b1f3a;
+  color: #fff;
+}
+.central-sync-copy { min-width: 0; }
+.central-sync-copy .eyebrow { margin: 0 0 4px; color: #f0c75e; }
+.central-sync-copy h3 {
+  margin: 0 0 6px;
+  font: 800 20px Nunito, sans-serif;
+  color: #fff;
+}
+.central-sync-note {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #dbe4f2;
+}
+.central-sync-status {
+  margin: 0;
+  font: 700 14px/1.5 Nunito, sans-serif;
+  color: #dce8f5;
+}
+.central-sync-status[data-state="local"],
+.central-sync-status[data-state="error"],
+.central-sync-status[data-state="offline"] { color: #ffd98a; }
+.central-sync-button {
+  min-height: 64px;
+  min-width: 190px;
+  padding: 14px 20px;
+  border: 2px solid #35b57a;
+  border-radius: 13px;
+  background: #1d7a4f;
+  color: #fff;
+  font: 800 18px Nunito, sans-serif;
+}
+.central-sync-button:disabled { opacity: .65; }
+.central-sync-button:active { transform: scale(.98); }
+.central-sync-areas {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.central-sync-areas li {
+  padding: 7px 12px;
+  border: 1px solid #d9b55d;
+  border-radius: 99px;
+  background: #12294d;
+  font: 700 13px Nunito, sans-serif;
+  color: #dce8f5;
+}
+.central-sync-areas li[data-state="ok"] { border-color: #35b57a; color: #b9f0d2; }
+.central-sync-areas li[data-state="error"],
+.central-sync-areas li[data-state="offline"],
+.central-sync-areas li[data-state="local"] { border-color: #d9a441; color: #ffd98a; }
+@media (max-width: 560px) {
+  .central-sync-card { grid-template-columns: 1fr; padding: 14px; }
+  .central-sync-button { width: 100%; min-height: 60px; }
+}
 .finance-quota-hint {
   margin: 0;
   font-size: 12.5px;
