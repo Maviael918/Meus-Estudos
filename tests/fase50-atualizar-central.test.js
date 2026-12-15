@@ -45,8 +45,8 @@ describe("Fase 50 — cartão de sincronização na Central", () => {
     expect(tema).toContain("var(--tema-ouro)");
   });
 
-  it("Bem-estar fora do cartão e da sincronização, dito na tela", () => {
-    expect(page).toContain("Bem-estar continua só neste aparelho.");
+  it("Saúde fora do cartão e da sincronização, dito na tela", () => {
+    expect(page).toContain("Saúde continua só neste aparelho.");
     expect(page).not.toContain('data-sync-area="bemestar"');
     expect(fase50.SYSTEM_SYNC_AREAS.map((area) => area.key))
       .toEqual(["estudos", "financas", "carro", "tribunal"]);
@@ -150,6 +150,6 @@ describe("Fase 50 — um só caminho, estado compartilhado", () => {
   });
 
   it("cache novo para o aparelho pegar o cartão", () => {
-    expect(sw).toContain("meus-estudos-v36");
+    expect(sw).toContain("meus-estudos-v37");
   });
 });

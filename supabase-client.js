@@ -408,7 +408,7 @@
     },
     // Fase 12: sincronização do Tribunal — uma linha por usuário na tabela
     // tribunal_sync, com o estado inteiro (leis, casos, descumprimentos e
-    // recursos) em JSONB. Só o Tribunal vai para cá: nada de Bem-estar.
+    // recursos) em JSONB. Só o Tribunal vai para cá: nada de Saúde.
     async loadTribunalSync(ownerId) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");

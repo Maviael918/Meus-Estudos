@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 // Fase 14b — iPhone 14: o menu inferior tem que ser 3 colunas x 2 fileiras
-// DE VERDADE (Central/Estudos/Finanças em cima, Carro/Bem-estar/Tribunal
+// DE VERDADE (Central/Estudos/Finanças em cima, Carro/Saúde/Tribunal
 // embaixo), com separação visível entre os rótulos.
 //
 // Causa raiz encontrada no aparelho do usuário: a Fase 14 corrigiu o CSS em
@@ -59,7 +59,7 @@ describe("Fase 14b — menu inferior 3x2 de verdade no iPhone 14", () => {
       "Estudos",
       "Finanças pessoais",
       "Meu Carro",
-      "Bem-estar",
+      "Saúde",
       "Tribunal",
     ]);
   });

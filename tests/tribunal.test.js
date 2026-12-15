@@ -269,6 +269,6 @@ describe("dados do Tribunal (Fase 9)", () => {
     expect(app).toContain('const TRIBUNAL_STORAGE_KEY = "meus-estudos-tribunal-v1"');
     expect(app).toContain("function renderTribunal()");
     expect(app).toContain('showSection("tribunal")');
-    expect(app).toContain('sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Bem-estar", tribunal: "Tribunal" }');
+    expect(app).toContain('sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Saúde", tribunal: "Tribunal" }');
   });
 });

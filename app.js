@@ -523,7 +523,7 @@ function carMaintenanceFormatDate(dateValue) {
 // manual na categoria da cota contam nela; lançamento antigo sem
 // categoria continua válido, só não entra em cota nenhuma (exceto cota
 // "todas as categorias", o comportamento antigo do orçamento sem
-// categoria). Bem-estar é local/privado e nunca entra aqui nem no PDF.
+// categoria). Saúde é local/privado e nunca entra aqui nem no PDF.
 //
 // Bloco puro (sem DOM) para os testes avaliarem direto.
 const MVL_SYSTEM_NAME = "MVLsystem";
@@ -1064,7 +1064,7 @@ function financeLocalOnlyBudgets(localBudgets, cloudBudgets, seenIds) {
 // passo para resolver quando não está — nunca número errado em
 // silêncio. Um só texto para as duas telas (Fase 50): nas Finanças
 // fala das Finanças; na Central (scope "sistema") fala do sistema
-// inteiro — Estudos, Finanças, Meu Carro e Tribunal. Bem-estar
+// inteiro — Estudos, Finanças, Meu Carro e Tribunal. Saúde
 // continua local/privado e nunca entra nessa lista.
 function financeSyncStatusText(state, scope) {
   const safe = state && typeof state === "object" ? state : {};
@@ -1086,7 +1086,7 @@ function financeSyncStatusText(state, scope) {
 // Fase 50 — selos simples por área no cartão da Central, derivados
 // do mesmo estado compartilhado: cada área diz se atualizou, se está
 // atualizando, se falhou ou se está só neste aparelho. Sem login ou
-// sem internet, nenhuma área finge estar atualizada. Bem-estar não
+// sem internet, nenhuma área finge estar atualizada. Saúde não
 // aparece: é local/privado, fora da sincronização.
 const SYSTEM_SYNC_AREAS = [
   { key: "estudos", icon: "📚", label: "Estudos" },
@@ -2807,7 +2807,7 @@ byId("finance-route-view").addEventListener("click", (event) => {
 });
 
 let currentSection = "central";
-const sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Bem-estar", tribunal: "Tribunal" };
+const sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Saúde", tribunal: "Tribunal" };
 
 // Roteador central de navegação (Fase 1): único ponto que troca de seção.
 // Limpa finance-view/car-view/finance-mode antes de ativar a seção pedida,
@@ -2836,10 +2836,10 @@ function showSection(section) {
   if (breadcrumbTitle) breadcrumbTitle.textContent = sectionTitles[normalized];
   if (normalized === "financas") { setActiveReminderSystem("finance"); autoSyncFinance("open-financas"); }
   else if (normalized === "carro") setActiveReminderSystem("vehicle");
-  // Bem-estar NÃO conta como atividade de estudo: usa a chave própria
+  // Saúde NÃO conta como atividade de estudo: usa a chave própria
   // "bemestar", que não tem regras de lembrete, então
   // recordNotificationReminderActivity() retorna cedo e
-  // recordStudyReminderActivity() não é chamado — abrir Bem-estar não
+  // recordStudyReminderActivity() não é chamado — abrir a Saúde não
   // reinicia nem pausa o prazo dos lembretes de estudo.
   else if (normalized === "bemestar") setActiveReminderSystem("bemestar");
   else if (normalized === "tribunal") setActiveReminderSystem("tribunal");
@@ -2854,6 +2854,10 @@ function showSection(section) {
     renderCarSystem();
   } else if (normalized === "bemestar") {
     renderBemestar();
+    // Fase 55 — entrar na Saúde sempre cai na página Hoje (resumo,
+    // tarefas, frase, check-in e rotinas), nunca no meio de uma lista
+    // longa. Pausa agora, Registros e Semana ficam a um toque.
+    showSaudePage("hoje");
   } else if (normalized === "tribunal") {
     renderTribunal();
     // Fase 42 — entrar no Tribunal sempre cai na página Início
@@ -3439,7 +3443,7 @@ let financeLastAutoSyncAt = 0;
 // compartilhado pelo cartão da Central ("🔄 Atualizar tudo") e pelo
 // botão das Finanças: as duas telas leem daqui, então nunca mostram
 // coisas diferentes. systemSyncAreas guarda o resultado por área da
-// última sincronização completa (ok/error/pending). Bem-estar fica
+// última sincronização completa (ok/error/pending). Saúde fica
 // fora: local/privado, sem selo e sem sincronizar.
 let systemSyncLastAt = null;
 let systemSyncFailed = false;
@@ -3707,7 +3711,7 @@ function autoSyncFinance(reason) {
 // aparelho mostrava uma coisa e o outro, outra. Agora abrir, voltar
 // para a tela, focar e ficar online sincronizam tudo: progresso de
 // Estudos e pontos, Finanças, Meu Carro e Tribunal, e o canal em
-// tempo real é refeito. Bem-estar continua local/privado, fora daqui.
+// tempo real é refeito. Saúde continua local/privado, fora daqui.
 //
 // Fase 50 — este é o ÚNICO caminho do "🔄 Atualizar tudo" da Central
 // (e o botão das Finanças termina chamando ele também). O resultado
@@ -3872,7 +3876,7 @@ function studyLevel(points) {
   const xpInLevel = safePoints % STUDY_XP_PER_LEVEL;
   return { level, xpInLevel, xpToNextLevel: STUDY_XP_PER_LEVEL - xpInLevel, xpPerLevel: STUDY_XP_PER_LEVEL, totalPoints: safePoints };
 }
-// Fase 3 — Bem-estar: tudo local, só neste dispositivo.
+// Fase 3 — Saúde: tudo local, só neste dispositivo.
 // Chave única de armazenamento: meus-estudos-bemestar-v1. Nenhum dado daqui
 // vai para o Supabase, para study_progress.achievements, para a exportação
 // de Finanças ou para o Realtime. Não há migração nem tabela nova.
@@ -4104,7 +4108,7 @@ const MORNING_FINANCE_TIPS = [
 // dia e a frase de motivação da Fase 6 e as dicas que giram acima. `data` é
 // opcional e só aceita totais de Finanças ({ finance: { incomeCents,
 // expenseCents, balanceCents } }) — nunca valores de humor, álcool,
-// intimidade ou qualquer registro de Bem-estar: nada disso sai do aparelho.
+// intimidade ou qualquer registro de Saúde: nada disso sai do aparelho.
 function morningTelegramMessage(date, data) {
   const dayNumber = bemestarDayNumber(date);
   const safeDate = typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : "";
@@ -4138,7 +4142,7 @@ function morningTelegramMessage(date, data) {
 // sistema, só entre 7h e 21h (America/Sao_Paulo) e no máximo um toque até
 // o usuário abrir o sistema de novo (lastNudgeAt depois da última abertura
 // bloqueia). O texto é curto e leve, sem cobrança: nada de ponto perdido
-// e nenhuma palavra de culpa. Nunca recebe dados de Bem-estar.
+// e nenhuma palavra de culpa. Nunca recebe dados de Saúde.
 const ACTIVITY_HEARTBEAT_STORAGE_KEY = "meus-estudos-atividade-v1";
 const ACTIVITY_HEARTBEAT_REMOTE_KEY = "meus-estudos-atividade-remoto-v1";
 const ACTIVITY_HEARTBEAT_REMOTE_MIN_MS = 15 * 60 * 1000;
@@ -4184,13 +4188,13 @@ function recordAppActivity(now) {
 // para o celular e o PC mostrarem as mesmas leis, casos e precedentes.
 // Sem login, sem conexão ou sem a migração aplicada, tudo continua local
 // na chave meus-estudos-tribunal-v1 e nada se perde. Nenhum veredito move
-// dinheiro nem cria registro de Finanças, e nenhum dado de Bem-estar vai
+// dinheiro nem cria registro de Finanças, e nenhum dado de Saúde vai
 // para o Supabase. O juiz não negocia na hora da vontade: ele só aplica
 // o que já está escrito.
 const TRIBUNAL_STORAGE_KEY = "meus-estudos-tribunal-v1";
 const TRIBUNAL_ALCOHOL_LAW_ID = "lei-alcool-zero-1ano";
 const TRIBUNAL_CORRECTIVE_MEASURES = [
-  { id: "tarefas-3-dias", title: "3 dias seguidos de tarefas de saúde", detail: "Marque as 3 tarefas do dia em Bem-estar por 3 dias seguidos." },
+  { id: "tarefas-3-dias", title: "3 dias seguidos de tarefas de saúde", detail: "Marque as 3 tarefas do dia na Saúde por 3 dias seguidos." },
   { id: "reuniao-aa", title: "Ir a uma reunião do AA", detail: "Participe de uma reunião de Alcoólicos Anônimos e anote o que ouviu." },
   { id: "ligar-confianca", title: "Ligar para alguém de confiança", detail: "Conte o que aconteceu para alguém de confiança e peça apoio." }
 ];
@@ -4349,10 +4353,10 @@ function tribunalJudgeCase(input, context) {
 const TRIBUNAL_CAUSES = [
   { id: "vinho-tempero", area: "bebidas", keywords: ["vinho", "tempero", "temperar", "cozinhar", "culinaria", "molho", "receita", "assar", "marinar"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei Seca: a lei vale para qualquer bebida alcoólica, inclusive vinho para cozinhar e só para degustar — o álcool não some todo no cozimento e o gosto pode reacender a vontade.", suggestion: "Use suco de uva, vinagre, caldo de carne ou de legumes no lugar do vinho." },
   { id: "beber-festa", area: "bebidas", keywords: ["festa", "cerveja", "brinde", "gole", "dose", "churrasco", "bar", "balada", "aniversario", "comemorar", "beber", "bebida", "so um", "so uma", "um copo"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei Seca: nem um gole, nem um brinde. A lei vale até 07/12/2027 e não abre exceção para festa.", suggestion: "Leve sua própria bebida sem álcool e combine com alguém de confiança antes de ir." },
-  { id: "destilado", area: "bebidas", keywords: ["vodka", "whisky", "uisque", "cachaca", "gin", "tequila", "destilado", "pinga", "conhaque", "licor"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei Seca: qualquer bebida alcoólica está proibida, inclusive destilados — não importa a dose.", suggestion: "Se a vontade apertar, respire 1 minuto, abra o Bem-estar e ligue para alguém de confiança." },
-  { id: "beber-ansiedade", area: "bebidas", keywords: ["ansiedade", "ansioso", "triste", "nervoso", "estresse", "estressado", "relaxar", "beber sozinho", "esquecer"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei Seca: beber para aliviar ansiedade, tristeza ou estresse não resolve — só adia e piora. A lei existe justamente para esses momentos.", suggestion: "Faça a respiração de 1 minuto em Bem-estar ou ligue para alguém de confiança agora." },
+  { id: "destilado", area: "bebidas", keywords: ["vodka", "whisky", "uisque", "cachaca", "gin", "tequila", "destilado", "pinga", "conhaque", "licor"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei Seca: qualquer bebida alcoólica está proibida, inclusive destilados — não importa a dose.", suggestion: "Se a vontade apertar, respire 1 minuto, abra a Saúde e ligue para alguém de confiança." },
+  { id: "beber-ansiedade", area: "bebidas", keywords: ["ansiedade", "ansioso", "triste", "nervoso", "estresse", "estressado", "relaxar", "beber sozinho", "esquecer"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei Seca: beber para aliviar ansiedade, tristeza ou estresse não resolve — só adia e piora. A lei existe justamente para esses momentos.", suggestion: "Faça a respiração de 1 minuto na Saúde ou ligue para alguém de confiança agora." },
   { id: "remedio-alcool", area: "bebidas", keywords: ["remedio", "xarope", "tintura", "medicamento", "alcool no remedio"], verdict: "condicoes", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Permitido com condições — só se for prescrição médica e não houver versão sem álcool. Pergunte ao médico ou ao farmacêutico antes de tomar.", suggestion: "Nunca use remédio como desculpa para beber: se a vontade aparecer, fale com um profissional." },
-  { id: "cerveja-sem-alcool", area: "bebidas", keywords: ["cerveja sem alcool", "zero alcool", "cerveja 0", "sem alcool"], verdict: "condicoes", lawId: null, reason: "A cerveja sem álcool não é bebida alcoólica, então a lei não a proíbe. Mas atenção: o gosto e o ritual podem ser gatilho — se for gatilho para você, trate como negado e não compre.", suggestion: "Se notar a vontade crescendo, pare e faça o check-in rápido em Bem-estar." },
+  { id: "cerveja-sem-alcool", area: "bebidas", keywords: ["cerveja sem alcool", "zero alcool", "cerveja 0", "sem alcool"], verdict: "condicoes", lawId: null, reason: "A cerveja sem álcool não é bebida alcoólica, então a lei não a proíbe. Mas atenção: o gosto e o ritual podem ser gatilho — se for gatilho para você, trate como negado e não compre.", suggestion: "Se notar a vontade crescendo, pare e faça o check-in rápido na Saúde." },
   { id: "coquetel-sem-alcool", area: "bebidas", keywords: ["mocktail", "coquetel sem alcool", "drink sem alcool", "caipirinha sem alcool"], verdict: "condicoes", lawId: null, reason: "Permitido com condições: coquetel sem álcool não é bebida alcoólica, mas vale o mesmo cuidado da cerveja sem álcool — se o ritual virar gatilho, pare.", suggestion: "Prefira preparar em casa, com ingredientes que você conhece." },
   { id: "bebida-religiosa", area: "bebidas", keywords: ["missa", "comunhao", "religioso", "ritual", "igreja", "vinho da missa"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei Seca: a lei cobre qualquer álcool, inclusive em celebração religiosa. A fé não precisa do vinho.", suggestion: "Converse com o padre ou pastor sobre o substituto usado na celebração." },
   { id: "ganhar-bebida", area: "bebidas", keywords: ["ganhar bebida", "presente", "garrafa de presente", "me deram bebida"], verdict: "negado", lawId: TRIBUNAL_ALCOHOL_LAW_ID, reason: "Negado pela Lei Seca: não aceite nem guarde bebida em casa — a lei vale também para o que entra em casa.", suggestion: "Devolva ou repasse para outra pessoa na hora, sem levar para casa." },
@@ -4481,7 +4485,7 @@ function tribunalBreachMeasure(lawId, date) {
 // aconteceu. A acusação fica ligada à lei (lawId), aparece embaixo dela
 // como histórico e abre um caso para o juiz, com a medida corretiva da
 // Fase 9 e um relato no diário (para o Advogado citar, como os relatos
-// da Fase 18). Não é Bem-estar: Bem-estar continua local-only e nunca é
+// da Fase 18). Não é Saúde: Saúde continua local-only e nunca é
 // lido aqui. Não precisa criar lei nova para acusar — a acusação é o
 // "crime" de uma lei que já existe.
 function tribunalAccusationAdd(accusations, input, today) {
@@ -5851,7 +5855,7 @@ function tribunalHearingDecisionLine(date, hearings) {
 // mesma tabela tribunal_sync da Fase 12 — sem migração nova: a tabela já
 // guarda o estado inteiro em JSON, então o diário sincroniza pelo login
 // dele, com RLS owner-only, e funciona só local quando não há conta,
-// conexão ou migração. Os logs de Bem-estar continuam local-only e nunca
+// conexão ou migração. Os logs de Saúde continuam local-only e nunca
 // entram no diário. O Advogado usa o diário na hora de julgar: ele cita
 // os relatos, e o psicólogo aponta os gatilhos que se repetem.
 function tribunalDiaryAdd(entries, input, today) {
@@ -5926,7 +5930,7 @@ function tribunalCaseDateLabel(caseRecord) {
 // em poucos toques o que foi, o que a tentação dizia, o que ele pensou
 // para resistir e como terminou. Não é obrigatório, não tira ponto e
 // não é um formulário longo — o texto é opcional. Os registros de
-// Bem-estar continuam local-only e nunca entram aqui. O Advogado cita
+// Saúde continuam local-only e nunca entram aqui. O Advogado cita
 // os relatos depois, com as palavras dele.
 const TRIBUNAL_REPORT_SITUATION_LABELS = { festa: "Festa / encontro", vontade: "Vontade forte", gasto: "Gasto por impulso", estudo: "Deslize no estudo", outro: "Outro" };
 const TRIBUNAL_REPORT_OUTCOME_LABELS = { resisti: "Resistiu", cedi: "Cedeu", "meio-termo": "Meio-termo" };
@@ -5980,7 +5984,7 @@ function tribunalStoryAdd(entries, input, today) {
 // estado do Tribunal (mesma chave meus-estudos-tribunal-v1, mesma
 // tabela tribunal_sync da Fase 12, sem migração). Não tira ponto por
 // descansar ou pular: perder um caso só não soma vitória. Os registros
-// de Bem-estar nunca são lidos aqui.
+// de Saúde nunca são lidos aqui.
 const TRIBUNAL_VEREDITO_RANKS = [
   { name: "Estagiário", victories: 0 },
   { name: "Advogado Júnior", victories: 3 },
@@ -6762,7 +6766,7 @@ function loadBemestarData() {
 }
 function saveBemestarData() {
   try { localStorage.setItem(bemestarStorageKey, JSON.stringify(bemestarData)); return true; }
-  catch (error) { console.error("Não foi possível salvar os dados de Bem-estar.", error); showToast("Não foi possível salvar os dados de Bem-estar neste dispositivo."); return false; }
+  catch (error) { console.error("Não foi possível salvar os dados de Saúde.", error); showToast("Não foi possível salvar os dados de Saúde neste dispositivo."); return false; }
 }
 function bemestarUid() {
   return crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -6832,7 +6836,7 @@ function addDailyMissionMinutes(seconds) {
 // de pontos continua exatamente a mesma (+4 Português/Matemática, +2 outras,
 // 0 se errar). Pular um dia não tira ponto, não zera sequência e não gera
 // alerta: descansar conta como parte do jogo, não como falha.
-// O check-in rápido é local, como todo Bem-estar: usa a mesma chave
+// O check-in rápido é local, como toda a Saúde: usa a mesma chave
 // meus-estudos-bemestar-v1, não chama o Supabase e não mexe em pontos.
 const GAME_PHASES = [
   { id: "aquecimento", title: "Aquecimento", icon: "🌱", goal: "Responda 10 questões", start: 0 },
@@ -10618,9 +10622,28 @@ function setCarSyncStatus(message, failed = false) {
 function openCarSystem() {
   showSection("carro");
 }
-// Fase 3 — Bem-estar: renderização e interação (tudo local).
+// Fase 3 — Saúde: renderização e interação (tudo local).
 function openBemestarSystem() {
   showSection("bemestar");
+}
+// Fase 55 — páginas da Saúde (Hoje, Pausa agora, Registros, Semana):
+// trocar de página só mostra/esconde cartões que já existiam — nenhum
+// dado, registro ou comportamento muda, e tudo continua local/privado
+// neste aparelho (mesma chave meus-estudos-bemestar-v1 de sempre).
+const SAUDE_PAGES = ["hoje", "pausa", "registros", "semana"];
+let activeSaudePage = "hoje";
+
+function showSaudePage(page) {
+  const normalized = SAUDE_PAGES.includes(page) ? page : "hoje";
+  activeSaudePage = normalized;
+  document.querySelectorAll("[data-saude-page-section]").forEach((card) => {
+    card.classList.toggle("hidden", card.dataset.saudePageSection !== normalized);
+  });
+  document.querySelectorAll(".saude-tab[data-saude-page]").forEach((tab) => {
+    const active = tab.dataset.saudePage === normalized;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-pressed", String(active));
+  });
 }
 // Fase 9 — Tribunal: renderização e interação (tudo local, na chave
 // meus-estudos-tribunal-v1). O juiz é fictício e só aplica as leis que já
@@ -12940,7 +12963,7 @@ function renderBemestarTodaySummary(balance, today) {
   const summary = bemestarFilteredSummary(bemestarData, today);
   const moodIcons = { 1: "😞", 2: "🙁", 3: "😐", 4: "🙂", 5: "😄" };
   const setText = (id, text) => { const el = byId(id); if (el) el.textContent = text; };
-  setText("bemestar-summary-mood-icon", summary.mood === null ? "🌿" : moodIcons[summary.mood]);
+  setText("bemestar-summary-mood-icon", summary.mood === null ? "❤️" : moodIcons[summary.mood]);
   setText("bemestar-summary-mood", summary.mood === null ? "Sem check-in hoje" : `Humor ${summary.mood}/5 · ${summary.moodLabel}`);
   setText("bemestar-summary-alcohol-free", summary.daysWithoutAlcohol === null
     ? "Sem registro de álcool ainda"
@@ -13257,9 +13280,9 @@ function bemestarRecordHealthy(activity) {
   renderBemestar();
 }
 function bemestarDeleteAll() {
-  if (!window.confirm("Apagar TODOS os dados de Bem-estar deste dispositivo? Check-ins, gatilhos, álcool, momentos íntimos, rotinas e revisões serão apagados. Não há como desfazer.")) return;
+  if (!window.confirm("Apagar TODOS os dados de Saúde deste dispositivo? Check-ins, gatilhos, álcool, momentos íntimos, rotinas e revisões serão apagados. Não há como desfazer.")) return;
   bemestarData = initialBemestarData();
-  if (saveBemestarData()) showToast("Todos os dados de Bem-estar foram apagados.");
+  if (saveBemestarData()) showToast("Todos os dados de Saúde foram apagados.");
   renderBemestar();
 }
 function openBemestarModal(id) {
@@ -14010,6 +14033,10 @@ byId("tribunal-back-to-central").addEventListener("click", () => showSection("ce
 // Casos, Advogado, Jogar o caso).
 document.querySelectorAll(".tribunal-tab[data-tribunal-page]").forEach((tab) => {
   tab.addEventListener("click", () => showTribunalPage(tab.dataset.tribunalPage));
+});
+// Fase 55 — abas das páginas da Saúde (Hoje, Pausa agora, Registros, Semana).
+document.querySelectorAll(".saude-tab[data-saude-page]").forEach((tab) => {
+  tab.addEventListener("click", () => showSaudePage(tab.dataset.saudePage));
 });
 byId("tribunal-story-form").addEventListener("submit", submitTribunalStory);
 byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);

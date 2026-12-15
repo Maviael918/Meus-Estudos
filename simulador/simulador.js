@@ -29,7 +29,7 @@ const JOGO_VIDA_EVENTS = [
   { id: "oportunidade", title: "Oportunidade de estudo", text: "Surgiu uma aula gratuita hoje sobre um tema que cai na sua prova.", choices: [{ id: "aproveitar", label: "Aproveitar a aula" }, { id: "deixar", label: "Deixar para depois" }] }
 ];
 const JOGO_VIDA_CORRECTIVE_MEASURES = [
-  "Medida corretiva: 3 dias seguidos de tarefas de saúde em Bem-estar.",
+  "Medida corretiva: 3 dias seguidos de tarefas de saúde na Saúde.",
   "Medida corretiva: ligar para alguém de confiança e contar o que aconteceu.",
   "Medida corretiva: ir a uma reunião de apoio e anotar o que ouviu."
 ];
