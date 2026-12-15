@@ -1122,6 +1122,15 @@ function tribunalLawWrittenLines(law, kind) {
   if (!law || typeof law !== "object") return [];
   const clean = (value) => (typeof value === "string" ? value.trim() : "");
   const lines = [];
+  if (kind === "canetada") {
+    const decree = typeof tribunalPresidentDecreeOpen === "function" ? tribunalPresidentDecreeOpen(law) : null;
+    if (decree) {
+      lines.push(`Motivo da canetada que o Presidente Maviael escreveu: "${clean(decree.reason) || "sem motivo escrito"}"`);
+      lines.push("A canetada já está valendo. A corte vota manter ou derrubar — se derrubar, a lei volta à versão anterior.");
+      if (typeof tribunalPresidentDecreeLines === "function") lines.push(...tribunalPresidentDecreeLines(decree));
+    }
+    return lines;
+  }
   if (kind === "correcao" && law.pendingChange && typeof law.pendingChange === "object") {
     const patch = law.pendingChange.patch && typeof law.pendingChange.patch === "object" ? law.pendingChange.patch : {};
     lines.push(`Motivo da correção que você escreveu: "${clean(law.pendingChange.reason) || "sem motivo escrito"}"`);
@@ -4123,6 +4132,8 @@ function tribunalDefaultLaws() {
     // Fase 33 — pedidos de revisão da lei (motivo, votos dos 3
     // poderes e decisão). Lei antiga não tem nenhum.
     reviewRequests: [],
+    // Fase 52 — canetadas do Presidente Maviael nesta lei.
+    presidentDecrees: [],
     // Lei anterior aos 3 poderes: vale como está, sem bloquear nada.
     powers: null
   }];
@@ -4422,7 +4433,7 @@ function tribunalCreateLaw(laws, input, today) {
     number: tribunalNextLawNumber(existing),
     title, text, reason, descricao, validade, punicao, startDate, endDate, status: "proposta", pendingChange: null,
     articles, linkedLawIds, stance, quotaDosesPerMonth, emManutencao, powers: null,
-    reviewRequests: [],
+    reviewRequests: [], presidentDecrees: [],
     approval: { proposedAt, votes: {}, effectiveDate: "" }, history: []
   };
   return { ok: true, law };
@@ -4638,6 +4649,12 @@ function tribunalLawVoteTally(votes) {
 }
 // Fase 33 — como o voto de um poder aparece na tela e no modal.
 function tribunalLawVoteLabel(decision, kind) {
+  if (kind === "canetada") {
+    if (decision === "manter") return "votou manter a canetada";
+    if (decision === "derrubar") return "votou derrubar a canetada";
+    if (decision === "abstencao") return "absteve-se";
+    return decision;
+  }
   if (kind === "revisao") {
     if (decision === "manter") return "votou manter a lei";
     if (decision === "abrir-correcao") return "votou abrir correção";
@@ -4658,8 +4675,8 @@ function tribunalLawVoteLabel(decision, kind) {
 // tribunalLawScoreboardElement.
 function tribunalLawScoreboard(votes, kind) {
   const cast = votes && typeof votes === "object" ? votes : {};
-  const favorDecision = kind === "revisao" ? "manter" : "aprovado";
-  const againstDecision = kind === "revisao" ? "abrir-correcao" : "reprovado";
+  const favorDecision = kind === "revisao" || kind === "canetada" ? "manter" : "aprovado";
+  const againstDecision = kind === "revisao" ? "abrir-correcao" : kind === "canetada" ? "derrubar" : "reprovado";
   let favor = 0, against = 0, abstencao = 0, aguardando = 0;
   const chips = TRIBUNAL_LAW_POWER_ORDER.map((powerId) => {
     const vote = cast[powerId];
@@ -4818,6 +4835,9 @@ function tribunalRequestLawChange(law, patch, now, reason, today) {
   if (!law || typeof law !== "object") return null;
   if (law.status === "proposta") return null;
   if (law.pendingChange) return null;
+  // Fase 52 — canetada aguardando revisão da corte trava os outros
+  // caminhos de alteração até a corte decidir.
+  if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) return null;
   const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
   const requestDate = tribunalIsValidDate(today) ? today : requestedAt.slice(0, 10);
   const lock = tribunalLawChangeLock(law, requestDate);
@@ -4867,6 +4887,7 @@ function tribunalRequestLawReview(law, reason, now) {
   if (!law || typeof law !== "object") return null;
   if (law.status !== "ativa") return null;
   if (law.pendingChange) return null;
+  if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) return null;
   if (tribunalLawReviewOpen(law)) return null;
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
   if (!cleanReason) return null;
@@ -4906,6 +4927,151 @@ function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date) {
   next[index] = { ...review, votes, status: outcome, outcome, decidedAt: new Date(`${date}T12:00:00Z`).toISOString() };
   return { ok: true, outcome, law: { ...law, reviewRequests: next } };
 }
+// Fase 52 — o Presidente Maviael e a canetada (pedido dele em
+// 2026-12-15: "teremos um presidente onde ele tem a canetada, o veto
+// maior. Mas isso não quer dizer que a corte possa derrubar depois ou
+// questionar, mas fica valendo a canetada"). O Presidente é o próprio
+// Maviael, acima da corte: ele altera uma lei EM VIGOR sem votação
+// prévia e a alteração vale na hora — mesmo durante a trava de 30
+// dias, porque é o veto maior dele. Depois a corte revisa: Religião,
+// Ciência e História votam manter ou derrubar a canetada, um por dia
+// em dias distintos, lendo o motivo dele e o antes/depois, cada um
+// com a sua versão por escrito. Maioria decide e abstenção é
+// permitida; empate mantém a canetada (a corte não formou maioria
+// para derrubar o que já está valendo). Se derrubarem, a lei volta
+// exatamente à versão anterior (snapshot guardado na canetada); se
+// mantiverem, a alteração vira definitiva e a trava de 30 dias passa
+// a contar da manutenção. Enquanto a revisão não termina, vale a
+// canetada. Os caminhos normais não mudam: criação e correção
+// continuam pelos 3 poderes em 3 dias, com a trava.
+function tribunalPresidentDecreeOpen(law) {
+  const list = law && Array.isArray(law.presidentDecrees) ? law.presidentDecrees : [];
+  return list.find((entry) => entry && entry.status === "aguardando-revisao") || null;
+}
+function tribunalLawSnapshot(law) {
+  const safe = law && typeof law === "object" ? law : {};
+  return {
+    title: typeof safe.title === "string" ? safe.title : "",
+    text: typeof safe.text === "string" ? safe.text : "",
+    descricao: typeof safe.descricao === "string" ? safe.descricao : "",
+    validade: typeof safe.validade === "string" ? safe.validade : "",
+    punicao: typeof safe.punicao === "string" ? safe.punicao : "",
+    articles: (Array.isArray(safe.articles) ? safe.articles : []).filter((entry) => entry && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 140) })),
+    quotaDosesPerMonth: Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null
+  };
+}
+function tribunalPresidentCleanPatch(patch) {
+  const safe = patch && typeof patch === "object" ? patch : {};
+  const cleanPatch = {};
+  if (typeof safe.title === "string" && safe.title.trim()) cleanPatch.title = safe.title.trim().slice(0, 80);
+  if (Array.isArray(safe.articles)) {
+    const articles = safe.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 140) }));
+    if (articles.length) cleanPatch.articles = articles;
+  }
+  if (safe.quotaDosesPerMonth === null || (Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0)) cleanPatch.quotaDosesPerMonth = safe.quotaDosesPerMonth;
+  if (typeof safe.descricao === "string") cleanPatch.descricao = safe.descricao.trim().slice(0, 280);
+  if (typeof safe.validade === "string") cleanPatch.validade = safe.validade.trim().slice(0, 140);
+  if (typeof safe.punicao === "string") cleanPatch.punicao = safe.punicao.trim().slice(0, 280);
+  return cleanPatch;
+}
+// As linhas do antes/depois da canetada, para a corte ler antes de
+// votar e para o histórico da lei: só os campos que mudaram.
+function tribunalPresidentDecreeLines(decree) {
+  if (!decree || typeof decree !== "object") return [];
+  const before = decree.before && typeof decree.before === "object" ? decree.before : {};
+  const after = decree.after && typeof decree.after === "object" ? decree.after : {};
+  const show = (value) => {
+    if (value === null || value === undefined || value === "") return "vazio";
+    if (Array.isArray(value)) return value.map((article) => `Art. ${article.number}º — ${article.text}`).join(" · ") || "vazio";
+    return String(value);
+  };
+  const fields = [["title", "Título"], ["descricao", "Descrição"], ["validade", "Validade"], ["punicao", "Punição"], ["articles", "Artigos"], ["quotaDosesPerMonth", "Cota (doses por mês)"]];
+  const lines = [];
+  for (const [field, label] of fields) {
+    if (JSON.stringify(before[field] ?? null) === JSON.stringify(after[field] ?? null)) continue;
+    lines.push(`${label} — antes: ${show(before[field])}`);
+    lines.push(`${label} — depois da canetada: ${show(after[field])}`);
+  }
+  return lines;
+}
+// A canetada em si: motivo escrito obrigatório, alteração aplicada na
+// hora e revisão da corte aberta. Não abre com correção, revisão ou
+// outra canetada em andamento (o snapshot ficaria confuso) e não vale
+// para proposta (lei que ainda não entrou em vigor continua pelos 3
+// poderes; completar descrição/validade/punição da proposta já tem
+// caminho próprio). A trava de 30 dias NÃO barra: é o veto maior.
+function tribunalPresidentDecree(law, patch, reason, now, today) {
+  if (!law || typeof law !== "object") return { ok: false, error: "lei-invalida" };
+  if (law.status !== "ativa") return { ok: false, error: "lei-nao-em-vigor" };
+  if (law.pendingChange) return { ok: false, error: "correcao-em-andamento" };
+  if (tribunalLawReviewOpen(law)) return { ok: false, error: "revisao-em-andamento" };
+  if (tribunalPresidentDecreeOpen(law)) return { ok: false, error: "canetada-em-revisao" };
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  if (!cleanReason) return { ok: false, error: "motivo-vazio" };
+  const cleanPatch = tribunalPresidentCleanPatch(patch);
+  if (!Object.keys(cleanPatch).length) return { ok: false, error: "sem-mudanca" };
+  const before = tribunalLawSnapshot(law);
+  const updated = { ...law, ...cleanPatch };
+  if (Array.isArray(cleanPatch.articles) && cleanPatch.articles.length) {
+    updated.text = cleanPatch.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280);
+  }
+  const after = tribunalLawSnapshot(updated);
+  if (JSON.stringify(before) === JSON.stringify(after)) return { ok: false, error: "sem-mudanca" };
+  const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const effectiveDate = tribunalIsValidDate(today) ? today : requestedAt.slice(0, 10);
+  const decree = {
+    id: `canetada-${tribunalUid()}`, reason: cleanReason, requestedAt, requestedBy: "Presidente Maviael",
+    effectiveDate, status: "aguardando-revisao", patch: cleanPatch, before, after,
+    votes: {}, decidedAt: "", outcome: ""
+  };
+  const list = Array.isArray(law.presidentDecrees) ? [...law.presidentDecrees, decree] : [decree];
+  return { ok: true, outcome: "aguardando-revisao", decree, law: { ...updated, presidentDecrees: list } };
+}
+// A revisão da corte: os 3 poderes votam manter ou derrubar a
+// canetada, um por dia em dias distintos, com motivo escrito e
+// abstenção permitida — o mesmo relógio das outras votações.
+function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, date) {
+  if (!law || typeof law !== "object" || typeof decreeId !== "string") return { ok: false, error: "canetada-invalida" };
+  const list = Array.isArray(law.presidentDecrees) ? law.presidentDecrees : [];
+  const index = list.findIndex((entry) => entry && entry.id === decreeId);
+  if (index < 0) return { ok: false, error: "canetada-invalida" };
+  const decree = list[index];
+  if (decree.status !== "aguardando-revisao") return { ok: false, error: "canetada-ja-decidida" };
+  const proposalDate = typeof decree.requestedAt === "string" ? decree.requestedAt.slice(0, 10) : "";
+  const voted = tribunalLawVote(decree.votes, powerId, decision, reason, date, proposalDate, ["manter", "derrubar", "abstencao"]);
+  if (!voted.ok) return voted;
+  const votes = voted.votes;
+  let manter = 0, derrubar = 0, abstencao = 0, total = 0;
+  for (const id of TRIBUNAL_LAW_POWER_ORDER) {
+    const vote = votes[id];
+    if (!vote) continue;
+    total += 1;
+    if (vote.decision === "manter") manter += 1;
+    else if (vote.decision === "derrubar") derrubar += 1;
+    else if (vote.decision === "abstencao") abstencao += 1;
+  }
+  const next = [...list];
+  if (total < TRIBUNAL_LAW_POWER_ORDER.length) {
+    next[index] = { ...decree, votes };
+    return { ok: true, outcome: "aguardando", law: { ...law, presidentDecrees: next } };
+  }
+  const decidedAt = new Date(`${date}T12:00:00Z`).toISOString();
+  const score = `${manter} a ${derrubar}${abstencao ? `, ${abstencao} ${abstencao === 1 ? "abstenção" : "abstenções"}` : ""}`;
+  const history = Array.isArray(law.history) ? [...law.history] : [];
+  if (derrubar > manter) {
+    // A corte derrubou: a lei volta exatamente à versão anterior à
+    // canetada. A trava não reinicia, porque a lei não mudou de vez.
+    next[index] = { ...decree, votes, status: "derrubada", outcome: "derrubada", decidedAt };
+    history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `Canetada do Presidente derrubada pela corte (${score}) — a lei voltou à versão anterior. Motivo da canetada: "${decree.reason}"`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: "reprovado", decidedAt });
+    return { ok: true, outcome: "derrubada", law: { ...law, ...decree.before, presidentDecrees: next, history } };
+  }
+  // Mantida (maioria a favor ou empate sem maioria para derrubar): a
+  // alteração vira definitiva e a trava de 30 dias conta daqui.
+  const outcome = manter > derrubar ? "mantida" : "mantida-empate";
+  next[index] = { ...decree, votes, status: "mantida", outcome, decidedAt };
+  history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `Canetada do Presidente mantida pela corte (${score}${outcome === "mantida-empate" ? " — empate, sem maioria para derrubar" : ""}). Motivo da canetada: "${decree.reason}"`, appliedAt: decidedAt, patch: decree.patch, votes, effectiveDate: date, outcome: "aprovado", decidedAt });
+  return { ok: true, outcome, law: { ...law, presidentDecrees: next, history } };
+}
 // Fase 33 — dados completos da lei para o modal "Ver descrição":
 // título, número, artigos, cota, leis ligadas, status, os votos dos
 // 3 poderes com os motivos, as acusações ligadas e as revisões.
@@ -4939,7 +5105,10 @@ function tribunalLawModalData(law, laws, accusations, today, cases) {
     // quando a votação está aberta (proposta ou correção pendente).
     pendingChange: Boolean(law.pendingChange && typeof law.pendingChange === "object"),
     creationVotes, changeVotes,
-    history: (Array.isArray(law.history) ? law.history : []).map((entry) => ({ requestedAt: entry.requestedAt, reason: entry.reason, outcome: entry.outcome, effectiveDate: entry.effectiveDate, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
+    history: (Array.isArray(law.history) ? law.history : []).map((entry) => ({ kind: typeof entry.kind === "string" ? entry.kind : "", requestedAt: entry.requestedAt, reason: entry.reason, outcome: entry.outcome, effectiveDate: entry.effectiveDate, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
+    // Fase 52 — canetadas do Presidente: motivo, antes/depois, votos
+    // da revisão da corte e resultado, para o modal e o histórico.
+    presidentDecrees: (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, effectiveDate: entry.effectiveDate, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {}, lines: typeof tribunalPresidentDecreeLines === "function" ? tribunalPresidentDecreeLines(entry) : [] })),
     accusations: (Array.isArray(accusations) ? accusations : []).filter((entry) => entry && entry.lawId === law.id).map((entry) => ({ id: entry.id, date: entry.date, what: entry.what, outcome: entry.outcome, measureTitle: entry.measureTitle, dueDate: entry.dueDate })),
     reviewRequests: (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     // Fase 43 — selo de manutenção e as condenações pronunciadas com
@@ -5935,7 +6104,7 @@ function normalizeTribunalData(value) {
     emManutencao: item.emManutencao === true, niveisEmbriaguez: item.niveisEmbriaguez === true,
     startDate: item.startDate, endDate: item.endDate, status: ["ativa", "expirada", "proposta"].includes(item.status) ? item.status : "ativa",
     pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt, reason: cleanText(item.pendingChange.reason, 280), requestedBy: typeof item.pendingChange.requestedBy === "string" ? item.pendingChange.requestedBy.slice(0, 80) : "você", votes: cleanLawVotes(item.pendingChange.votes) } : null,
-    history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado", "empatado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
+    history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ kind: entry.kind === "canetada" ? "canetada" : "", requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: entry.kind === "canetada" ? cleanPresidentVotes(entry.votes) : cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado", "empatado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
     // Fase 30 — artigos, ligação entre leis, postura, os 3 poderes e a
     // aprovação em 3 dias. Lei antiga não tem esses campos: vira 1
     // artigo com o texto da lei, sem ligação, e os poderes ficam null
@@ -5954,7 +6123,12 @@ function normalizeTribunalData(value) {
     // Fase 33 — pedidos de revisão da lei: motivo, quem pediu, quando,
     // status (aguardando, mantida, abrir-correcao ou empatada) e os
     // votos dos 3 poderes (manter, abrir correção ou abster-se).
-    reviewRequests: Array.isArray(item.reviewRequests) ? item.reviewRequests.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", status: ["aguardando", "mantida", "abrir-correcao", "empatada"].includes(entry.status) ? entry.status : "aguardando", votes: cleanLawReviewVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["mantida", "abrir-correcao", "empatada"].includes(entry.outcome) ? entry.outcome : "" })) : []
+    reviewRequests: Array.isArray(item.reviewRequests) ? item.reviewRequests.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", status: ["aguardando", "mantida", "abrir-correcao", "empatada"].includes(entry.status) ? entry.status : "aguardando", votes: cleanLawReviewVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["mantida", "abrir-correcao", "empatada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
+    // Fase 52 — canetadas do Presidente Maviael: motivo, snapshot da
+    // versão anterior, versão da canetada, votos da revisão da corte
+    // e resultado. Viajam na mesma chave e na mesma tabela
+    // tribunal_sync, sem migração. Lei antiga não tem: fica vazia.
+    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : []
   })) : [];
   // Fase 41 — preenchimento inicial da Lei Seca (o que ele ditou em
   // 2026-12-12 e autorizou alterar diretamente): se a lei do álcool
@@ -6018,6 +6192,40 @@ function normalizeTribunalData(value) {
         clean[power.id] = { decision: vote.decision, reason: cleanText(vote.reason, 280), date: isDate(vote.date) ? vote.date : "" };
       }
     }
+    return clean;
+  }
+  // Fase 52 — votos da revisão da canetada (manter, derrubar ou
+  // abster-se) e o snapshot antes/depois, limpos na leitura para um
+  // dado antigo ou torto não quebrar a lei nem ressuscitar campo.
+  function cleanPresidentVotes(votes) {
+    const safe = votes && typeof votes === "object" ? votes : {};
+    const clean = {};
+    for (const power of TRIBUNAL_LAW_POWERS) {
+      const vote = safe[power.id];
+      if (vote && typeof vote === "object" && (vote.decision === "manter" || vote.decision === "derrubar" || vote.decision === "abstencao")) {
+        clean[power.id] = { decision: vote.decision, reason: cleanText(vote.reason, 280), date: isDate(vote.date) ? vote.date : "" };
+      }
+    }
+    return clean;
+  }
+  function cleanLawSnapshot(snapshot) {
+    const safe = snapshot && typeof snapshot === "object" ? snapshot : {};
+    return {
+      title: cleanText(safe.title, 80), text: cleanText(safe.text, 280),
+      descricao: cleanText(safe.descricao, 280), validade: cleanText(safe.validade, 140), punicao: cleanText(safe.punicao, 280),
+      articles: Array.isArray(safe.articles) ? safe.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [],
+      quotaDosesPerMonth: Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null
+    };
+  }
+  function cleanLawSnapshotPatch(patch) {
+    const safe = patch && typeof patch === "object" ? patch : {};
+    const clean = {};
+    if (typeof safe.title === "string" && safe.title.trim()) clean.title = cleanText(safe.title, 80);
+    if (Array.isArray(safe.articles) && safe.articles.length) clean.articles = cleanLawSnapshot({ articles: safe.articles }).articles;
+    if (safe.quotaDosesPerMonth === null || (Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0)) clean.quotaDosesPerMonth = safe.quotaDosesPerMonth;
+    if (typeof safe.descricao === "string") clean.descricao = cleanText(safe.descricao, 280);
+    if (typeof safe.validade === "string") clean.validade = cleanText(safe.validade, 140);
+    if (typeof safe.punicao === "string") clean.punicao = cleanText(safe.punicao, 280);
     return clean;
   }
   const cleanCases = Array.isArray(value.cases) ? value.cases.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
@@ -6634,10 +6842,32 @@ function openTribunalLawModal(law) {
   const historyLines = data.history.map((entry) => {
     const outcome = entry.outcome === "aprovado" ? "aprovada" : entry.outcome === "reprovado" ? "reprovada" : entry.outcome === "empatado" ? "empatada" : entry.outcome;
     const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : entry.appliedAt ? tribunalFormatDate(entry.appliedAt.slice(0, 10)) : "";
-    const kind = typeof entry.reason === "string" && entry.reason.indexOf("Lei criada") === 0 ? "Lei criada" : "Correção";
+    const kind = entry.kind === "canetada" ? "Canetada do Presidente" : typeof entry.reason === "string" && entry.reason.indexOf("Lei criada") === 0 ? "Lei criada" : "Correção";
     return `${kind} ${outcome}${when ? ` em ${when}` : ""}${entry.reason ? ` — "${entry.reason}"` : "."}`;
   });
   addSection("Histórico de correções", historyLines);
+  // Fase 52 — canetadas do Presidente nesta lei: motivo, antes/depois,
+  // placar da revisão da corte e resultado.
+  if (data.presidentDecrees.length) {
+    const title = document.createElement("h4");
+    title.className = "tribunal-law-modal-heading";
+    title.textContent = "👑 Canetadas do Presidente Maviael";
+    body.append(title);
+    const openDecree = data.presidentDecrees.find((entry) => entry.status === "aguardando-revisao");
+    if (openDecree) body.append(tribunalLawScoreboardElement(openDecree.votes, "canetada"));
+    for (const entry of data.presidentDecrees) {
+      const status = entry.status === "aguardando-revisao" ? "valendo, aguardando revisão da corte" : entry.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — lei voltou à versão anterior";
+      const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : tribunalFormatDate(entry.effectiveDate);
+      const votes = voteLines(entry.votes, "canetada");
+      const lines = [`${when}: "${entry.reason}" — ${status}${votes.length ? ` — ${votes.join("; ")}` : ""}.`, ...entry.lines];
+      for (const line of lines) {
+        const item = document.createElement("p");
+        item.className = "tribunal-law-modal-line";
+        item.textContent = line;
+        body.append(item);
+      }
+    }
+  }
   // Fase 43 — condenações pronunciadas com base nesta lei.
   const condenacaoLines = data.condenacoes.map((entry) => `${tribunalCondenacaoLine(entry.condenacao, studyDateValue())} Caso: "${entry.description}"`);
   addSection("Condenações com base nesta lei", condenacaoLines);
@@ -10756,11 +10986,14 @@ function tribunalLawScoreboardElement(votes, kind) {
 }
 function tribunalLawVoteBox(law, kind, today) {
   const openReview = kind === "revisao" ? tribunalLawReviewOpen(law) : null;
+  const openDecree = kind === "canetada" ? tribunalPresidentDecreeOpen(law) : null;
   const votes = kind === "criacao"
     ? (law.approval && typeof law.approval === "object" ? law.approval.votes || {} : {})
     : kind === "revisao"
       ? (openReview ? openReview.votes || {} : {})
-      : (law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {});
+      : kind === "canetada"
+        ? (openDecree ? openDecree.votes || {} : {})
+        : (law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {});
   const box = document.createElement("div");
   box.className = "tribunal-law-votes";
   // Fase 48 — cada poder lê o que ele escreveu antes de votar e dá a
@@ -10771,7 +11004,9 @@ function tribunalLawVoteBox(law, kind, today) {
   writtenBox.className = "tribunal-law-written";
   const writtenTitle = document.createElement("p");
   writtenTitle.className = "tribunal-law-written-title";
-  writtenTitle.textContent = kind === "correcao"
+  writtenTitle.textContent = kind === "canetada"
+    ? "👑 Canetada do Presidente Maviael — a corte lê antes de votar:"
+    : kind === "correcao"
     ? "📜 O que você escreveu na correção — leia antes de votar:"
     : kind === "revisao"
       ? "📜 O que você escreveu — leia antes de votar:"
@@ -10803,14 +11038,18 @@ function tribunalLawVoteBox(law, kind, today) {
   form.className = "tribunal-report-box";
   const label = document.createElement("p");
   label.className = "tribunal-report-outcome-label";
-  label.textContent = kind === "revisao"
+  label.textContent = kind === "canetada"
+    ? `Dia ${day} — ${next.label} vota hoje: manter a canetada do Presidente ou derrubar e voltar à versão anterior?`
+    : kind === "revisao"
     ? `Dia ${day} — ${next.label} vota hoje: manter a lei como está ou abrir uma correção?`
     : `Dia ${day} — ${next.label} vota hoje: ${next.question}`;
   const decisionRow = document.createElement("div");
   decisionRow.className = "tribunal-report-outcomes";
   let decision = "";
   const decisionButtons = [];
-  const options = kind === "revisao"
+  const options = kind === "canetada"
+    ? [["manter", "Manter a canetada"], ["derrubar", "Derrubar"], ["abstencao", "Abster-se"]]
+    : kind === "revisao"
     ? [["manter", "Manter"], ["abrir-correcao", "Abrir correção"], ["abstencao", "Abster-se"]]
     : [["aprovado", "Aprovar"], ["reprovado", "Reprovar"], ["abstencao", "Abster-se"]];
   for (const [value, text] of options) {
@@ -10832,12 +11071,16 @@ function tribunalLawVoteBox(law, kind, today) {
   const reasonInput = document.createElement("textarea");
   reasonInput.maxLength = 280;
   reasonInput.rows = 2;
-  reasonInput.placeholder = kind === "revisao"
+  reasonInput.placeholder = kind === "canetada"
+    ? "Escreva a versão deste poder: por que mantém a canetada, derruba ou se abstém."
+    : kind === "revisao"
     ? "Escreva por que este poder mantém a lei, abre correção ou se abstém."
     : "Escreva por que este poder aprova, reprova ou se abstém.";
   const note = document.createElement("p");
   note.className = "tribunal-report-note";
-  note.textContent = kind === "revisao"
+  note.textContent = kind === "canetada"
+    ? "A canetada já está valendo. Um poder por dia: o próximo só vota amanhã. Se a maioria derrubar, a lei volta à versão anterior; empate mantém a canetada."
+    : kind === "revisao"
     ? "Um poder por dia: o próximo poder só vota amanhã. Vale a maioria — se a maioria votar abrir correção, a lei entra na correção; empate mantém a lei."
     : "Um poder por dia: o próximo poder só vota amanhã. Vale a maioria: 2 a 1 decide, e o empate não aprova.";
   const save = document.createElement("button");
@@ -10851,11 +11094,15 @@ function tribunalLawVoteBox(law, kind, today) {
       ? tribunalApproveLawCreation(law, nextPower, decision, reasonInput.value, today)
       : kind === "revisao"
         ? tribunalVoteLawReview(law, openReview ? openReview.id : "", nextPower, decision, reasonInput.value, today)
-        : tribunalApproveLawChange(law, nextPower, decision, reasonInput.value, today);
+        : kind === "canetada"
+          ? tribunalVotePresidentDecree(law, openDecree ? openDecree.id : "", nextPower, decision, reasonInput.value, today)
+          : tribunalApproveLawChange(law, nextPower, decision, reasonInput.value, today);
     if (!result.ok) {
       const messages = {
         "poder-fora-da-ordem": "Este poder não é o próximo a votar.",
-        "decisao-invalida": kind === "revisao" ? "Escolha manter, abrir correção ou abster-se." : "Escolha aprovar, reprovar ou abster-se.",
+        "decisao-invalida": kind === "canetada" ? "Escolha manter a canetada, derrubar ou abster-se." : kind === "revisao" ? "Escolha manter, abrir correção ou abster-se." : "Escolha aprovar, reprovar ou abster-se.",
+        "canetada-invalida": "Não há canetada aguardando revisão nesta lei.",
+        "canetada-ja-decidida": "Esta canetada já foi decidida pela corte.",
         "motivo-vazio": "Escreva o motivo do voto.",
         "mesmo-dia": "Cada poder vota em um dia: o próximo poder só vota amanhã.",
         "data-invalida": "A data de hoje não é válida.",
@@ -10881,7 +11128,13 @@ function tribunalLawVoteBox(law, kind, today) {
     if (index >= 0 && result.law) tribunalData.laws[index] = result.law;
     saveTribunalData();
     renderTribunal();
-    if (result.outcome === "aprovado") {
+    if (result.outcome === "mantida" && kind === "canetada") {
+      showToast("A corte manteve a canetada do Presidente — a alteração virou definitiva.", "success");
+    } else if (result.outcome === "mantida-empate") {
+      showToast("Empate na corte, sem maioria para derrubar — a canetada do Presidente continua valendo e virou definitiva.", "success");
+    } else if (result.outcome === "derrubada") {
+      showToast("A corte derrubou a canetada — a lei voltou exatamente à versão anterior.");
+    } else if (result.outcome === "aprovado") {
       showToast(kind === "criacao" ? "Lei aprovada por maioria — agora está em vigor." : "Correção aprovada por maioria — a lei foi atualizada.", "success");
     } else if (result.outcome === "mantida") {
       showToast("A revisão decidiu manter a lei como está.", "success");
@@ -10909,7 +11162,7 @@ function tribunalLawVoteBox(law, kind, today) {
 // (sincronização e resumo curto), Audiências, Leis, Casos,
 // Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
 // já existiam — nenhum dado, regra, voto ou comportamento muda.
-const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "casos", "advogado", "jogar"];
+const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "casos", "advogado", "jogar"];
 let activeTribunalPage = "inicio";
 
 function showTribunalPage(page) {
@@ -10927,6 +11180,176 @@ function showTribunalPage(page) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+
+// Fase 52 — formulário da canetada do Presidente Maviael numa lei em
+// vigor: os mesmos campos da correção (título, artigos, cota,
+// descrição, validade e punição), mas sem votação prévia — vale na
+// hora, mesmo na trava de 30 dias, com motivo escrito obrigatório.
+// Depois a corte revisa (manter ou derrubar) na caixa de votação.
+function tribunalPresidentDecreeForm(law, today) {
+  const wrap = document.createElement("div");
+  wrap.className = "tribunal-president-decree";
+  const toggle = document.createElement("button");
+  toggle.className = "subtle-button tribunal-president-toggle";
+  toggle.type = "button";
+  toggle.textContent = "🖊️ Canetada do Presidente";
+  const box = document.createElement("form");
+  box.className = "tribunal-report-box hidden";
+  const note = document.createElement("p");
+  note.className = "tribunal-report-note";
+  note.textContent = "👑 Presidente Maviael: a canetada altera a lei sem votação prévia e vale na hora — mesmo durante a trava de 30 dias. Depois Religião, Ciência e História revisam, um por dia: se a maioria derrubar, a lei volta à versão anterior.";
+  box.append(note);
+  const titleLabel = document.createElement("label");
+  titleLabel.textContent = "Título da lei";
+  const titleInput = document.createElement("input");
+  titleInput.className = "tribunal-president-title";
+  titleInput.type = "text";
+  titleInput.maxLength = 80;
+  titleInput.value = law.title;
+  const articlesLabel = document.createElement("p");
+  articlesLabel.className = "tribunal-report-outcome-label";
+  articlesLabel.textContent = "Artigos da lei";
+  const articlesBox = document.createElement("div");
+  articlesBox.className = "tribunal-law-articles-box";
+  const articleInputs = [];
+  for (const article of Array.isArray(law.articles) ? law.articles : []) {
+    const articleInput = document.createElement("input");
+    articleInput.className = "tribunal-law-article";
+    articleInput.type = "text";
+    articleInput.maxLength = 140;
+    articleInput.placeholder = `Art. ${article.number}º — escreva a regra deste artigo.`;
+    articleInput.value = article.text;
+    articleInputs.push(articleInput);
+    articlesBox.append(articleInput);
+  }
+  const addArticle = document.createElement("button");
+  addArticle.className = "subtle-button";
+  addArticle.type = "button";
+  addArticle.textContent = "＋ Adicionar artigo";
+  addArticle.addEventListener("click", () => {
+    if (articleInputs.length >= 20) { showToast("A lei tem no máximo 20 artigos."); return; }
+    const articleInput = document.createElement("input");
+    articleInput.className = "tribunal-law-article";
+    articleInput.type = "text";
+    articleInput.maxLength = 140;
+    articleInput.placeholder = `Art. ${articleInputs.length + 1}º — escreva a regra deste artigo.`;
+    articleInputs.push(articleInput);
+    articlesBox.append(articleInput);
+    articleInput.focus();
+  });
+  const quotaLabel = document.createElement("label");
+  quotaLabel.textContent = "Cota (doses por mês — vazio = zero)";
+  const quotaInput = document.createElement("input");
+  quotaInput.className = "tribunal-president-quota";
+  quotaInput.type = "number";
+  quotaInput.min = "0";
+  quotaInput.step = "1";
+  quotaInput.placeholder = "Ex.: 2";
+  quotaInput.value = law.quotaDosesPerMonth === null ? "" : String(law.quotaDosesPerMonth);
+  const fields = {};
+  const fieldDefs = [
+    ["descricao", "Descrição — o que a lei manda", 280, 2],
+    ["validade", "Validade da lei", 140, 1],
+    ["punicao", "Punição se descumprir", 280, 2]
+  ];
+  const fieldElements = [];
+  for (const [field, labelText, maxLength, rows] of fieldDefs) {
+    const fieldLabel = document.createElement("label");
+    fieldLabel.textContent = labelText;
+    const fieldInput = document.createElement(rows > 1 ? "textarea" : "input");
+    fieldInput.className = `tribunal-president-${field}`;
+    fieldInput.maxLength = maxLength;
+    if (rows > 1) fieldInput.rows = rows;
+    fieldInput.value = typeof law[field] === "string" ? law[field] : "";
+    fields[field] = fieldInput;
+    fieldElements.push(fieldLabel, fieldInput);
+  }
+  const reasonLabel = document.createElement("label");
+  reasonLabel.textContent = "Motivo da canetada (obrigatório — a corte lê antes de votar)";
+  const reasonInput = document.createElement("textarea");
+  reasonInput.className = "tribunal-president-reason";
+  reasonInput.maxLength = 280;
+  reasonInput.rows = 2;
+  reasonInput.placeholder = "Por que o Presidente está alterando esta lei agora?";
+  const save = document.createElement("button");
+  save.className = "subtle-button tribunal-president-save";
+  save.type = "submit";
+  save.textContent = "🖊️ Dar a canetada — vale na hora";
+  box.append(titleLabel, titleInput, articlesLabel, articlesBox, addArticle, quotaLabel, quotaInput, ...fieldElements, reasonLabel, reasonInput, save);
+  box.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const quotaRaw = quotaInput.value.trim();
+    const result = tribunalPresidentDecree(law, {
+      title: titleInput.value,
+      articles: articleInputs.map((input, index) => ({ number: index + 1, text: input.value.trim() })).filter((article) => article.text),
+      quotaDosesPerMonth: quotaRaw === "" ? null : Number(quotaRaw),
+      descricao: fields.descricao.value,
+      validade: fields.validade.value,
+      punicao: fields.punicao.value
+    }, reasonInput.value, new Date(), today);
+    if (!result.ok) {
+      const messages = {
+        "motivo-vazio": "Escreva o motivo da canetada — a corte lê antes de votar.",
+        "sem-mudanca": "Nada mudou — altere o título, um artigo, a cota, a descrição, a validade ou a punição para dar a canetada.",
+        "correcao-em-andamento": "Há uma correção em votação nesta lei — a canetada espera a corte decidir.",
+        "revisao-em-andamento": "Há uma revisão em votação nesta lei — a canetada espera a corte decidir.",
+        "canetada-em-revisao": "Já há uma canetada aguardando revisão da corte nesta lei.",
+        "lei-nao-em-vigor": "A canetada vale para lei em vigor. Proposta continua pelos 3 poderes."
+      };
+      showToast(messages[result.error] || "Não foi possível dar a canetada.");
+      return;
+    }
+    const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
+    if (index >= 0) tribunalData.laws[index] = result.law;
+    saveTribunalData();
+    renderTribunal();
+    showToast("🖊️ Canetada do Presidente valendo na hora. Agora a corte revisa: Religião, Ciência e História votam manter ou derrubar, um por dia.", "success");
+  });
+  toggle.addEventListener("click", () => {
+    const opening = box.classList.contains("hidden");
+    box.classList.toggle("hidden", !opening);
+    toggle.textContent = opening ? "Fechar canetada" : "🖊️ Canetada do Presidente";
+  });
+  wrap.append(toggle, box);
+  return wrap;
+}
+// Fase 52 — página do Presidente: quem ele é, o poder e o limite da
+// canetada, e as canetadas aguardando revisão da corte, com atalho
+// para votar na página Leis.
+function renderTribunalPresident() {
+  const box = byId("tribunal-president-summary");
+  if (!box) return;
+  box.replaceChildren();
+  const open = tribunalData.laws.filter((law) => tribunalPresidentDecreeOpen(law));
+  const decided = [];
+  for (const law of tribunalData.laws) {
+    for (const decree of Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []) {
+      if (decree.status !== "aguardando-revisao") decided.push({ law, decree });
+    }
+  }
+  const status = document.createElement("p");
+  status.className = "tribunal-president-status";
+  status.textContent = open.length
+    ? `👑 ${open.length} ${open.length === 1 ? "canetada valendo" : "canetadas valendo"} e aguardando a revisão da corte: ${open.map((law) => `${tribunalLawNumberLabel(law.number)} — ${law.title}`).join("; ")}.`
+    : "👑 Nenhuma canetada aguardando revisão agora. Para dar uma, abra a página Leis e toque em “🖊️ Canetada do Presidente” na lei em vigor.";
+  box.append(status);
+  if (open.length) {
+    const goVote = document.createElement("button");
+    goVote.className = "subtle-button tribunal-president-go-vote";
+    goVote.type = "button";
+    goVote.textContent = "Ir votar na página Leis →";
+    goVote.addEventListener("click", () => showTribunalPage("leis"));
+    box.append(goVote);
+  }
+  if (decided.length) {
+    const last = decided[decided.length - 1];
+    const history = document.createElement("p");
+    history.className = "tribunal-president-history";
+    history.textContent = `Última canetada decidida: ${tribunalLawNumberLabel(last.law.number)} — ${last.law.title}, ${last.decree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte"}${last.decree.decidedAt ? ` em ${tribunalFormatDate(last.decree.decidedAt.slice(0, 10))}` : ""} — "${last.decree.reason}"`;
+    box.append(history);
+  }
+}
+
 // Fase 42 — resumo curto da página Início: só o pertinente (quantas
 // audiências, leis e casos esperando), com atalho para cada página.
 function renderTribunalOverview(today) {
@@ -10935,7 +11358,8 @@ function renderTribunalOverview(today) {
   const pendingHearings = tribunalData.hearings.filter((item) => item && item.status !== "realizada");
   const overdueHearings = pendingHearings.filter((item) => item.hearingDate < today);
   const activeLaws = tribunalData.laws.filter((law) => tribunalLawStatus(law, today) === "ativa");
-  const votingLaws = tribunalData.laws.filter((law) => law.status === "proposta" || law.pendingChange || tribunalLawReviewOpen(law));
+  const votingLaws = tribunalData.laws.filter((law) => law.status === "proposta" || law.pendingChange || tribunalLawReviewOpen(law) || tribunalPresidentDecreeOpen(law));
+  const openDecrees = tribunalData.laws.filter((law) => tribunalPresidentDecreeOpen(law));
   const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today, tribunalData.hearings));
   // Fase 43 — condenação ativa aparece no resumo, e lei em
   // manutenção é contada na linha das leis.
@@ -10951,6 +11375,12 @@ function renderTribunalOverview(today) {
     {
       page: "leis", icon: "📖", title: "Leis",
       text: `${activeLaws.length} em vigor${votingLaws.length ? ` · ${votingLaws.length} em votação` : ""}${maintenanceLaws.length ? ` · ${maintenanceLaws.length} em manutenção` : ""}`
+    },
+    {
+      page: "presidente", icon: "👑", title: "Presidente",
+      text: openDecrees.length
+        ? `${openDecrees.length} ${openDecrees.length === 1 ? "canetada aguardando" : "canetadas aguardando"} revisão da corte`
+        : "Presidente Maviael — a canetada vale na hora, a corte revisa depois"
     },
     {
       page: "casos", icon: "⚖️", title: "Casos",
@@ -11171,6 +11601,25 @@ function renderTribunal() {
       item.append(reviewLine);
       item.append(tribunalLawVoteBox(law, "revisao", today));
     }
+    // Fase 52 — canetada do Presidente aguardando revisão da corte:
+    // já está valendo (mesmo na trava de 30 dias) e os 3 poderes
+    // votam manter ou derrubar, lendo o motivo e o antes/depois.
+    const openDecree = tribunalPresidentDecreeOpen(law);
+    if (openDecree) {
+      const decreeLine = document.createElement("p");
+      decreeLine.className = "tribunal-law-decree";
+      decreeLine.textContent = `👑 Em vigor por canetada do Presidente Maviael desde ${tribunalFormatDate(openDecree.effectiveDate)} — aguardando revisão da corte. Motivo: "${openDecree.reason}"`;
+      item.append(decreeLine);
+      item.append(tribunalLawVoteBox(law, "canetada", today));
+    }
+    const decidedDecrees = (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && entry.status !== "aguardando-revisao");
+    if (decidedDecrees.length) {
+      const lastDecree = decidedDecrees[decidedDecrees.length - 1];
+      const decreeHistoryLine = document.createElement("p");
+      decreeHistoryLine.className = "tribunal-law-history";
+      decreeHistoryLine.textContent = `Última canetada do Presidente: ${lastDecree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — a lei voltou à versão anterior"}${lastDecree.decidedAt ? ` em ${tribunalFormatDate(lastDecree.decidedAt.slice(0, 10))}` : ""} — "${lastDecree.reason}"`;
+      item.append(decreeHistoryLine);
+    }
     const decidedReviews = (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).filter((entry) => entry && entry.status !== "aguardando");
     if (decidedReviews.length) {
       const lastReview = decidedReviews[decidedReviews.length - 1];
@@ -11187,7 +11636,7 @@ function renderTribunal() {
     }
     // Fase 33 — pedir revisão: só para lei em vigor, sem correção
     // pendente e sem revisão pendente (a lei é travada nos dois casos).
-    if (law.status === "ativa" && !law.pendingChange && !openReview) {
+    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree) {
       const reviewToggle = document.createElement("button");
       reviewToggle.className = "subtle-button tribunal-law-review-toggle";
       reviewToggle.type = "button";
@@ -11411,7 +11860,7 @@ function renderTribunal() {
     // Só para lei em vigor: uma proposta ainda está sendo votada.
     // Fase 40 — durante a trava de 30 dias o botão também some: a
     // linha da trava acima mostra a partir de quando pode alterar.
-    if (law.status === "ativa" && !law.pendingChange && !tribunalLawReviewOpen(law) && !(changeLock && changeLock.locked)) {
+    if (law.status === "ativa" && !law.pendingChange && !tribunalLawReviewOpen(law) && !openDecree && !(changeLock && changeLock.locked)) {
       const editToggle = document.createElement("button");
       editToggle.className = "subtle-button tribunal-law-edit-toggle";
       editToggle.type = "button";
@@ -11547,6 +11996,12 @@ function renderTribunal() {
       });
       item.append(editToggle, editBox);
     }
+    // Fase 52 — botão da canetada: lei em vigor, sem correção,
+    // revisão ou outra canetada em andamento. A trava de 30 dias não
+    // esconde o botão: a canetada é o veto maior do Presidente.
+    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree) {
+      item.append(tribunalPresidentDecreeForm(law, today));
+    }
     lawsList.append(item);
   }
   // Fase 30 — rascunhos de lei barrados por um dos 3 poderes: ficam
@@ -11660,6 +12115,7 @@ function renderTribunal() {
   // Tribunal (3 cartões por página: são cartões altos, assim a página
   // cabe na tela do iPhone sem rolar muito).
   renderTribunalOverview(today);
+  renderTribunalPresident();
   applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 3);
   applyListPagination(byId("tribunal-history-list"), "tribunal-cases-open", 3);
   applyListPagination(byId("tribunal-archive-list"), "tribunal-cases-archive", 3);

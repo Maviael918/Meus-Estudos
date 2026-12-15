@@ -237,7 +237,7 @@ describe("Fase 42 — Tribunal em páginas separadas", () => {
     expect(tribunalSection).toContain('class="tribunal-page hidden" id="tribunal-page-audiencias"');
     expect(tribunalSection).toContain('class="tribunal-page hidden" id="tribunal-page-leis"');
     // Continuam os mesmos 4 painéis de antes — só reorganizados.
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(4);
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(5); // Fase 52: + painel do Presidente
   });
 
   it("cada página guarda o que já existia, na mesma ordem de antes", () => {
@@ -328,6 +328,6 @@ describe("Fase 42 — paginação no resto do sistema", () => {
     expect(darkCss).toContain(".tribunal-tab.is-active");
     expect(darkCss).toContain(".tribunal-overview-row");
     expect(darkCss).toContain(".list-pagination-label");
-    expect(sw).toContain("meus-estudos-v33");
+    expect(sw).toContain("meus-estudos-v34");
   });
 });
