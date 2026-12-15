@@ -85,9 +85,10 @@ describe("Fase 48 — Finanças: o que só existe num aparelho sobe sem duplicar
 
   it("automático: abrir Finanças, voltar para a tela, foco, online e tempo real", () => {
     expect(app).toContain('autoSyncFinance("open-financas")');
-    expect(app).toContain('autoSyncFinance("visible")');
-    expect(app).toContain('autoSyncFinance("focus")');
-    expect(app).toContain('autoSyncFinance("online")');
+    // Fase 49: voltar/foco/online sincronizam o sistema inteiro.
+    expect(app).toContain('syncAllSystems("visible")');
+    expect(app).toContain('syncAllSystems("focus")');
+    expect(app).toContain('syncAllSystems("online", { force: true })');
     expect(app).toContain('syncFinanceWithCloud("realtime")');
     expect(app).toContain("uploadLocalOnlyFinance");
   });
@@ -97,8 +98,8 @@ describe("Fase 48 — Finanças: o que só existe num aparelho sobe sem duplicar
     expect(app).toContain("showAuthModal()");
   });
 
-  it("service worker sobe para v30 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v30");
+  it("service worker sobe para v31 para o iPhone pegar a versão nova", () => {
+    expect(sw).toContain("meus-estudos-v31");
   });
 });
 
