@@ -325,7 +325,7 @@ describe("Fase 41 — História da bebida", () => {
   });
 
   it("service worker novo guarda o arquivo da história", () => {
-    expect(sw).toContain("meus-estudos-v35");
+    expect(sw).toContain("meus-estudos-v36");
     expect(sw).toContain("./tribunal-historia-bebida.js");
   });
 
