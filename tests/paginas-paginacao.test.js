@@ -283,7 +283,7 @@ describe("Fase 42 — Tribunal em páginas separadas", () => {
 
   it("as listas do Tribunal são paginadas depois de renderizar", () => {
     const render = extractFunction(app, "renderTribunal");
-    expect(render).toContain('applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 3);');
+    expect(render).toContain('applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 5);');
     expect(render).toContain('applyListPagination(byId("tribunal-history-list"), "tribunal-cases-open", 3);');
     expect(render).toContain('applyListPagination(byId("tribunal-archive-list"), "tribunal-cases-archive", 3);');
     expect(render).toContain('applyListPagination(byId("tribunal-hearings-list"), "tribunal-hearings-pending", 3);');
@@ -328,6 +328,6 @@ describe("Fase 42 — paginação no resto do sistema", () => {
     expect(darkCss).toContain(".tribunal-tab.is-active");
     expect(darkCss).toContain(".tribunal-overview-row");
     expect(darkCss).toContain(".list-pagination-label");
-    expect(sw).toContain("meus-estudos-v37");
+    expect(sw).toContain("meus-estudos-v38");
   });
 });

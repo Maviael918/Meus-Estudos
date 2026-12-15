@@ -55,7 +55,7 @@ describe("Fase 54 — ajuda à Malaca nos flashcards", () => {
     expect(app).toContain("askMalacaHelpFlashcard()");
   });
 
-  it("service worker atualizado para v37", () => {
-    expect(sw).toContain("meus-estudos-v37");
+  it("service worker atualizado para v38", () => {
+    expect(sw).toContain("meus-estudos-v38");
   });
 });

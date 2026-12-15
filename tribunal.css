@@ -745,3 +745,141 @@
   font-weight: 800;
   border: 2px solid #c9a227;
 }
+
+/* Fase 56 — livrinho de leis: índice compacto (número, título, selo e
+   uma linha curta) e página da lei em seções. Fontes grandes e alvos
+   de toque de no mínimo 56px para o iPhone; cores do tema escuro
+   azul-marinho/dourado ficam em tema-escuro.css. */
+.tribunal-law-book-intro {
+  margin: 4px 0 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.tribunal-law-book-entry {
+  padding: 0;
+  overflow: hidden;
+}
+.tribunal-law-book-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tribunal-law-book-number {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border: 1px solid #c9a227;
+  border-radius: 8px;
+  background: #fdf6dd;
+  color: #6b5a1e;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+}
+.tribunal-law-book-copy {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.tribunal-law-book-entry-title {
+  font-size: 17px;
+  line-height: 1.3;
+}
+.tribunal-law-book-short {
+  font-size: 13px;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tribunal-law-book-arrow {
+  flex: 0 0 auto;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  color: #c9a227;
+}
+.tribunal-law-book-badge {
+  justify-self: start;
+  padding: 3px 10px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.tribunal-law-book-badge.is-ativa { background: #e2f2e4; border-color: #2e7d32; color: #1b5e20; }
+.tribunal-law-book-badge.is-proposta { background: #e3ecfb; border-color: #31559c; color: #1d3a6e; }
+.tribunal-law-book-badge.is-manutencao { background: #fdf6dd; border-color: #c9a227; color: #6b5a1e; }
+.tribunal-law-book-badge.is-canetada { background: #f7e8b0; border-color: #a8841a; color: #5c4a08; }
+.tribunal-law-book-badge.is-expirada,
+.tribunal-law-book-badge.is-futura { background: #ececec; border-color: #9e9e9e; color: #555555; }
+.tribunal-law-book-page {
+  padding: 14px;
+}
+.tribunal-law-book-back {
+  width: 100%;
+  min-height: 56px;
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.tribunal-law-book-page-header {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin: 0 0 6px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #c9a227;
+}
+.tribunal-law-book-page-number {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: #8a6d1b;
+}
+.tribunal-law-book-page-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.25;
+}
+.tribunal-law-book-section {
+  margin: 14px 0 0;
+  padding: 12px;
+  border: 1px solid #e5ede3;
+  border-radius: 10px;
+}
+.tribunal-law-book-section-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #8a6d1b;
+}
+.tribunal-law-book-section p {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.tribunal-law-book-novote {
+  margin: 0;
+}
+.tribunal-law-book-section .subtle-button {
+  width: 100%;
+  min-height: 56px;
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.tribunal-law-book-section .tribunal-president-decree .subtle-button {
+  width: 100%;
+}

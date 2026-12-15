@@ -1792,3 +1792,40 @@ a {
   color: var(--tema-texto);
 }
 .finance-quick-error { color: var(--tema-vermelho-texto); }
+
+/* Fase 56 — livrinho de leis no tema azul-marinho/dourado: capa do
+   índice com número dourado, selos coloridos por estado e página da
+   lei em seções sobre o cartão navy. */
+.tribunal-law-book-intro { color: var(--tema-texto-suave); font-size: 15px; }
+.tribunal-law-book-entry { border-color: var(--tema-linha); background: var(--tema-cartao-2); }
+.tribunal-law-book-open { color: var(--tema-texto); }
+.tribunal-law-book-number {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 14%);
+  color: var(--tema-ouro-claro);
+  font-size: 14px;
+}
+.tribunal-law-book-entry-title { color: var(--tema-texto); font-size: 18px; }
+.tribunal-law-book-short { color: var(--tema-texto-suave); font-size: 14px; }
+.tribunal-law-book-arrow { color: var(--tema-ouro); }
+.tribunal-law-book-badge { font-size: 13px; }
+.tribunal-law-book-badge.is-ativa { background: rgb(46 125 50 / 28%); border-color: #4caf50; color: #a5d6a7; }
+.tribunal-law-book-badge.is-proposta { background: rgb(49 85 156 / 35%); border-color: #7ea6e0; color: #c3d7f7; }
+.tribunal-law-book-badge.is-manutencao { background: rgb(212 175 55 / 14%); border-color: var(--tema-ouro-escuro); color: var(--tema-ouro-claro); }
+.tribunal-law-book-badge.is-canetada { background: rgb(212 175 55 / 28%); border-color: var(--tema-ouro); color: var(--tema-ouro-claro); }
+.tribunal-law-book-badge.is-expirada,
+.tribunal-law-book-badge.is-futura { background: rgb(255 255 255 / 8%); border-color: var(--tema-linha); color: var(--tema-texto-suave); }
+.tribunal-law-book-page { border-color: var(--tema-ouro-escuro); background: var(--tema-cartao-2); }
+.tribunal-law-book-back {
+  border: 1px solid var(--tema-ouro-escuro);
+  background: var(--tema-navy-3);
+  color: var(--tema-ouro-claro);
+}
+.tribunal-law-book-page-header { border-bottom-color: var(--tema-ouro); }
+.tribunal-law-book-page-number { color: var(--tema-ouro); }
+.tribunal-law-book-page-title { color: var(--tema-texto); }
+.tribunal-law-book-section { border-color: var(--tema-linha-suave); background: var(--tema-cartao); }
+.tribunal-law-book-section-title { color: var(--tema-ouro-claro); font-size: 17px; }
+.tribunal-law-book-section p { color: var(--tema-texto-suave); font-size: 15px; }
+.tribunal-law-book-section .tribunal-law-descricao,
+.tribunal-law-book-section .tribunal-law-articles { color: var(--tema-texto); }
