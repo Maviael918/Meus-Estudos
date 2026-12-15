@@ -219,6 +219,6 @@ describe("Fase 44 — botão na tela da pergunta", () => {
   });
 
   it("service worker sobe para v30 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v34");
+    expect(sw).toContain("meus-estudos-v35");
   });
 });
