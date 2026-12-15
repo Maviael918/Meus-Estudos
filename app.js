@@ -970,6 +970,166 @@ function buildFinancePdfReport(options = {}) {
   return bytes;
 }
 // Fim do bloco puro da Fase 47.
+// Fase 48 — sincronização das Finanças entre aparelhos + descrição
+// das leis aguardando aprovação (pedidos dele em 2026-12-14 à noite).
+//
+// Finanças: ele lançava num aparelho e o outro mostrava outra coisa.
+// Causas achadas: (1) lançamento feito sem login (pacote local de
+// visitante) nunca subia para a conta — ao entrar, a tela trocava
+// para os dados da conta e o lançamento local sumia da vista, mas
+// continuava só naquele aparelho; (2) ao voltar para a aba/app
+// (iPhone retomando do fundo), nada buscava a versão nova — só o
+// Realtime, que morre em segundo plano; (3) sem aviso claro de
+// deslogado/offline, o número velho parecia certo. A correção:
+// sincroniza sozinho ao abrir, ao voltar para a tela, ao ficar
+// online e em tempo real; lançamento só local sobe para a conta sem
+// duplicar (id + chave local:<id> + impressão do conteúdo); e há o
+// botão grande "🔄 Atualizar" com a hora da última sincronização.
+//
+// Tribunal: a lei criada aguardando aprovação não mostrava a
+// descrição — na lista ela só existia dentro do modal, e nas leis
+// antigas o campo descricao está vazio na origem (o que ele escreveu
+// ficou no motivo/artigos). Agora a descrição aparece na lista e na
+// caixa de votação ("o que você escreveu", para cada poder ler e
+// dar a versão dele com motivo), e proposta sem descrição ganha o
+// caminho fácil de escrever — sem inventar texto por ele.
+//
+// Bloco puro (sem DOM) para os testes avaliarem direto.
+const FINANCE_SYNC_LOCAL_KEY_PREFIX = "local:";
+
+function financeSyncLocalKey(localId) {
+  return `${FINANCE_SYNC_LOCAL_KEY_PREFIX}${localId}`;
+}
+
+// Impressão do conteúdo de um lançamento (local ou da nuvem, nos dois
+// formatos): mesmo tipo, valor, data, status e descrição = mesmo
+// lançamento, mesmo com id diferente (ex.: cópia de visitante).
+function financeTransactionFingerprint(item) {
+  if (!item || typeof item !== "object") return "";
+  const type = item.type || item.transaction_type || "";
+  const amount = Number(item.amountCents ?? item.amount_cents);
+  const date = item.date || item.transaction_date || "";
+  const status = item.status || "";
+  const description = String(item.description || "").trim().toLocaleLowerCase("pt-BR");
+  if (!type || !Number.isSafeInteger(amount) || !date) return "";
+  return [type, amount, date, status, description].join("|");
+}
+
+// Lançamentos que só existem neste aparelho e ainda não estão na
+// conta: id fora da nuvem, chave local:<id> fora da nuvem, conteúdo
+// diferente de tudo que já está na conta e id nunca sincronizado
+// antes (seenIds — quem já subiu e depois foi excluído no outro
+// aparelho não ressuscita). Nada da conta é apagado ou sobrescrito:
+// só sobe o que falta.
+function financeLocalOnlyTransactions(localTransactions, cloudTransactions, seenIds) {
+  const cloud = Array.isArray(cloudTransactions) ? cloudTransactions : [];
+  const cloudIds = new Set(cloud.map((item) => item && item.id).filter(Boolean));
+  const cloudKeys = new Set(cloud.map((item) => item && (item.idempotencyKey || item.idempotency_key)).filter(Boolean));
+  const cloudFingerprints = new Set(cloud.map(financeTransactionFingerprint).filter(Boolean));
+  const seen = seenIds instanceof Set ? seenIds : new Set(Array.isArray(seenIds) ? seenIds : []);
+  const picked = [];
+  const pickedFingerprints = new Set();
+  for (const item of Array.isArray(localTransactions) ? localTransactions : []) {
+    if (!item || typeof item.id !== "string" || !item.id) continue;
+    if (cloudIds.has(item.id) || seen.has(item.id)) continue;
+    if (cloudKeys.has(financeSyncLocalKey(item.id))) continue;
+    if (item.idempotencyKey && cloudKeys.has(item.idempotencyKey)) continue;
+    const fingerprint = financeTransactionFingerprint(item);
+    if (!fingerprint || cloudFingerprints.has(fingerprint) || pickedFingerprints.has(fingerprint)) continue;
+    pickedFingerprints.add(fingerprint);
+    picked.push(item);
+  }
+  return picked;
+}
+
+// Cotas (orçamentos) só locais, pelo mesmo cuidado: id fora da conta
+// e nome+limite diferentes dos que já estão lá. Excluir cota nunca
+// apaga lançamento — aqui só sobe a cota que falta.
+function financeLocalOnlyBudgets(localBudgets, cloudBudgets, seenIds) {
+  const cloud = Array.isArray(cloudBudgets) ? cloudBudgets : [];
+  const cloudIds = new Set(cloud.map((item) => item && item.id).filter(Boolean));
+  const cloudKeys = new Set(cloud.map((item) => `${String(item?.name || "").trim().toLocaleLowerCase("pt-BR")}|${Number(item?.amount_cents ?? item?.amountCents ?? item?.limitCents)}`));
+  const seen = seenIds instanceof Set ? seenIds : new Set(Array.isArray(seenIds) ? seenIds : []);
+  return (Array.isArray(localBudgets) ? localBudgets : []).filter((item) => {
+    if (!item || typeof item.id !== "string" || !item.id) return false;
+    if (cloudIds.has(item.id) || seen.has(item.id)) return false;
+    const limit = Number(item.amount_cents ?? item.amountCents ?? item.limitCents);
+    if (!String(item.name || "").trim() || !Number.isSafeInteger(limit) || limit < 1) return false;
+    return !cloudKeys.has(`${String(item.name).trim().toLocaleLowerCase("pt-BR")}|${limit}`);
+  });
+}
+
+// Linha honesta do estado da sincronização, igual no celular e no
+// computador: diz se está atualizado, quando foi a última vez e o
+// passo para resolver quando não está — nunca número errado em
+// silêncio.
+function financeSyncStatusText(state) {
+  const safe = state && typeof state === "object" ? state : {};
+  if (safe.offline) return "📴 Sem internet agora — mostrando o que já estava neste aparelho. Quando a internet voltar, atualiza sozinho.";
+  if (!safe.loggedIn) return "⚠️ Você não está logado neste aparelho — as Finanças aqui são só deste aparelho e podem ser diferentes do outro. Toque em Entrar (conta) e use a mesma conta nos dois.";
+  if (safe.syncing) return "🔄 Atualizando com a sua conta…";
+  if (safe.error) return "⚠️ Não consegui atualizar com a conta agora. Confira a internet e toque em 🔄 Atualizar de novo — nada foi apagado.";
+  if (safe.lastSyncLabel) return `✅ Tudo atualizado com a sua conta · última sincronização às ${safe.lastSyncLabel}.`;
+  return "Toque em 🔄 Atualizar para buscar a versão mais recente da sua conta.";
+}
+
+// O texto que ele escreveu na lei, organizado para aparecer na lista
+// e na caixa de votação: descrição, motivo, artigos/texto, validade
+// e punição. Campo vazio aparece como "sem descrição ainda" — nunca
+// texto inventado. Na correção, mostra o que a correção muda; na
+// revisão, o motivo do pedido.
+function tribunalLawWrittenLines(law, kind) {
+  if (!law || typeof law !== "object") return [];
+  const clean = (value) => (typeof value === "string" ? value.trim() : "");
+  const lines = [];
+  if (kind === "correcao" && law.pendingChange && typeof law.pendingChange === "object") {
+    const patch = law.pendingChange.patch && typeof law.pendingChange.patch === "object" ? law.pendingChange.patch : {};
+    lines.push(`Motivo da correção que você escreveu: "${clean(law.pendingChange.reason) || "sem motivo escrito"}"`);
+    if (clean(patch.title) && patch.title !== law.title) lines.push(`Novo título proposto: ${clean(patch.title)}`);
+    if (Array.isArray(patch.articles) && patch.articles.length) {
+      for (const article of patch.articles) lines.push(`Art. ${article.number}º (novo texto): ${clean(article.text)}`);
+    }
+    if (typeof patch.descricao === "string") lines.push(`Nova descrição proposta: ${clean(patch.descricao) || "sem descrição ainda"}`);
+    if (typeof patch.validade === "string") lines.push(`Nova validade proposta: ${clean(patch.validade) || "não definida ainda"}`);
+    if (typeof patch.punicao === "string") lines.push(`Nova punição proposta: ${clean(patch.punicao) || "não definida ainda"}`);
+    if (patch.quotaDosesPerMonth !== undefined && patch.quotaDosesPerMonth !== law.quotaDosesPerMonth) {
+      lines.push(`Nova cota proposta: ${patch.quotaDosesPerMonth === null ? "não definida (vale zero)" : `${patch.quotaDosesPerMonth} dose(s) por mês`}`);
+    }
+    lines.push(`Descrição atual da lei: ${clean(law.descricao) || "sem descrição ainda"}`);
+    return lines;
+  }
+  if (kind === "revisao") {
+    const review = (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).find((entry) => entry && entry.status === "aguardando");
+    if (review) lines.push(`Motivo da revisão que você escreveu: "${clean(review.reason) || "sem motivo escrito"}"`);
+  }
+  lines.push(`Descrição: ${clean(law.descricao) || "sem descrição ainda"}`);
+  if (clean(law.reason)) lines.push(`O que você escreveu (motivo): "${clean(law.reason)}"`);
+  const articles = Array.isArray(law.articles) ? law.articles.filter((article) => article && clean(article.text)) : [];
+  if (articles.length) {
+    for (const article of articles) lines.push(`Art. ${article.number}º — ${clean(article.text)}`);
+  } else if (clean(law.text)) {
+    lines.push(`Texto da lei: ${clean(law.text)}`);
+  }
+  lines.push(`Validade: ${clean(law.validade) || "não definida ainda"}`);
+  lines.push(`Punição se descumprir: ${clean(law.punicao) || "não definida ainda"}`);
+  return lines;
+}
+
+// Completar a descrição/validade/punição de uma lei ainda em
+// proposta (aguardando os 3 poderes): ele escreve, o sistema só
+// guarda — não inventa, não muda voto nem regra. Lei em vigor não
+// passa por aqui (correção continua pelos 3 poderes e trava de 30
+// dias).
+function tribunalLawCompleteProposal(law, fields) {
+  if (!law || law.status !== "proposta") return null;
+  const clean = (value, limit) => (typeof value === "string" ? value.trim().slice(0, limit) : "");
+  const descricao = clean(fields?.descricao, 280);
+  const validade = clean(fields?.validade, 140);
+  const punicao = clean(fields?.punicao, 280);
+  if (!descricao && !validade && !punicao) return null;
+  return { ...law, descricao, validade, punicao };
+}
+// Fim do bloco puro da Fase 48.
 async function copyTextToClipboard(text, nav, doc) {
   const value = typeof text === "string" ? text : "";
   if (!value) return false;
@@ -2353,7 +2513,7 @@ function showSection(section) {
   // e o resumo curto, sem cena nenhuma para ligar ou pausar.
   const breadcrumbTitle = document.querySelector(".breadcrumb strong");
   if (breadcrumbTitle) breadcrumbTitle.textContent = sectionTitles[normalized];
-  if (normalized === "financas") setActiveReminderSystem("finance");
+  if (normalized === "financas") { setActiveReminderSystem("finance"); autoSyncFinance("open-financas"); }
   else if (normalized === "carro") setActiveReminderSystem("vehicle");
   // Bem-estar NÃO conta como atividade de estudo: usa a chave própria
   // "bemestar", que não tem regras de lembrete, então
@@ -2941,16 +3101,208 @@ function applyPersonalFinanceCloudData(data, accountRows = data.accounts, catego
 }
 
 async function refreshPersonalFinanceFromCloud(ownerId) {
-  const data = await window.supabaseApp.loadPersonalFinance(ownerId);
   if (cloudUser?.id !== ownerId || financeCloudUserId !== ownerId) return;
-  applyPersonalFinanceCloudData(data);
-  financeCloudReady = true;
-  renderFinanceSettings();
-  renderPersonalFinance();
-  if (!["overview", "settings", "new-expense", "new-income"].includes(activeFinanceView)) {
-    const query = byId("finance-route-view").querySelector("[data-finance-route-search]")?.value || "";
-    renderFinanceRoutePage(activeFinanceView, query);
+  await syncFinanceWithCloud("realtime");
+}
+
+// Fase 48 — sincronização das Finanças entre aparelhos: botão grande
+// "🔄 Atualizar" + automático ao abrir, ao voltar para a tela/aba,
+// ao ficar online e em tempo real. Lançamento/cota que só existe
+// neste aparelho (feito sem login) sobe para a conta sem duplicar e
+// sem apagar nada de nenhum dos lados.
+let financeLastSyncAt = null;
+let financeSyncing = false;
+let financeSyncFailed = false;
+let financeLastAutoSyncAt = 0;
+const financeSyncedIdsStorageKey = "meus-estudos-financas-sincronizados-v1";
+
+function loadFinanceSyncedIds() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(financeSyncedIdsStorageKey) || "{}");
+    return {
+      transactions: new Set(Array.isArray(saved.transactions) ? saved.transactions : []),
+      budgets: new Set(Array.isArray(saved.budgets) ? saved.budgets : [])
+    };
+  } catch (error) {
+    return { transactions: new Set(), budgets: new Set() };
   }
+}
+
+function saveFinanceSyncedIds(seen) {
+  try {
+    localStorage.setItem(financeSyncedIdsStorageKey, JSON.stringify({
+      transactions: [...seen.transactions].slice(-2000),
+      budgets: [...seen.budgets].slice(-500)
+    }));
+  } catch (error) { console.warn("Não foi possível guardar o registro de sincronização de Finanças.", error); }
+}
+
+function renderFinanceSyncStatus() {
+  const status = byId("finance-sync-status");
+  const button = byId("finance-refresh-sync");
+  if (!status || !button) return;
+  const lastSyncLabel = financeLastSyncAt
+    ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(financeLastSyncAt)
+    : "";
+  status.textContent = financeSyncStatusText({
+    offline: !navigator.onLine,
+    loggedIn: Boolean(cloudUser),
+    syncing: financeSyncing,
+    error: financeSyncFailed,
+    lastSyncLabel
+  });
+  status.dataset.state = !navigator.onLine ? "offline" : !cloudUser ? "local" : financeSyncFailed ? "error" : "cloud";
+  button.disabled = financeSyncing;
+  button.textContent = financeSyncing ? "🔄 Atualizando…" : "🔄 Atualizar";
+}
+
+// Sobe para a conta o que só existe neste aparelho. Conta/categoria
+// local é ligada à da conta pelo nome (cria só se não existir lá).
+// Conflito de id/chave = já está na conta: não duplica, não apaga.
+async function uploadLocalOnlyFinance(ownerId, cloudData) {
+  const localTransactions = loadPersonalFinanceTransactions();
+  const localAccounts = loadPersonalFinanceAccounts();
+  const localCategories = loadPersonalFinanceCategories();
+  const localExtras = loadPersonalFinanceExtras();
+  const seen = loadFinanceSyncedIds();
+  const pendingTransactions = financeLocalOnlyTransactions(localTransactions, cloudData.transactions, seen.transactions);
+  const pendingBudgets = financeLocalOnlyBudgets(localExtras.budgets, cloudData.budgets, seen.budgets);
+  let uploaded = 0;
+
+  const accountIdByLocalId = new Map();
+  for (const localAccount of localAccounts) {
+    const match = cloudData.accounts.find((account) => account.id === localAccount.id
+      || String(account.name || "").trim().toLocaleLowerCase("pt-BR") === String(localAccount.name || "").trim().toLocaleLowerCase("pt-BR"));
+    if (match) { accountIdByLocalId.set(localAccount.id, match.id); continue; }
+    if (!pendingTransactions.some((item) => item.accountId === localAccount.id || item.sourceAccountId === localAccount.id || item.destinationAccountId === localAccount.id)) continue;
+    const created = await window.supabaseApp.insertPersonalFinanceRow("finance_accounts", {
+      owner_id: ownerId, name: localAccount.name, account_type: localAccount.accountType || "cash",
+      opening_balance_cents: Number.isSafeInteger(localAccount.openingBalanceCents) ? localAccount.openingBalanceCents : 0
+    });
+    cloudData.accounts.push(created);
+    accountIdByLocalId.set(localAccount.id, created.id);
+  }
+  const fallbackAccountId = cloudData.accounts.find((account) => !account.is_archived)?.id || cloudData.accounts[0]?.id || null;
+  const mapAccount = (localId) => (localId && accountIdByLocalId.get(localId)) || (cloudData.accounts.some((account) => account.id === localId) ? localId : fallbackAccountId);
+
+  const categoryIdByName = new Map(cloudData.categories.map((category) => [String(category.name || "").trim().toLocaleLowerCase("pt-BR"), category.id]));
+  async function mapCategory(localCategoryId, categoryName) {
+    const localCategory = localCategories.find((category) => category.id === localCategoryId);
+    const name = String(categoryName || localCategory?.name || "").trim();
+    if (!name) return null;
+    const key = name.toLocaleLowerCase("pt-BR");
+    if (categoryIdByName.has(key)) return categoryIdByName.get(key);
+    const created = await window.supabaseApp.insertPersonalFinanceRow("finance_categories", {
+      owner_id: ownerId, name, category_type: localCategory?.categoryType || "both"
+    });
+    cloudData.categories.push(created);
+    categoryIdByName.set(key, created.id);
+    return created.id;
+  }
+
+  for (const item of pendingTransactions) {
+    const categoryId = await mapCategory(item.categoryId, item.categoryName);
+    const values = {
+      id: item.id, owner_id: ownerId, transaction_type: item.type,
+      amount_cents: item.amountCents, transaction_date: item.date,
+      due_date: item.dueDate || item.date, description: item.description || null,
+      category_id: categoryId, subcategory_id: null,
+      category_name: item.categoryName || null, subcategory_name: item.subcategoryName || null,
+      account_id: item.type === "transfer" ? null : mapAccount(item.accountId),
+      source_account_id: item.type === "transfer" ? mapAccount(item.sourceAccountId) : null,
+      destination_account_id: item.type === "transfer" ? mapAccount(item.destinationAccountId) : null,
+      payment_method: item.paymentMethod || null,
+      expense_nature: item.expenseNature || null, income_nature: item.incomeNature || null,
+      recurrence: item.recurrence || "once", status: item.status,
+      notes: item.notes || null,
+      source_system: item.sourceSystem || null, source_record_id: item.sourceRecordId || null,
+      idempotency_key: item.idempotencyKey || financeSyncLocalKey(item.id)
+    };
+    try {
+      await window.supabaseApp.insertPersonalFinanceRow("finance_transactions", values);
+      uploaded += 1;
+    } catch (error) {
+      if (error?.code !== "23505") throw error;
+      // Já estava na conta (outro aparelho subiu antes): não duplica.
+    }
+  }
+
+  for (const budget of pendingBudgets) {
+    const categoryId = await mapCategory(budget.category_id || budget.categoryId, budget.categoryName);
+    try {
+      await window.supabaseApp.insertPersonalFinanceRow("finance_budgets", {
+        id: budget.id, owner_id: ownerId, name: budget.name,
+        budget_type: budget.budget_type || budget.budgetType || "expense",
+        category_id: categoryId, subcategory_id: null,
+        amount_cents: Number(budget.amount_cents ?? budget.amountCents ?? budget.limitCents),
+        period_type: budget.period_type || budget.periodType || "monthly",
+        starts_on: budget.starts_on || budget.startsOn || `${localDateInputValue().slice(0, 7)}-01`,
+        ends_on: budget.ends_on || budget.endsOn || null,
+        alert_thresholds: budget.alert_thresholds || budget.alertThresholds || [80, 100],
+        is_active: true
+      });
+      uploaded += 1;
+    } catch (error) {
+      if (error?.code !== "23505") throw error;
+    }
+  }
+
+  // Tudo que foi conferido fica registrado: se ele excluir no outro
+  // aparelho, a cópia local antiga não ressuscita aqui.
+  for (const item of localTransactions) seen.transactions.add(item.id);
+  for (const item of cloudData.transactions) if (item?.id) seen.transactions.add(item.id);
+  for (const item of localExtras.budgets) if (item?.id) seen.budgets.add(item.id);
+  for (const item of cloudData.budgets) if (item?.id) seen.budgets.add(item.id);
+  saveFinanceSyncedIds(seen);
+  return uploaded;
+}
+
+async function syncFinanceWithCloud(reason = "manual", options = {}) {
+  if (financeSyncing) return false;
+  if (!cloudUser || financeCloudUserId !== cloudUser.id) { renderFinanceSyncStatus(); return false; }
+  if (!navigator.onLine) { renderFinanceSyncStatus(); return false; }
+  const ownerId = cloudUser.id;
+  financeSyncing = true;
+  financeSyncFailed = false;
+  renderFinanceSyncStatus();
+  try {
+    let data = await window.supabaseApp.loadPersonalFinance(ownerId);
+    const uploaded = await uploadLocalOnlyFinance(ownerId, data);
+    if (uploaded > 0) data = await window.supabaseApp.loadPersonalFinance(ownerId);
+    if (cloudUser?.id !== ownerId || financeCloudUserId !== ownerId) return false;
+    applyPersonalFinanceCloudData(data);
+    financeCloudReady = true;
+    financeLastSyncAt = new Date();
+    renderFinanceSettings();
+    renderPersonalFinance();
+    if (!["overview", "settings", "new-expense", "new-income"].includes(activeFinanceView)) {
+      const query = byId("finance-route-view").querySelector("[data-finance-route-search]")?.value || "";
+      renderFinanceRoutePage(activeFinanceView, query);
+    }
+    if (options.announce) {
+      showToast(uploaded > 0
+        ? `✅ Finanças atualizadas — ${uploaded} lançamento(s)/cota(s) deste aparelho subiram para a sua conta.`
+        : "✅ Finanças atualizadas com a sua conta.", "success");
+    }
+    return true;
+  } catch (error) {
+    console.error("Não foi possível sincronizar as Finanças com a conta.", error);
+    financeSyncFailed = true;
+    if (options.announce) showToast("Não consegui atualizar agora. Confira a internet e toque em 🔄 Atualizar de novo — nada foi apagado.", "warning");
+    return false;
+  } finally {
+    financeSyncing = false;
+    renderFinanceSyncStatus();
+  }
+}
+
+// Automático ao voltar para a tela/aba e ao abrir as Finanças, com
+// respiro de 15 s para não repetir à toa. O botão força na hora.
+function autoSyncFinance(reason) {
+  const now = Date.now();
+  if (now - financeLastAutoSyncAt < 15_000) { renderFinanceSyncStatus(); return; }
+  financeLastAutoSyncAt = now;
+  syncFinanceWithCloud(reason);
 }
 
 async function setPersonalFinanceUser(user) {
@@ -2972,6 +3324,8 @@ async function setPersonalFinanceUser(user) {
       if (!transaction.accountId && transaction.type !== "transfer") transaction.accountId = personalFinanceAccounts.find((account) => !account.archived)?.id || null;
     }
     setFinanceStorageNote("Seus lançamentos ficam salvos neste dispositivo.", "local");
+    financeLastSyncAt = null;
+    renderFinanceSyncStatus();
     try { await ensureFinanceRecurringOccurrences(); } catch (error) { console.warn("Não foi possível atualizar a recorrência local de Finanças.", error); }
     renderFinanceSettings();
     renderPersonalFinance();
@@ -3011,6 +3365,17 @@ async function setPersonalFinanceUser(user) {
     }
     applyPersonalFinanceCloudData(data, accountRows, categoryRows);
     financeCloudReady = true;
+    // Fase 48 — ao entrar, o que só existia neste aparelho sobe para
+    // a conta (sem duplicar) e a tela passa a mostrar a conta inteira.
+    try {
+      const uploadedLocal = await uploadLocalOnlyFinance(user.id, { ...data, accounts: accountRows, categories: categoryRows });
+      if (uploadedLocal > 0) applyPersonalFinanceCloudData(await window.supabaseApp.loadPersonalFinance(user.id));
+    } catch (uploadError) {
+      console.error("Não foi possível subir os lançamentos locais de Finanças.", uploadError);
+      financeSyncFailed = true;
+    }
+    financeLastSyncAt = new Date();
+    renderFinanceSyncStatus();
     await ensureFinanceRecurringOccurrences();
     setFinanceStorageNote("Sincronizado com sua conta Supabase. Seus dados ficam separados por usuário.", "cloud");
     renderFinanceSettings();
@@ -7861,7 +8226,12 @@ async function activateUser(user) {
   studyCloudReady = true;
   syncSystemReminderActivityHeartbeat();
   tribunalSyncOnLogin();
-  if (!saved || reconciledAgenda.source === "local") await window.supabaseApp.saveStudyProgress(user.id, structuredClone(studyProgress));
+  // Fase 48 — Finanças entra na conta mesmo se salvar o progresso de
+  // estudos falhar: antes, uma falha aqui deixava as Finanças no
+  // pacote local de visitante, diferente do outro aparelho.
+  try {
+    if (!saved || reconciledAgenda.source === "local") await window.supabaseApp.saveStudyProgress(user.id, structuredClone(studyProgress));
+  } catch (error) { console.error("Não foi possível salvar o progresso de estudos na conta.", error); }
   await window.financeApp?.setUser(user);
   await setCarUser(user);
   await startRealtimeSync(user.id);
@@ -7919,6 +8289,29 @@ function openFinanceSystem() {
 
 byId("finance-retry-sync").addEventListener("click", () => {
   if (cloudUser) setPersonalFinanceUser(cloudUser);
+});
+// Fase 48 — botão grande "🔄 Atualizar": força buscar a versão mais
+// recente da conta (e subir o que só existe neste aparelho). Sem
+// login, abre a entrada em vez de mostrar número velho em silêncio;
+// também pede a versão nova do app ao service worker (cache antigo).
+byId("finance-refresh-sync").addEventListener("click", async () => {
+  if (!cloudUser) {
+    renderFinanceSyncStatus();
+    showToast("Você não está logado neste aparelho. Entre com a mesma conta do outro aparelho para as Finanças ficarem iguais.", "warning");
+    showAuthModal();
+    return;
+  }
+  if (!navigator.onLine) {
+    renderFinanceSyncStatus();
+    showToast("Sem internet agora. Quando voltar, atualiza sozinho — ou toque em 🔄 Atualizar.", "warning");
+    return;
+  }
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    await registration?.update();
+  } catch (error) { console.warn("Não foi possível verificar a versão nova do app.", error); }
+  financeLastAutoSyncAt = Date.now();
+  await syncFinanceWithCloud("manual", { announce: true });
 });
 byId("personal-finance-date").value = localDateInputValue();
 byId("personal-finance-due-date").value = "";
@@ -10007,6 +10400,27 @@ function tribunalLawVoteBox(law, kind, today) {
       : (law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {});
   const box = document.createElement("div");
   box.className = "tribunal-law-votes";
+  // Fase 48 — cada poder lê o que ele escreveu antes de votar e dá a
+  // versão dele com motivo: descrição, motivo, artigos, validade e
+  // punição (na correção, o texto novo proposto) aparecem aqui, na
+  // própria caixa de votação — não só dentro do modal.
+  const writtenBox = document.createElement("div");
+  writtenBox.className = "tribunal-law-written";
+  const writtenTitle = document.createElement("p");
+  writtenTitle.className = "tribunal-law-written-title";
+  writtenTitle.textContent = kind === "correcao"
+    ? "📜 O que você escreveu na correção — leia antes de votar:"
+    : kind === "revisao"
+      ? "📜 O que você escreveu — leia antes de votar:"
+      : "📜 O que você escreveu nesta lei — leia antes de votar:";
+  writtenBox.append(writtenTitle);
+  for (const line of tribunalLawWrittenLines(law, kind)) {
+    const writtenLine = document.createElement("p");
+    writtenLine.className = "tribunal-law-written-line";
+    writtenLine.textContent = line;
+    writtenBox.append(writtenLine);
+  }
+  box.append(writtenBox);
   // Fase 41 — placar colorido no topo da votação: verde favorável,
   // vermelho contra, cinza abstenção ou ainda não votou.
   box.append(tribunalLawScoreboardElement(votes, kind));
@@ -10051,7 +10465,7 @@ function tribunalLawVoteBox(law, kind, today) {
     decisionRow.append(chip);
   }
   const reasonLabel = document.createElement("label");
-  reasonLabel.textContent = "Motivo do voto (obrigatório)";
+  reasonLabel.textContent = `Versão da ${next.label} — motivo do voto (obrigatório)`;
   const reasonInput = document.createElement("textarea");
   reasonInput.maxLength = 280;
   reasonInput.rows = 2;
@@ -10242,6 +10656,73 @@ function renderTribunal() {
       maintenanceLine.className = "tribunal-law-maintenance";
       maintenanceLine.textContent = tribunalLawMaintenanceLine(law);
       item.append(maintenanceLine);
+    }
+    // Fase 48 — descrição visível na própria lista, também na lei
+    // aguardando aprovação (antes só existia dentro do modal, e nas
+    // leis antigas o campo está vazio: aparece "sem descrição ainda",
+    // sem inventar texto). O motivo que ele escreveu acompanha.
+    const descricaoLine = document.createElement("p");
+    descricaoLine.className = "tribunal-law-descricao";
+    const descricaoText = typeof law.descricao === "string" ? law.descricao.trim() : "";
+    descricaoLine.textContent = descricaoText ? `Descrição: ${descricaoText}` : "Descrição: sem descrição ainda.";
+    item.append(descricaoLine);
+    if (law.status === "proposta" && typeof law.reason === "string" && law.reason.trim()) {
+      const reasonLine = document.createElement("p");
+      reasonLine.className = "tribunal-law-descricao";
+      reasonLine.textContent = `O que você escreveu (motivo): "${law.reason.trim()}"`;
+      item.append(reasonLine);
+    }
+    // Fase 48 — proposta sem descrição/validade/punição: caminho
+    // fácil para ele mesmo escrever enquanto aguarda os 3 poderes.
+    if (law.status === "proposta" && (!descricaoText || !(typeof law.validade === "string" && law.validade.trim()) || !(typeof law.punicao === "string" && law.punicao.trim()))) {
+      const completeToggle = document.createElement("button");
+      completeToggle.className = "subtle-button tribunal-law-complete-toggle";
+      completeToggle.type = "button";
+      completeToggle.textContent = "✏️ Escrever descrição, validade e punição";
+      const completeBox = document.createElement("form");
+      completeBox.className = "tribunal-report-box hidden";
+      const completeNote = document.createElement("p");
+      completeNote.className = "tribunal-report-note";
+      completeNote.textContent = "Escreva com as suas palavras — o Tribunal não preenche por você. A votação dos 3 poderes continua igual.";
+      completeBox.append(completeNote);
+      const completeInputs = {};
+      for (const [field, labelText, maxLength] of [["descricao", "Descrição (o que a lei manda)", 280], ["validade", "Validade (quanto tempo vale)", 140], ["punicao", "Punição se descumprir", 280]]) {
+        const fieldLabel = document.createElement("label");
+        fieldLabel.textContent = labelText;
+        const fieldInput = document.createElement("textarea");
+        fieldInput.maxLength = maxLength;
+        fieldInput.rows = 2;
+        fieldInput.value = typeof law[field] === "string" ? law[field] : "";
+        completeInputs[field] = fieldInput;
+        completeBox.append(fieldLabel, fieldInput);
+      }
+      const completeSave = document.createElement("button");
+      completeSave.className = "subtle-button";
+      completeSave.type = "submit";
+      completeSave.textContent = "Salvar na proposta";
+      completeBox.append(completeSave);
+      completeBox.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const updated = tribunalLawCompleteProposal(law, {
+          descricao: completeInputs.descricao.value,
+          validade: completeInputs.validade.value,
+          punicao: completeInputs.punicao.value
+        });
+        if (!updated) {
+          showToast("Escreva pelo menos a descrição, a validade ou a punição para salvar.");
+          return;
+        }
+        tribunalData.laws[tribunalData.laws.findIndex((entry) => entry.id === law.id)] = updated;
+        saveTribunalData();
+        renderTribunal();
+        showToast("Descrição salva na proposta. Os 3 poderes leem o que você escreveu na votação.", "success");
+      });
+      completeToggle.addEventListener("click", () => {
+        const opening = completeBox.classList.contains("hidden");
+        completeBox.classList.toggle("hidden", !opening);
+        completeToggle.textContent = opening ? "Fechar" : "✏️ Escrever descrição, validade e punição";
+      });
+      item.append(completeToggle, completeBox);
     }
     // Fase 33 — "Ver descrição": abre o modal com a descrição completa
     // da lei (artigos, cota, leis ligadas, votos, acusações e revisões).
@@ -12529,15 +13010,22 @@ setupAppInstallation();
 registerAppServiceWorker();
 window.addEventListener("offline", () => { setRealtimeStatusDisplay("offline", "Sem conexão com a internet"); tribunalSyncSetStatus("offline"); });
 window.addEventListener("online", () => {
-  if (cloudUser) { startRealtimeSync(cloudUser.id); tribunalSyncNow(); }
+  if (cloudUser) { startRealtimeSync(cloudUser.id); tribunalSyncNow(); autoSyncFinance("online"); }
   else setRealtimeStatusDisplay("local", "Somente neste dispositivo");
+  renderFinanceSyncStatus();
 });
 document.addEventListener("visibilitychange", () => {
   syncStudyTimerState();
-  if (document.visibilityState === "visible") { recordActiveSystemReminderActivity(); recordAppActivity(); }
+  if (document.visibilityState === "visible") {
+    recordActiveSystemReminderActivity(); recordAppActivity();
+    // Fase 48 — voltar para o app/aba busca a versão nova das
+    // Finanças (o Realtime morre em segundo plano no iPhone).
+    autoSyncFinance("visible");
+  }
 });
 window.addEventListener("focus", recordActiveSystemReminderActivity);
 window.addEventListener("focus", recordAppActivity);
+window.addEventListener("focus", () => autoSyncFinance("focus"));
 // Fase 8: registra a abertura e, com o app aberto, renova o registro no
 // máximo a cada 15 minutos (o envio ao Supabase já é limitado dentro de
 // recordAppActivity). Sem login, só o registro local é atualizado.

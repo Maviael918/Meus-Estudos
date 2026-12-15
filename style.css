@@ -546,7 +546,7 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
 }
 .finance-central-actions {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 16px;
 }
@@ -560,6 +560,17 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
   font: 800 17px Nunito, sans-serif;
 }
 .finance-central-button.is-quick { background: #d9b55d; color: #0b1f3a; }
+/* Fase 48 — botão grande de atualizar + estado honesto da sincronização. */
+.finance-central-button.is-sync { background: #1d7a4f; border-color: #35b57a; }
+.finance-central-button:disabled { opacity: .65; }
+.finance-sync-status {
+  margin: 12px 0 0;
+  font: 700 14px/1.5 Nunito, sans-serif;
+  color: #dce8f5;
+}
+.finance-sync-status[data-state="local"],
+.finance-sync-status[data-state="error"],
+.finance-sync-status[data-state="offline"] { color: #ffd98a; }
 .finance-central-button:active { transform: scale(.98); }
 .finance-quota-hint {
   margin: 0;
