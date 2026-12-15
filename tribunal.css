@@ -701,3 +701,47 @@
   flex: 0 0 auto;
   margin-top: 2px;
 }
+
+/* Fase 52 — o Presidente Maviael e a canetada: cartão dourado na
+   página própria, selo na lei em vigor por canetada e botão grande
+   (toque mínimo de 48px, fontes grandes para o iPhone). */
+.tribunal-president-card {
+  border: 2px solid #c9a227;
+}
+.tribunal-president-role {
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 8px 0;
+}
+.tribunal-president-status {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.6;
+  margin: 12px 0 8px;
+}
+.tribunal-president-history {
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 8px 0;
+}
+.tribunal-law-decree {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 2px solid #c9a227;
+  border-radius: 10px;
+  background: #fdf6dd;
+  color: #4c4a33;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.55;
+}
+.tribunal-president-toggle,
+.tribunal-president-save,
+.tribunal-president-go-vote {
+  min-height: 56px;
+  margin-top: 10px;
+  margin-right: 6px;
+  font-size: 16px;
+  font-weight: 800;
+  border: 2px solid #c9a227;
+}
