@@ -816,7 +816,7 @@ a {
   font-size: 11px;
 }
 
-/* ---- Bem-estar ---- */
+/* ---- Saúde ---- */
 .saude-leve-summary-item strong {
   color: var(--tema-texto);
   font-size: 14px;
@@ -1534,6 +1534,20 @@ a {
 }
 
 .tribunal-tab.is-active {
+  border-color: var(--tema-ouro);
+  background: var(--tema-navy-3);
+  color: var(--tema-ouro-claro);
+}
+
+/* Fase 55 — abas das páginas da Saúde no tema escuro navy/dourado. */
+.saude-tab {
+  border-color: var(--tema-linha);
+  background: var(--tema-navy-2);
+  color: var(--tema-texto);
+  font-size: 16px;
+}
+
+.saude-tab.is-active {
   border-color: var(--tema-ouro);
   background: var(--tema-navy-3);
   color: var(--tema-ouro-claro);

@@ -157,7 +157,7 @@ describe("computeBemestarBalance", () => {
 
 describe("bem-estar router and UI", () => {
   it("adds bemestar to the router with its own view class", () => {
-    expect(app).toContain('bemestar: "Bem-estar", tribunal: "Tribunal"');
+    expect(app).toContain('bemestar: "Saúde", tribunal: "Tribunal"');
     expect(app).toContain('["central", "estudos", "financas", "carro", "bemestar", "tribunal"]');
     expect(app).toContain('mainContent.classList.remove("finance-view", "car-view", "bemestar-view", "tribunal-view");');
     expect(app).toContain('mainContent.classList.add("bemestar-view");');
@@ -166,9 +166,9 @@ describe("bem-estar router and UI", () => {
     expect(app).toContain("renderBemestar();");
   });
 
-  it("does not count Bem-estar as study time or study reminder activity", () => {
+  it("does not count Saúde as study time or study reminder activity", () => {
     expect(app).toContain('!mainContent.classList.contains("bemestar-view");');
-    expect(app).toContain("Bem-estar NÃO conta como atividade de estudo");
+    expect(app).toContain("Saúde NÃO conta como atividade de estudo");
   });
 
   it("has the check-in, trigger, alcohol, intimacy, exercise, routine and review UI", () => {
@@ -195,7 +195,7 @@ describe("bem-estar router and UI", () => {
       "bemestar-focus-timer", "bemestar-study-break", "bemestar-study-break-dismiss"
     ]) expect(page).toContain(`id="${id}"`);
     expect(page).toContain("Momentos íntimos");
-    expect(page).toContain("Apagar todos os dados de Bem-estar");
+    expect(page).toContain("Apagar todos os dados de Saúde");
     expect(page).toContain("Troquei por");
   });
 

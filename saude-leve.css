@@ -128,3 +128,37 @@
     animation: none;
   }
 }
+
+/* Fase 55 — páginas da Saúde (Hoje, Pausa agora, Registros, Semana):
+   botões grandes para tocar no iPhone, 2 por fileira no celular e os 4
+   lado a lado em tela maior. Só organização dos cartões que já existiam. */
+.saude-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.saude-tab {
+  min-height: 56px;
+  padding: 10px 6px;
+  border: 1px solid #dfe7dd;
+  border-radius: 12px;
+  background: #fff;
+  color: #435248;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.saude-tab.is-active {
+  border-color: #397d53;
+  background: #edf5ee;
+  color: #2f6d47;
+}
+
+@media (min-width: 700px) {
+  .saude-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

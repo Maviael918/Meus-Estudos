@@ -28,5 +28,5 @@ gastos pagos por origem e três botões grandes:
   (`finance_budgets` sincronizado; visitante guarda localmente) — nenhuma
   migração nova, orçamento antigo vira cota, excluir a cota não apaga
   lançamento. O vínculo é a categoria do lançamento; a cota Gasolina/Carro
-  também conta o abastecimento que vem do Meu Carro. Bem-estar (local/privado)
+  também conta o abastecimento que vem do Meu Carro. Saúde (local/privado)
   não entra nas Finanças nem no PDF.

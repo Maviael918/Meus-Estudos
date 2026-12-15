@@ -3,7 +3,7 @@
 // analogias, no estilo das aulas da Fase 38 (texto curto, até 280
 // caracteres por slide). Fatos gerais, tom sério e respeitoso, sem
 // moralismo pesado, sem diagnóstico e sem nenhum dado de saúde dele —
-// o Bem-estar continua local e privado. Os vídeos foram verificados um
+// a Saúde continua local e privado. Os vídeos foram verificados um
 // a um (título e canal conferidos na página de cada um em 2026-12-12).
 (function () {
   const historia = {

@@ -1,5 +1,5 @@
 /* Fase 9 — Tribunal: o juiz fictício e as leis do usuário. Segue o mesmo
-   padrão do Bem-estar: seção escondida por padrão, visível só com a classe
+   padrão da Saúde: seção escondida por padrão, visível só com a classe
    tribunal-view no conteúdo principal. Mobile-first, alvos de toque de no
    mínimo 48px. Fase 12: o Tribunal sincroniza pelo Supabase quando o
    usuário está logado; sem login, sem conexão ou sem a migração aplicada,

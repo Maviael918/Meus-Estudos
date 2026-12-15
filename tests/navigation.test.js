@@ -17,7 +17,7 @@ describe("navigation router", () => {
   it("sets the active nav link, breadcrumb and scroll position per section", () => {
     expect(app).toContain('link.classList.toggle("active", link.hash === `#${normalized}`)');
     expect(app).toContain("breadcrumbTitle.textContent = sectionTitles[normalized];");
-    expect(app).toContain('sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Bem-estar", tribunal: "Tribunal" }');
+    expect(app).toContain('sectionTitles = { central: "Central", estudos: "Estudos", financas: "Financas", carro: "Meu Carro", bemestar: "Saúde", tribunal: "Tribunal" }');
     expect(app).toContain('window.scrollTo({ top: 0, behavior: "smooth" });');
     expect(app).toContain('byId("estudos").scrollIntoView({ behavior: "smooth", block: "start" });');
     expect(app).toContain('setActiveReminderSystem("finance")');
