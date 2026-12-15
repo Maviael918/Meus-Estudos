@@ -185,7 +185,7 @@ describe("Fase 55 — Saúde no lugar do Bem-estar", () => {
     expect(darkCss).toMatch(/\.saude-tab\.is-active \{[^}]*var\(--tema-ouro\)/);
   });
 
-  it("service worker atualizado para v37", () => {
-    expect(sw).toContain("meus-estudos-v37");
+  it("service worker atualizado para v38", () => {
+    expect(sw).toContain("meus-estudos-v38");
   });
 });

@@ -5211,6 +5211,46 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
   history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `Canetada do Presidente mantida pela corte (${score}${outcome === "mantida-empate" ? " — empate, sem maioria para derrubar" : ""}). Motivo da canetada: "${decree.reason}"`, appliedAt: decidedAt, patch: decree.patch, votes, effectiveDate: date, outcome: "aprovado", decidedAt });
   return { ok: true, outcome, law: { ...law, presidentDecrees: next, history } };
 }
+// Fase 56 — livrinho de leis (pedido dele em 2026-12-15: "lei abaixo
+// de lei, está muito poluído — queria que organizasse isso tipo um
+// livrinho, menos bagunça, mais intuitivo"). O índice mostra só o
+// essencial de cada lei (número, título, selo de estado e uma linha
+// curta); descrição, artigos, votos, punição e botões moram dentro da
+// página da lei, em seções. Só organização da tela: nenhuma regra,
+// voto, trava, canetada ou dado muda. Funções puras para os testes.
+function tribunalLawBookBadge(law, today) {
+  if (!law || typeof law !== "object") return { key: "expirada", label: "Vencida" };
+  if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) {
+    return { key: "canetada", label: "👑 Canetada aguardando revisão" };
+  }
+  const status = tribunalLawStatus(law, today);
+  if (status === "proposta") return { key: "proposta", label: "🗳️ Proposta — aguardando os 3 poderes" };
+  if (status === "ativa" && law.emManutencao === true) return { key: "manutencao", label: "🔧 Em manutenção — em vigor" };
+  if (status === "ativa") return { key: "ativa", label: "✅ Em vigor" };
+  if (status === "futura") return { key: "futura", label: "Ainda não começou" };
+  return { key: "expirada", label: "Vencida" };
+}
+// Uma linha curta no índice — nunca a descrição inteira despejada.
+// Campo vazio continua "sem descrição ainda": nada é inventado.
+function tribunalLawBookShortLine(law, today) {
+  if (!law || typeof law !== "object") return "";
+  if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) {
+    return "Vale na hora — a corte vota manter ou derrubar.";
+  }
+  if (law.status === "proposta") {
+    const votes = law.approval && typeof law.approval === "object" ? law.approval.votes || {} : {};
+    const next = tribunalLawNextPower(votes);
+    return next ? `Próximo a votar: ${tribunalLawPowerLabel(next)} — um poder por dia.` : "Votação dos 3 poderes completa.";
+  }
+  if (law.pendingChange) return "Correção em votação — um poder por dia, maioria decide.";
+  if (typeof tribunalLawReviewOpen === "function" && tribunalLawReviewOpen(law)) {
+    return "Revisão em votação — um poder por dia, maioria decide.";
+  }
+  const descricao = typeof law.descricao === "string" ? law.descricao.trim() : "";
+  if (descricao) return descricao.length > 90 ? `${descricao.slice(0, 89)}…` : descricao;
+  return "sem descrição ainda — toque para abrir a lei.";
+}
+
 // Fase 33 — dados completos da lei para o modal "Ver descrição":
 // título, número, artigos, cota, leis ligadas, status, os votos dos
 // 3 poderes com os motivos, as acusações ligadas e as revisões.
@@ -11386,6 +11426,62 @@ function showTribunalPage(page) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+// Fase 56 — livrinho de leis: qual lei está aberta (null = índice).
+// Vive só na memória da tela: não é dado da lei, não sincroniza e não
+// muda regra nenhuma. Depois de votar/acusar/corrigir, a página da lei
+// continua aberta mostrando o resultado; se a lei sair da lista (ex.:
+// proposta reprovada vira rascunho), volta sozinho para o índice.
+let tribunalOpenLawId = null;
+function tribunalLawBookBadgeElement(law, today) {
+  const badge = tribunalLawBookBadge(law, today);
+  const el = document.createElement("span");
+  el.className = `tribunal-law-book-badge is-${badge.key}`;
+  el.textContent = badge.label;
+  return el;
+}
+function tribunalLawBookSection(headingText) {
+  const section = document.createElement("section");
+  section.className = "tribunal-law-book-section";
+  const heading = document.createElement("h4");
+  heading.className = "tribunal-law-book-section-title";
+  heading.textContent = headingText;
+  section.append(heading);
+  return section;
+}
+function tribunalLawBookBackButton() {
+  const back = document.createElement("button");
+  back.className = "subtle-button tribunal-law-book-back";
+  back.type = "button";
+  back.textContent = "← Voltar ao índice do livrinho";
+  back.addEventListener("click", () => {
+    tribunalOpenLawId = null;
+    renderTribunal();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  return back;
+}
+// Fase 56 — ações da página da lei numa ordem intuitiva, sempre a
+// mesma: acusar (o uso do dia a dia), canetada do Presidente, pedir
+// revisão, editar/corrigir, ver descrição completa, História da
+// bebida e manutenção. Cada botão continua colado no seu formulário.
+function tribunalLawBookOrderActions(actions) {
+  const order = [
+    [".tribunal-accusation-toggle", true],
+    [".tribunal-president-decree", false],
+    [".tribunal-law-review-toggle", true],
+    [".tribunal-law-edit-toggle", true],
+    [".tribunal-law-modal-toggle", false],
+    [".tribunal-historia-toggle", false],
+    [".tribunal-law-maintenance-toggle", false]
+  ];
+  for (const [selector, hasForm] of order) {
+    const el = actions.querySelector(selector);
+    if (!el) continue;
+    const form = hasForm ? el.nextElementSibling : null;
+    actions.append(el);
+    if (form && form.classList.contains("tribunal-report-box")) actions.append(form);
+  }
+}
 
 // Fase 52 — formulário da canetada do Presidente Maviael numa lei em
 // vigor: os mesmos campos da correção (título, artigos, cota,
@@ -11537,14 +11633,14 @@ function renderTribunalPresident() {
   status.className = "tribunal-president-status";
   status.textContent = open.length
     ? `👑 ${open.length} ${open.length === 1 ? "canetada valendo" : "canetadas valendo"} e aguardando a revisão da corte: ${open.map((law) => `${tribunalLawNumberLabel(law.number)} — ${law.title}`).join("; ")}.`
-    : "👑 Nenhuma canetada aguardando revisão agora. Para dar uma, abra a página Leis e toque em “🖊️ Canetada do Presidente” na lei em vigor.";
+    : "👑 Nenhuma canetada aguardando revisão agora. Para dar uma, abra o livrinho de leis, toque na lei em vigor e, em Ações, toque em “🖊️ Canetada do Presidente”.";
   box.append(status);
   if (open.length) {
     const goVote = document.createElement("button");
     goVote.className = "subtle-button tribunal-president-go-vote";
     goVote.type = "button";
-    goVote.textContent = "Ir votar na página Leis →";
-    goVote.addEventListener("click", () => showTribunalPage("leis"));
+    goVote.textContent = "Abrir a lei e votar →";
+    goVote.addEventListener("click", () => { tribunalOpenLawId = open[0].id; renderTribunal(); showTribunalPage("leis"); });
     box.append(goVote);
   }
   if (decided.length) {
@@ -11640,13 +11736,85 @@ function renderTribunal() {
   }
   const lawsList = byId("tribunal-laws-list");
   lawsList.replaceChildren();
+  // Fase 56 — livrinho de leis: sem lei aberta, a lista é o índice
+  // (entrada compacta por lei); com uma lei aberta, só a página dela
+  // aparece, em seções — e o índice/criar lei somem até voltar.
+  if (tribunalOpenLawId && !tribunalData.laws.some((law) => law.id === tribunalOpenLawId)) tribunalOpenLawId = null;
+  const lawBookOpen = Boolean(tribunalOpenLawId);
+  for (const id of ["tribunal-law-book-intro", "tribunal-law-create-toggle", "tribunal-law-drafts"]) {
+    const el = byId(id);
+    if (el) el.classList.toggle("hidden", lawBookOpen);
+  }
+  if (lawBookOpen) {
+    const createForm = byId("tribunal-law-form");
+    if (createForm) createForm.classList.add("hidden");
+    const createToggle = byId("tribunal-law-create-toggle");
+    if (createToggle) createToggle.textContent = "＋ Criar nova lei";
+  }
+  if (!tribunalData.laws.length) {
+    const empty = document.createElement("li");
+    empty.className = "tribunal-empty";
+    empty.textContent = "Nenhuma lei no livrinho ainda.";
+    lawsList.append(empty);
+  }
   for (const law of tribunalData.laws) {
-    const status = tribunalLawStatus(law, today);
     const item = document.createElement("li");
-    item.className = "tribunal-law tribunal-law-line";
-    const title = document.createElement("strong");
-    title.textContent = `⚖️ ${tribunalLawNumberLabel(law.number)} — ${law.title} · ${status === "ativa" ? "Em vigor" : status === "expirada" ? "Vencida" : status === "proposta" ? "Proposta — aguardando os 3 poderes" : "Ainda não começou"}`;
-    item.append(title);
+    if (law.id !== tribunalOpenLawId) {
+      if (lawBookOpen) continue;
+      // Índice do livrinho: número, título, selo e uma linha curta.
+      // Nada de descrição, artigos, votos e botões despejados aqui.
+      item.className = "tribunal-law tribunal-law-book-entry";
+      const openButton = document.createElement("button");
+      openButton.className = "tribunal-law-book-open";
+      openButton.type = "button";
+      openButton.setAttribute("aria-label", `Abrir ${tribunalLawNumberLabel(law.number)} — ${law.title}`);
+      const number = document.createElement("span");
+      number.className = "tribunal-law-book-number";
+      number.textContent = tribunalLawNumberLabel(law.number);
+      const copy = document.createElement("span");
+      copy.className = "tribunal-law-book-copy";
+      const entryTitle = document.createElement("strong");
+      entryTitle.className = "tribunal-law-book-entry-title";
+      entryTitle.textContent = law.title;
+      const shortLine = document.createElement("small");
+      shortLine.className = "tribunal-law-book-short";
+      shortLine.textContent = tribunalLawBookShortLine(law, today);
+      copy.append(entryTitle, tribunalLawBookBadgeElement(law, today), shortLine);
+      const arrow = document.createElement("span");
+      arrow.className = "tribunal-law-book-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "›";
+      openButton.append(number, copy, arrow);
+      openButton.addEventListener("click", () => {
+        tribunalOpenLawId = law.id;
+        renderTribunal();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      item.append(openButton);
+      lawsList.append(item);
+      continue;
+    }
+    // Página da lei: cabeçalho com selo e seções curtas, sempre na
+    // mesma ordem. Tudo que existia continua aqui, cada coisa no seu
+    // lugar — nada some, só deixa de ficar tudo misturado.
+    item.className = "tribunal-law tribunal-law-book-page";
+    item.append(tribunalLawBookBackButton());
+    const pageHeader = document.createElement("div");
+    pageHeader.className = "tribunal-law-book-page-header";
+    const pageNumber = document.createElement("p");
+    pageNumber.className = "tribunal-law-book-page-number";
+    pageNumber.textContent = tribunalLawNumberLabel(law.number);
+    const pageTitle = document.createElement("h4");
+    pageTitle.className = "tribunal-law-book-page-title";
+    pageTitle.textContent = law.title;
+    pageHeader.append(pageNumber, pageTitle, tribunalLawBookBadgeElement(law, today));
+    item.append(pageHeader);
+    const lawSectionWhat = tribunalLawBookSection("📜 O que diz a lei");
+    const lawSectionDetails = tribunalLawBookSection("📌 Descrição, validade e punição");
+    const lawSectionVotes = tribunalLawBookSection("🗳️ Votação dos poderes");
+    const lawSectionActions = tribunalLawBookSection("👆 Ações");
+    const lawSectionHistory = tribunalLawBookSection("🗂️ Histórico desta lei");
+    item.append(lawSectionWhat, lawSectionDetails, lawSectionVotes, lawSectionActions, lawSectionHistory);
     // Fase 43 — selo "em manutenção": lei incompleta, mas em vigor.
     // Continua valendo normalmente (impede, gera acusação e
     // condenação); o selo só avisa que falta completar.
@@ -11654,7 +11822,7 @@ function renderTribunal() {
       const maintenanceLine = document.createElement("p");
       maintenanceLine.className = "tribunal-law-maintenance";
       maintenanceLine.textContent = tribunalLawMaintenanceLine(law);
-      item.append(maintenanceLine);
+      lawSectionWhat.append(maintenanceLine);
     }
     // Fase 48 — descrição visível na própria lista, também na lei
     // aguardando aprovação (antes só existia dentro do modal, e nas
@@ -11664,12 +11832,12 @@ function renderTribunal() {
     descricaoLine.className = "tribunal-law-descricao";
     const descricaoText = typeof law.descricao === "string" ? law.descricao.trim() : "";
     descricaoLine.textContent = descricaoText ? `Descrição: ${descricaoText}` : "Descrição: sem descrição ainda.";
-    item.append(descricaoLine);
-    if (law.status === "proposta" && typeof law.reason === "string" && law.reason.trim()) {
+    lawSectionDetails.append(descricaoLine);
+    if (typeof law.reason === "string" && law.reason.trim()) {
       const reasonLine = document.createElement("p");
       reasonLine.className = "tribunal-law-descricao";
       reasonLine.textContent = `O que você escreveu (motivo): "${law.reason.trim()}"`;
-      item.append(reasonLine);
+      lawSectionWhat.append(reasonLine);
     }
     // Fase 48 — proposta sem descrição/validade/punição: caminho
     // fácil para ele mesmo escrever enquanto aguarda os 3 poderes.
@@ -11721,16 +11889,16 @@ function renderTribunal() {
         completeBox.classList.toggle("hidden", !opening);
         completeToggle.textContent = opening ? "Fechar" : "✏️ Escrever descrição, validade e punição";
       });
-      item.append(completeToggle, completeBox);
+      lawSectionDetails.append(completeToggle, completeBox);
     }
     // Fase 33 — "Ver descrição": abre o modal com a descrição completa
     // da lei (artigos, cota, leis ligadas, votos, acusações e revisões).
     const descriptionButton = document.createElement("button");
     descriptionButton.className = "subtle-button tribunal-law-modal-toggle";
     descriptionButton.type = "button";
-    descriptionButton.textContent = "Ver descrição";
+    descriptionButton.textContent = "📄 Ver descrição completa";
     descriptionButton.addEventListener("click", () => openTribunalLawModal(law));
-    item.append(descriptionButton);
+    lawSectionActions.append(descriptionButton);
     // Fase 41 — "História da bebida" na lei do álcool: slides sobre a
     // história e o que ela causou, com vídeos explicativos. Conhecimento
     // para a cabeça fria decidir — sem bronca e sem ponto.
@@ -11740,7 +11908,7 @@ function renderTribunal() {
       historiaButton.type = "button";
       historiaButton.textContent = "📖 História da bebida";
       historiaButton.addEventListener("click", openTribunalHistoriaBebida);
-      item.append(historiaButton);
+      lawSectionActions.append(historiaButton);
     }
     // Fase 30 — lei proposta: os votos dos 3 poderes, um por dia, em
     // 3 dias. Enquanto não passar, ela não está em vigor.
@@ -11749,27 +11917,24 @@ function renderTribunal() {
       proposalLine.className = "tribunal-law-pending";
       const proposedDate = law.approval && typeof law.approval.proposedAt === "string" ? law.approval.proposedAt.slice(0, 10) : "";
       proposalLine.textContent = `Proposta${proposedDate ? ` em ${tribunalFormatDate(proposedDate)}` : ""} — entra em vigor só depois que a maioria dos 3 poderes aprovar, um por dia, em 3 dias.`;
-      item.append(proposalLine);
-      item.append(tribunalLawVoteBox(law, "criacao", today));
+      lawSectionVotes.append(proposalLine);
+      lawSectionVotes.append(tribunalLawVoteBox(law, "criacao", today));
     }
     // Fase 30 — cota de doses por mês: campo ajustável, nunca fixo.
     // Vazia = zero até ele definir a quantidade.
     const quotaLine = document.createElement("p");
     quotaLine.className = "tribunal-law-quota";
     quotaLine.textContent = law.quotaDosesPerMonth === null ? "Cota: não definida — vale zero até você ajustar." : `Cota: ${law.quotaDosesPerMonth} ${law.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.`;
-    item.append(quotaLine);
+    lawSectionWhat.append(quotaLine);
     // Fase 41 — resumo da lei na lista: validade e punição de relance
     // (a descrição completa fica no modal "Ver descrição").
     const validadeText = typeof law.validade === "string" ? law.validade.trim() : "";
     const punicaoText = typeof law.punicao === "string" ? law.punicao.trim() : "";
-    if (validadeText || punicaoText) {
+    {
       const summaryLine = document.createElement("p");
       summaryLine.className = "tribunal-law-summary";
-      const parts = [];
-      if (validadeText) parts.push(`Validade: ${validadeText}`);
-      if (punicaoText) parts.push(`Punição: ${punicaoText.length > 90 ? `${punicaoText.slice(0, 90)}…` : punicaoText}`);
-      summaryLine.textContent = parts.join(" · ");
-      item.append(summaryLine);
+      summaryLine.textContent = `Validade: ${validadeText || "não definida ainda."} · Punição: ${punicaoText || "não definida ainda."}`;
+      lawSectionDetails.append(summaryLine);
     }
     // Fase 40 — trava de 30 dias: lei em vigor não pode ser alterada
     // antes de 30 dias da vigência ou da última correção aprovada. A
@@ -11780,7 +11945,7 @@ function renderTribunal() {
       const lockLine = document.createElement("p");
       lockLine.className = "tribunal-law-lock";
       lockLine.textContent = tribunalLawChangeLockLine(changeLock);
-      item.append(lockLine);
+      lawSectionActions.append(lockLine);
     }
     // Fase 30 — correção pedida e última correção: quem pediu, quando,
     // e o motivo. A correção passa pelos 3 poderes, um por dia, em 3
@@ -11791,8 +11956,8 @@ function renderTribunal() {
       pendingLine.className = "tribunal-law-pending";
       const requestedDate = typeof law.pendingChange.requestedAt === "string" ? law.pendingChange.requestedAt.slice(0, 10) : "";
       pendingLine.textContent = `Correção pedida${requestedDate ? ` em ${tribunalFormatDate(requestedDate)}` : ""} — a lei atual continua valendo enquanto os 3 poderes votam, um por dia, em 3 dias${law.pendingChange.reason ? `: "${law.pendingChange.reason}"` : "."}`;
-      item.append(pendingLine);
-      item.append(tribunalLawVoteBox(law, "correcao", today));
+      lawSectionVotes.append(pendingLine);
+      lawSectionVotes.append(tribunalLawVoteBox(law, "correcao", today));
     }
     // Fase 33 — revisão da lei: o pedido com o motivo, a votação dos
     // 3 poderes (manter ou abrir correção, um por dia, em 3 dias) e a
@@ -11804,8 +11969,8 @@ function renderTribunal() {
       reviewLine.className = "tribunal-law-pending";
       const reviewDate = typeof openReview.requestedAt === "string" ? openReview.requestedAt.slice(0, 10) : "";
       reviewLine.textContent = `Revisão pedida${reviewDate ? ` em ${tribunalFormatDate(reviewDate)}` : ""} — os 3 poderes decidem se mantêm a lei ou abrem uma correção, um por dia, em 3 dias${openReview.reason ? `: "${openReview.reason}"` : "."}`;
-      item.append(reviewLine);
-      item.append(tribunalLawVoteBox(law, "revisao", today));
+      lawSectionVotes.append(reviewLine);
+      lawSectionVotes.append(tribunalLawVoteBox(law, "revisao", today));
     }
     // Fase 52 — canetada do Presidente aguardando revisão da corte:
     // já está valendo (mesmo na trava de 30 dias) e os 3 poderes
@@ -11815,8 +11980,8 @@ function renderTribunal() {
       const decreeLine = document.createElement("p");
       decreeLine.className = "tribunal-law-decree";
       decreeLine.textContent = `👑 Em vigor por canetada do Presidente Maviael desde ${tribunalFormatDate(openDecree.effectiveDate)} — aguardando revisão da corte. Motivo: "${openDecree.reason}"`;
-      item.append(decreeLine);
-      item.append(tribunalLawVoteBox(law, "canetada", today));
+      lawSectionVotes.append(decreeLine);
+      lawSectionVotes.append(tribunalLawVoteBox(law, "canetada", today));
     }
     const decidedDecrees = (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && entry.status !== "aguardando-revisao");
     if (decidedDecrees.length) {
@@ -11824,7 +11989,7 @@ function renderTribunal() {
       const decreeHistoryLine = document.createElement("p");
       decreeHistoryLine.className = "tribunal-law-history";
       decreeHistoryLine.textContent = `Última canetada do Presidente: ${lastDecree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — a lei voltou à versão anterior"}${lastDecree.decidedAt ? ` em ${tribunalFormatDate(lastDecree.decidedAt.slice(0, 10))}` : ""} — "${lastDecree.reason}"`;
-      item.append(decreeHistoryLine);
+      lawSectionHistory.append(decreeHistoryLine);
     }
     const decidedReviews = (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).filter((entry) => entry && entry.status !== "aguardando");
     if (decidedReviews.length) {
@@ -11838,7 +12003,7 @@ function renderTribunal() {
         ? ` A correção só pode ser proposta a partir de ${tribunalFormatDate(changeLock.unlockDate)} (trava de 30 dias).`
         : "";
       reviewHistoryLine.textContent = `Última revisão: ${reviewOutcome}${lastReview.decidedAt ? ` em ${tribunalFormatDate(lastReview.decidedAt.slice(0, 10))}` : ""}${lastReview.reason ? ` — "${lastReview.reason}"` : "."}${reviewLockNote}`;
-      item.append(reviewHistoryLine);
+      lawSectionHistory.append(reviewHistoryLine);
     }
     // Fase 33 — pedir revisão: só para lei em vigor, sem correção
     // pendente e sem revisão pendente (a lei é travada nos dois casos).
@@ -11882,7 +12047,7 @@ function renderTribunal() {
         reviewBox.classList.toggle("hidden", !opening);
         reviewToggle.textContent = opening ? "Fechar revisão" : "Pedir revisão";
       });
-      item.append(reviewToggle, reviewBox);
+      lawSectionActions.append(reviewToggle, reviewBox);
     }
     const history = Array.isArray(law.history) ? law.history : [];
     if (history.length) {
@@ -11894,16 +12059,16 @@ function renderTribunal() {
       } else {
         historyLine.textContent = `Última correção: ${last.appliedAt ? tribunalFormatDate(last.appliedAt.slice(0, 10)) : ""} por ${last.requestedBy || "você"}${last.reason ? ` — "${last.reason}"` : "."}`;
       }
-      item.append(historyLine);
+      lawSectionHistory.append(historyLine);
     }
     // Fase 30 — artigos: lei nova mostra os artigos; a lei do álcool
     // zero tem 1 só artigo (o próprio texto), então não repete nada.
     const articles = Array.isArray(law.articles) ? law.articles : [];
-    if (articles.length > 1) {
+    for (const article of articles) {
       const articlesLine = document.createElement("p");
       articlesLine.className = "tribunal-law-articles";
-      articlesLine.textContent = articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" · ");
-      item.append(articlesLine);
+      articlesLine.textContent = `Art. ${article.number}º — ${article.text}`;
+      lawSectionWhat.append(articlesLine);
     }
     // Fase 30 — ligação entre leis: mostra a lei ligada e, se houver
     // conflito, qual é a mais rígida.
@@ -11914,7 +12079,7 @@ function renderTribunal() {
       linkLine.className = "tribunal-law-link";
       const conflict = tribunalLinkedLawConflict(tribunalData.laws, law.id);
       linkLine.textContent = `Liga-se à: ${linkedTitles.join(", ")}.${conflict ? ` Em conflito, vale a mais rígida: ${tribunalData.laws.find((entry) => entry.id === conflict.stricterLawId)?.title || ""}.` : ""}`;
-      item.append(linkLine);
+      lawSectionWhat.append(linkLine);
     }
     // Fase 30 — acusações: quantas a lei já tem e a última, com a
     // medida determinada. A acusação é o "crime" da lei.
@@ -11924,7 +12089,7 @@ function renderTribunal() {
       const accusationsLine = document.createElement("p");
       accusationsLine.className = "tribunal-law-accusations";
       accusationsLine.textContent = `Acusações: ${lawAccusations.length} — última ${tribunalFormatDate(latest.date)}: "${latest.what}" (${TRIBUNAL_REPORT_OUTCOME_LABELS[latest.outcome] || latest.outcome}) · medida: ${latest.measureTitle}${latest.dueDate ? ` até ${tribunalFormatDate(latest.dueDate)}` : ""}.`;
-      item.append(accusationsLine);
+      lawSectionHistory.append(accusationsLine);
     }
     // Fase 43 — condenações com base nesta lei, de relance no cartão.
     const lawCondenacoes = tribunalData.cases.filter((entry) => entry && entry.condenacao && entry.condenacao.lawId === law.id);
@@ -11933,7 +12098,7 @@ function renderTribunal() {
       const condenacoesLine = document.createElement("p");
       condenacoesLine.className = "tribunal-law-condenacoes";
       condenacoesLine.textContent = `Condenações com base nesta lei: ${lawCondenacoes.length}${activeCount ? ` · ${activeCount} ${activeCount === 1 ? "ativa" : "ativas"}` : ""}.`;
-      item.append(condenacoesLine);
+      lawSectionHistory.append(condenacoesLine);
     }
     // Fase 43 — concluir (ou marcar) a manutenção: botão simples,
     // porque o selo não muda conteúdo nenhum da lei. O conteúdo
@@ -11953,7 +12118,7 @@ function renderTribunal() {
           ? "Manutenção concluída — a lei está completa e continua em vigor."
           : "Lei marcada em manutenção — incompleta, mas continua em vigor normalmente.", "success");
       });
-      item.append(maintenanceButton);
+      lawSectionActions.append(maintenanceButton);
     }
     // Fase 30 — acusar o descumprimento: o que aconteceu, quando, e
     // como terminou em 3 toques. Vira acusação ligada à lei, relato no
@@ -12057,7 +12222,7 @@ function renderTribunal() {
       accusationBox.classList.toggle("hidden", !opening);
       accusationToggle.textContent = opening ? "Fechar acusação" : "Acusar descumprimento";
     });
-    item.append(accusationToggle, accusationBox);
+    lawSectionActions.append(accusationToggle, accusationBox);
     }
     // Fase 30 — corrigir a lei: título, artigos e cota, com motivo
     // escrito. O pedido passa pelos 3 poderes, um por dia, em 3 dias —
@@ -12200,14 +12365,26 @@ function renderTribunal() {
         editBox.classList.toggle("hidden", !opening);
         editToggle.textContent = opening ? "Fechar correção" : "Editar/Corrigir lei";
       });
-      item.append(editToggle, editBox);
+      lawSectionActions.append(editToggle, editBox);
     }
     // Fase 52 — botão da canetada: lei em vigor, sem correção,
     // revisão ou outra canetada em andamento. A trava de 30 dias não
     // esconde o botão: a canetada é o veto maior do Presidente.
     if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree) {
-      item.append(tribunalPresidentDecreeForm(law, today));
+      lawSectionActions.append(tribunalPresidentDecreeForm(law, today));
     }
+    // Fase 56 — seção de votação sempre no mesmo lugar (com aviso
+    // quando não há votação), histórico só aparece se tiver algo, e
+    // as ações numa ordem fixa e intuitiva.
+    if (lawSectionVotes.children.length <= 1) {
+      const noVoteLine = document.createElement("p");
+      noVoteLine.className = "tribunal-law-book-novote";
+      noVoteLine.textContent = "Nenhuma votação em andamento nesta lei. Quando houver proposta, correção, revisão ou canetada, a votação dos 3 poderes aparece aqui — um por dia, maioria decide.";
+      lawSectionVotes.append(noVoteLine);
+    }
+    if (lawSectionHistory.children.length <= 1) lawSectionHistory.classList.add("hidden");
+    tribunalLawBookOrderActions(lawSectionActions);
+    item.append(tribunalLawBookBackButton());
     lawsList.append(item);
   }
   // Fase 30 — rascunhos de lei barrados por um dos 3 poderes: ficam
@@ -12322,7 +12499,7 @@ function renderTribunal() {
   // cabe na tela do iPhone sem rolar muito).
   renderTribunalOverview(today);
   renderTribunalPresident();
-  applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 3);
+  applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 5);
   applyListPagination(byId("tribunal-history-list"), "tribunal-cases-open", 3);
   applyListPagination(byId("tribunal-archive-list"), "tribunal-cases-archive", 3);
   applyListPagination(byId("tribunal-hearings-list"), "tribunal-hearings-pending", 3);
