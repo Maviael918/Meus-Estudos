@@ -63,6 +63,25 @@
           <div class="section-heading systems-center-heading">
             <div><p class="eyebrow">APRENDIZAGEM E ORGANIZAÇÃO</p><h2 id="central-title">Central de Sistemas</h2></div>
           </div>
+          <!-- Fase 50 — sincronização do sistema inteiro na Central:
+               mesmo botão/estado das Finanças, valendo para Estudos,
+               Finanças, Meu Carro e Tribunal. Bem-estar continua só
+               neste aparelho, fora da sincronização. -->
+          <section class="panel central-sync-card" aria-labelledby="central-sync-title">
+            <div class="central-sync-copy">
+              <p class="eyebrow">SINCRONIZAÇÃO · CELULAR E COMPUTADOR</p>
+              <h3 id="central-sync-title">Atualizar o sistema inteiro</h3>
+              <p class="central-sync-note">Estudos, Finanças, Meu Carro e Tribunal iguais nos dois aparelhos. Bem-estar continua só neste aparelho.</p>
+              <p class="central-sync-status" id="central-sync-status" aria-live="polite">Toque em 🔄 Atualizar tudo para buscar a versão mais recente da sua conta.</p>
+            </div>
+            <button class="central-sync-button" id="central-refresh-sync" type="button">🔄 Atualizar tudo</button>
+            <ul class="central-sync-areas" id="central-sync-areas" aria-label="Estado da sincronização por área">
+              <li data-sync-area="estudos" data-state="pending">📚 Estudos · aguardando atualização</li>
+              <li data-sync-area="financas" data-state="pending">💰 Finanças · aguardando atualização</li>
+              <li data-sync-area="carro" data-state="pending">🚗 Meu Carro · aguardando atualização</li>
+              <li data-sync-area="tribunal" data-state="pending">⚖️ Tribunal · aguardando atualização</li>
+            </ul>
+          </section>
           <section class="panel game-journey" id="game-journey" aria-labelledby="game-journey-title">
             <p class="eyebrow">SUA JORNADA · JOGUE NO SEU RITMO</p>
             <h3 id="game-journey-title">Mapa do jogo</h3>

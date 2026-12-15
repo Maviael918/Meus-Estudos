@@ -1062,15 +1062,55 @@ function financeLocalOnlyBudgets(localBudgets, cloudBudgets, seenIds) {
 // Linha honesta do estado da sincronização, igual no celular e no
 // computador: diz se está atualizado, quando foi a última vez e o
 // passo para resolver quando não está — nunca número errado em
-// silêncio.
-function financeSyncStatusText(state) {
+// silêncio. Um só texto para as duas telas (Fase 50): nas Finanças
+// fala das Finanças; na Central (scope "sistema") fala do sistema
+// inteiro — Estudos, Finanças, Meu Carro e Tribunal. Bem-estar
+// continua local/privado e nunca entra nessa lista.
+function financeSyncStatusText(state, scope) {
   const safe = state && typeof state === "object" ? state : {};
+  const sistema = scope === "sistema";
   if (safe.offline) return "📴 Sem internet agora — mostrando o que já estava neste aparelho. Quando a internet voltar, atualiza sozinho.";
-  if (!safe.loggedIn) return "⚠️ Você não está logado neste aparelho — as Finanças aqui são só deste aparelho e podem ser diferentes do outro. Toque em Entrar (conta) e use a mesma conta nos dois.";
-  if (safe.syncing) return "🔄 Atualizando com a sua conta…";
-  if (safe.error) return "⚠️ Não consegui atualizar com a conta agora. Confira a internet e toque em 🔄 Atualizar de novo — nada foi apagado.";
+  if (!safe.loggedIn) return sistema
+    ? "⚠️ Você não está logado neste aparelho — Estudos, Finanças, Meu Carro e Tribunal aqui são só deste aparelho e podem ser diferentes do outro. Toque em Entrar (conta) e use a mesma conta nos dois."
+    : "⚠️ Você não está logado neste aparelho — as Finanças aqui são só deste aparelho e podem ser diferentes do outro. Toque em Entrar (conta) e use a mesma conta nos dois.";
+  if (safe.syncing) return sistema ? "🔄 Atualizando tudo com a sua conta…" : "🔄 Atualizando com a sua conta…";
+  if (safe.error) return sistema
+    ? "⚠️ Não consegui atualizar tudo com a conta agora. Confira a internet e toque em 🔄 Atualizar tudo de novo — nada foi apagado."
+    : "⚠️ Não consegui atualizar com a conta agora. Confira a internet e toque em 🔄 Atualizar de novo — nada foi apagado.";
   if (safe.lastSyncLabel) return `✅ Tudo atualizado com a sua conta · última sincronização às ${safe.lastSyncLabel}.`;
-  return "Toque em 🔄 Atualizar para buscar a versão mais recente da sua conta.";
+  return sistema
+    ? "Toque em 🔄 Atualizar tudo para buscar a versão mais recente da sua conta."
+    : "Toque em 🔄 Atualizar para buscar a versão mais recente da sua conta.";
+}
+
+// Fase 50 — selos simples por área no cartão da Central, derivados
+// do mesmo estado compartilhado: cada área diz se atualizou, se está
+// atualizando, se falhou ou se está só neste aparelho. Sem login ou
+// sem internet, nenhuma área finge estar atualizada. Bem-estar não
+// aparece: é local/privado, fora da sincronização.
+const SYSTEM_SYNC_AREAS = [
+  { key: "estudos", icon: "📚", label: "Estudos" },
+  { key: "financas", icon: "💰", label: "Finanças" },
+  { key: "carro", icon: "🚗", label: "Meu Carro" },
+  { key: "tribunal", icon: "⚖️", label: "Tribunal" }
+];
+
+function systemSyncAreaLines(state) {
+  const safe = state && typeof state === "object" ? state : {};
+  const areas = safe.areas && typeof safe.areas === "object" ? safe.areas : {};
+  return SYSTEM_SYNC_AREAS.map(({ key, icon, label }) => {
+    let areaState = areas[key];
+    if (safe.offline) areaState = "offline";
+    else if (!safe.loggedIn) areaState = "local";
+    else if (safe.syncing && areaState !== "ok" && areaState !== "error") areaState = "syncing";
+    const text = areaState === "ok" ? "✅ atualizado"
+      : areaState === "syncing" ? "🔄 atualizando…"
+      : areaState === "error" ? "⚠️ não atualizou"
+      : areaState === "offline" ? "📴 sem internet"
+      : areaState === "local" ? "só neste aparelho"
+      : "aguardando atualização";
+    return { key, icon, label, state: areaState || "pending", text: `${icon} ${label} · ${text}` };
+  });
 }
 
 // O texto que ele escreveu na lei, organizado para aparecer na lista
@@ -1330,10 +1370,13 @@ async function stopRealtimeSync() {
 }
 
 async function refreshRealtimeChanges(ownerId, tables) {
-  if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId) return;
+  if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId) return {};
+  // Fase 50 — cada tarefa sabe a sua área para o cartão da Central
+  // mostrar o selo honesto de Estudos/Finanças/Meu Carro/Tribunal.
   const tasks = [];
+  const addTask = (area, promise) => tasks.push({ area, promise });
   if (tables.has("study_progress")) {
-    tasks.push((async () => {
+    addTask("estudos", (async () => {
       const saved = await window.supabaseApp.loadStudyProgress(ownerId);
       if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId || !saved) return;
       const localMaintenanceAgenda = studyProgress.carMaintenance;
@@ -1351,14 +1394,14 @@ async function refreshRealtimeChanges(ownerId, tables) {
     })());
   }
   if (tables.has("study_reminders")) {
-    tasks.push((async () => {
+    addTask("estudos", (async () => {
       const state = await window.supabaseApp.loadStudyReminderState(ownerId);
       if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId || !state) return;
       updateStudyPointState(state);
     })());
   }
   if (tables.has("notification_reminder_rules")) {
-    tasks.push((async () => {
+    addTask("lembretes", (async () => {
       const rules = await window.supabaseApp.loadNotificationReminderRules(ownerId);
       if (activeRealtimeUserId !== ownerId || cloudUser?.id !== ownerId) return;
       const previousSettings = JSON.stringify(notificationReminderRules.map((rule) => [
@@ -1377,22 +1420,32 @@ async function refreshRealtimeChanges(ownerId, tables) {
     })());
   }
   if ([...tables].some((table) => table.startsWith("finance_"))) {
-    tasks.push(refreshPersonalFinanceFromCloud(ownerId));
+    addTask("financas", refreshPersonalFinanceFromCloud(ownerId));
   }
   if (tables.has("vehicles") || tables.has("vehicle_records")) {
-    tasks.push(refreshCarFromCloud(ownerId));
+    addTask("carro", refreshCarFromCloud(ownerId));
   }
   if (tables.has("tribunal_sync")) {
-    tasks.push(tribunalSyncNow());
+    addTask("tribunal", tribunalSyncNow());
   }
-  const results = await Promise.allSettled(tasks);
+  const results = await Promise.allSettled(tasks.map((task) => task.promise));
+  // Resultado por área: rejeitou ou resolveu "false" (ex.: Finanças
+  // não conseguiu subir algo) = área não atualizou. Quem chama pelo
+  // tempo real ignora; o "Atualizar tudo" usa nos selos da Central.
+  const areaResults = {};
+  results.forEach((result, index) => {
+    const area = tasks[index].area;
+    const ok = result.status === "fulfilled" && result.value !== false;
+    areaResults[area] = areaResults[area] === false ? false : ok;
+  });
   const failed = results.find((result) => result.status === "rejected");
   if (failed) {
     console.error("Não foi possível atualizar os dados recebidos pelo Supabase Realtime.", failed.reason);
     setRealtimeStatus("error", "Falha ao atualizar dados");
-    return;
+    return areaResults;
   }
   if (activeRealtimeUserId === ownerId) setRealtimeStatus("connected", "Sincronização em tempo real");
+  return areaResults;
 }
 
 function queueRealtimeRefresh(ownerId, table) {
@@ -3157,6 +3210,26 @@ let financeLastSyncAt = null;
 let financeSyncing = false;
 let financeSyncFailed = false;
 let financeLastAutoSyncAt = 0;
+// Fase 50 — estado ÚNICO da sincronização do sistema inteiro,
+// compartilhado pelo cartão da Central ("🔄 Atualizar tudo") e pelo
+// botão das Finanças: as duas telas leem daqui, então nunca mostram
+// coisas diferentes. systemSyncAreas guarda o resultado por área da
+// última sincronização completa (ok/error/pending). Bem-estar fica
+// fora: local/privado, sem selo e sem sincronizar.
+let systemSyncLastAt = null;
+let systemSyncFailed = false;
+let systemSyncAreas = { estudos: "pending", financas: "pending", carro: "pending", tribunal: "pending" };
+let syncAllLastAt = 0;
+let syncAllInFlight = false;
+// Estado do Tribunal declarado aqui (antes ficava junto do código do
+// Tribunal) para o selo da Central ler o estado real dele na mesma
+// renderização compartilhada, sem depender da ordem do arquivo.
+let tribunalSyncStatus = "local";
+let tribunalSyncLastAt = null;
+let tribunalSyncDirty = false;
+let tribunalSyncLastUploadAt = 0;
+let tribunalSyncUploadTimer = null;
+let tribunalSyncInFlight = false;
 const financeSyncedIdsStorageKey = "meus-estudos-financas-sincronizados-v1";
 
 function loadFinanceSyncedIds() {
@@ -3180,23 +3253,72 @@ function saveFinanceSyncedIds(seen) {
   } catch (error) { console.warn("Não foi possível guardar o registro de sincronização de Finanças.", error); }
 }
 
+// Fase 50 — uma só renderização para os dois lugares: o botão das
+// Finanças e o cartão da Central leem o mesmo estado (financeSync* +
+// systemSync*), então tocar em um reflete no outro na hora.
 function renderFinanceSyncStatus() {
+  const syncing = financeSyncing || syncAllInFlight;
+  const timeLabel = (date) => date
+    ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(date)
+    : "";
   const status = byId("finance-sync-status");
   const button = byId("finance-refresh-sync");
-  if (!status || !button) return;
-  const lastSyncLabel = financeLastSyncAt
-    ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(financeLastSyncAt)
-    : "";
-  status.textContent = financeSyncStatusText({
-    offline: !navigator.onLine,
-    loggedIn: Boolean(cloudUser),
-    syncing: financeSyncing,
-    error: financeSyncFailed,
-    lastSyncLabel
-  });
-  status.dataset.state = !navigator.onLine ? "offline" : !cloudUser ? "local" : financeSyncFailed ? "error" : "cloud";
-  button.disabled = financeSyncing;
-  button.textContent = financeSyncing ? "🔄 Atualizando…" : "🔄 Atualizar";
+  if (status && button) {
+    status.textContent = financeSyncStatusText({
+      offline: !navigator.onLine,
+      loggedIn: Boolean(cloudUser),
+      syncing,
+      error: financeSyncFailed,
+      lastSyncLabel: timeLabel(financeLastSyncAt)
+    });
+    status.dataset.state = !navigator.onLine ? "offline" : !cloudUser ? "local" : financeSyncFailed ? "error" : "cloud";
+    button.disabled = syncing;
+    button.textContent = syncing ? "🔄 Atualizando…" : "🔄 Atualizar";
+  }
+  const centralStatus = byId("central-sync-status");
+  const centralButton = byId("central-refresh-sync");
+  if (centralStatus && centralButton) {
+    // A hora da Central é a da última sincronização completa; se ela
+    // ainda não rodou nesta abertura, vale a das Finanças (mesma
+    // conta, mesmo caminho) em vez de fingir que nada atualizou.
+    const lastAt = systemSyncLastAt || financeLastSyncAt;
+    centralStatus.textContent = financeSyncStatusText({
+      offline: !navigator.onLine,
+      loggedIn: Boolean(cloudUser),
+      syncing,
+      error: systemSyncFailed || financeSyncFailed,
+      lastSyncLabel: timeLabel(lastAt)
+    }, "sistema");
+    centralStatus.dataset.state = !navigator.onLine ? "offline" : !cloudUser ? "local" : (systemSyncFailed || financeSyncFailed) ? "error" : "cloud";
+    centralButton.disabled = syncing;
+    centralButton.textContent = syncing ? "🔄 Atualizando tudo…" : "🔄 Atualizar tudo";
+    const areasList = byId("central-sync-areas");
+    if (areasList) {
+      const areas = { ...systemSyncAreas };
+      // Finanças tem estado próprio mais fresco (botão dela, tempo
+      // real): o selo dela segue esse estado, sem divergir da tela
+      // das Finanças.
+      if (financeSyncing) areas.financas = "syncing";
+      else if (financeSyncFailed) areas.financas = "error";
+      else if (financeLastSyncAt) areas.financas = "ok";
+      // Tribunal idem: o selo segue o estado real dele (sincronizou
+      // sozinho, pelo botão dele ou pelo "Atualizar tudo").
+      if (tribunalSyncStatus === "synced") areas.tribunal = "ok";
+      else if (tribunalSyncStatus === "syncing" || tribunalSyncStatus === "pending") areas.tribunal = "syncing";
+      else if (tribunalSyncStatus === "error" || tribunalSyncStatus === "unavailable") areas.tribunal = "error";
+      for (const line of systemSyncAreaLines({
+        offline: !navigator.onLine,
+        loggedIn: Boolean(cloudUser),
+        syncing,
+        areas
+      })) {
+        const item = areasList.querySelector(`[data-sync-area="${line.key}"]`);
+        if (!item) continue;
+        item.textContent = line.text;
+        item.dataset.state = line.state;
+      }
+    }
+  }
 }
 
 // Sobe para a conta o que só existe neste aparelho. Conta/categoria
@@ -3361,22 +3483,28 @@ function autoSyncFinance(reason) {
 // para a tela, focar e ficar online sincronizam tudo: progresso de
 // Estudos e pontos, Finanças, Meu Carro e Tribunal, e o canal em
 // tempo real é refeito. Bem-estar continua local/privado, fora daqui.
-let syncAllLastAt = 0;
-let syncAllInFlight = false;
+//
+// Fase 50 — este é o ÚNICO caminho do "🔄 Atualizar tudo" da Central
+// (e o botão das Finanças termina chamando ele também). O resultado
+// por área alimenta os selos da Central e a hora da última
+// sincronização completa, no mesmo estado que as Finanças leem.
 async function syncAllSystems(reason = "auto", options = {}) {
   if (!cloudUser || !navigator.onLine) { renderFinanceSyncStatus(); return false; }
   const now = Date.now();
   if (syncAllInFlight || (!options.force && now - syncAllLastAt < 15_000)) return false;
   syncAllInFlight = true;
   syncAllLastAt = now;
+  systemSyncFailed = false;
+  systemSyncAreas = { estudos: "syncing", financas: "syncing", carro: "syncing", tribunal: "syncing" };
+  renderFinanceSyncStatus();
   const ownerId = cloudUser.id;
   try {
     // O que está pendente de salvar neste aparelho sobe antes de
     // buscar a versão da conta, para nada local se perder.
     if (studySaveTimer) { try { await flushStudyProgress(); } catch (error) { console.error("Não foi possível salvar o progresso antes de sincronizar.", error); } }
-    if (tribunalSyncDirty) tribunalSyncFlush();
+    if (tribunalSyncDirty) { try { await tribunalSyncUploadNow(); } catch (error) { console.error("Não foi possível subir o Tribunal pendente antes de sincronizar.", error); } }
     await startRealtimeSync(ownerId);
-    await Promise.allSettled([
+    const [refreshResult, tribunalResult] = await Promise.allSettled([
       refreshRealtimeChanges(ownerId, new Set([
         "study_progress", "study_reminders",
         "finance_accounts", "finance_transactions", "finance_budgets",
@@ -3384,10 +3512,31 @@ async function syncAllSystems(reason = "auto", options = {}) {
       ])),
       tribunalSyncNow()
     ]);
-    return true;
+    if (cloudUser?.id !== ownerId) return false;
+    const areas = refreshResult.status === "fulfilled" && refreshResult.value ? refreshResult.value : {};
+    const tribunalOk = tribunalResult.status === "fulfilled" && tribunalResult.value !== false;
+    systemSyncAreas = {
+      estudos: areas.estudos ? "ok" : "error",
+      financas: areas.financas && !financeSyncFailed ? "ok" : "error",
+      carro: areas.carro ? "ok" : "error",
+      tribunal: tribunalOk ? "ok" : "error"
+    };
+    const allOk = Object.values(systemSyncAreas).every((areaState) => areaState === "ok");
+    systemSyncFailed = !allOk;
+    if (allOk) systemSyncLastAt = new Date();
+    if (options.announce) {
+      showToast(allOk
+        ? "✅ Tudo atualizado com a sua conta — Estudos, Finanças, Meu Carro e Tribunal."
+        : "⚠️ Atualizei o que deu, mas alguma área não sincronizou — veja os selos na Central e toque em 🔄 Atualizar tudo de novo. Nada foi apagado.",
+      allOk ? "success" : "warning");
+    }
+    return allOk;
   } catch (error) {
     console.error("Não foi possível sincronizar o sistema com a conta.", error);
+    systemSyncFailed = true;
+    systemSyncAreas = { estudos: "error", financas: "error", carro: "error", tribunal: "error" };
     setRealtimeStatus("error", "Falha ao sincronizar — salvo neste aparelho");
+    if (options.announce) showToast("Não consegui atualizar tudo agora. Confira a internet e toque em 🔄 Atualizar tudo de novo — nada foi apagado.", "warning");
     return false;
   } finally {
     syncAllInFlight = false;
@@ -3415,6 +3564,11 @@ async function setPersonalFinanceUser(user) {
     }
     setFinanceStorageNote("Seus lançamentos ficam salvos neste dispositivo.", "local");
     financeLastSyncAt = null;
+    // Fase 50 — sem login, Central e Finanças voltam ao estado
+    // honesto de "só neste aparelho", sem hora velha da conta.
+    systemSyncLastAt = null;
+    systemSyncFailed = false;
+    systemSyncAreas = { estudos: "pending", financas: "pending", carro: "pending", tribunal: "pending" };
     renderFinanceSyncStatus();
     try { await ensureFinanceRecurringOccurrences(); } catch (error) { console.warn("Não foi possível atualizar a recorrência local de Finanças.", error); }
     renderFinanceSettings();
@@ -5998,12 +6152,9 @@ function tribunalResolveSync(local, remote, options) {
 }
 const TRIBUNAL_SYNC_MIN_INTERVAL_MS = 30000;
 const TRIBUNAL_SYNC_DEBOUNCE_MS = 2000;
-let tribunalSyncStatus = "local";
-let tribunalSyncLastAt = null;
-let tribunalSyncDirty = false;
-let tribunalSyncLastUploadAt = 0;
-let tribunalSyncUploadTimer = null;
-let tribunalSyncInFlight = false;
+// tribunalSyncStatus/LastAt/Dirty/LastUploadAt/UploadTimer/InFlight
+// são declarados junto do estado compartilhado de sincronização
+// (Fase 50), para o selo do Tribunal na Central ler o estado real.
 function tribunalSyncStatusText() {
   if (tribunalSyncStatus === "synced" && tribunalSyncLastAt) return "Sincronizado às " + tribunalSyncLastAt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   if (tribunalSyncStatus === "syncing") return "Sincronizando…";
@@ -6023,6 +6174,8 @@ function renderTribunalSyncStatus() {
 function tribunalSyncSetStatus(status) {
   tribunalSyncStatus = status;
   renderTribunalSyncStatus();
+  // Fase 50 — o selo do Tribunal na Central acompanha na hora.
+  renderFinanceSyncStatus();
 }
 function tribunalSyncIsTableMissing(error) {
   return Boolean(error) && error.code === "tribunal-sync-table-missing";
@@ -8281,8 +8434,9 @@ async function activateUser(user) {
   setRealtimeStatus("connecting", "Carregando dados da conta…");
   const localMaintenanceAgenda = studyProgress.carMaintenance;
   let saved = null;
+  let estudosSyncOk = true;
   try { saved = await window.supabaseApp.loadStudyProgress(user.id); }
-  catch (error) { console.error("Não foi possível carregar o progresso de estudos da conta.", error); }
+  catch (error) { estudosSyncOk = false; console.error("Não foi possível carregar o progresso de estudos da conta.", error); }
   studyProgress = saved ? normalizeStudyProgress(saved.progress) : loadGuestStudyProgress();
   // Fase 46 — agenda de manutenção feita antes de entrar (ou offline)
   // não se perde no login, e a da conta não é sobrescrita por lista
@@ -8337,8 +8491,16 @@ async function activateUser(user) {
   } catch (error) { console.error("Não foi possível salvar o progresso de estudos na conta.", error); }
   try { await window.financeApp?.setUser(user); }
   catch (error) { console.error("Não foi possível ativar as Finanças da conta.", error); financeSyncFailed = true; renderFinanceSyncStatus(); }
+  let carroSyncOk = true;
   try { await setCarUser(user); }
-  catch (error) { console.error("Não foi possível ativar o Meu Carro da conta.", error); }
+  catch (error) { carroSyncOk = false; console.error("Não foi possível ativar o Meu Carro da conta.", error); }
+  // Fase 50 — selos da Central já nascem certos no login: Estudos e
+  // Carro pelo que carregou aqui, Finanças pelo estado dela e
+  // Tribunal pelo estado dele (tribunalSyncOnLogin, assíncrono).
+  systemSyncAreas.estudos = estudosSyncOk ? "ok" : "error";
+  systemSyncAreas.carro = carroSyncOk ? "ok" : "error";
+  systemSyncFailed = !estudosSyncOk || !carroSyncOk || financeSyncFailed;
+  renderFinanceSyncStatus();
   await startRealtimeSync(user.id);
   renderStudy(); closeAuthModal(); syncStudyTimerState(); showToast(saved ? "Progresso de estudos carregado." : "Conta conectada. Seu progresso será sincronizado.");
   if (!notificationReminderRulesAvailable) showToast(NOTIFICATION_REMINDER_SCHEMA_NOTICE);
@@ -8395,20 +8557,28 @@ function openFinanceSystem() {
 byId("finance-retry-sync").addEventListener("click", () => {
   if (cloudUser) setPersonalFinanceUser(cloudUser);
 });
-// Fase 48 — botão grande "🔄 Atualizar": força buscar a versão mais
-// recente da conta (e subir o que só existe neste aparelho). Sem
-// login, abre a entrada em vez de mostrar número velho em silêncio;
-// também pede a versão nova do app ao service worker (cache antigo).
-byId("finance-refresh-sync").addEventListener("click", async () => {
+// Fase 48/50 — botão grande "🔄 Atualizar" (Finanças) e "🔄 Atualizar
+// tudo" (Central): UM só caminho manual para os dois. Força buscar a
+// versão mais recente da conta (e subir o que só existe neste
+// aparelho); sem login, abre a entrada em vez de mostrar número velho
+// em silêncio; também pede a versão nova do app ao service worker
+// (cache antigo). Nas Finanças o aviso detalha o que subiu; na
+// Central o aviso é do sistema inteiro, com os selos por área.
+async function requestManualSync(scope) {
+  const sistema = scope === "sistema";
   if (!cloudUser) {
     renderFinanceSyncStatus();
-    showToast("Você não está logado neste aparelho. Entre com a mesma conta do outro aparelho para as Finanças ficarem iguais.", "warning");
+    showToast(sistema
+      ? "Você não está logado neste aparelho. Entre com a mesma conta do outro aparelho para o sistema inteiro ficar igual."
+      : "Você não está logado neste aparelho. Entre com a mesma conta do outro aparelho para as Finanças ficarem iguais.", "warning");
     showAuthModal();
     return;
   }
   if (!navigator.onLine) {
     renderFinanceSyncStatus();
-    showToast("Sem internet agora. Quando voltar, atualiza sozinho — ou toque em 🔄 Atualizar.", "warning");
+    showToast(sistema
+      ? "Sem internet agora. Quando voltar, atualiza sozinho — ou toque em 🔄 Atualizar tudo."
+      : "Sem internet agora. Quando voltar, atualiza sozinho — ou toque em 🔄 Atualizar.", "warning");
     return;
   }
   try {
@@ -8416,9 +8586,15 @@ byId("finance-refresh-sync").addEventListener("click", async () => {
     await registration?.update();
   } catch (error) { console.warn("Não foi possível verificar a versão nova do app.", error); }
   financeLastAutoSyncAt = Date.now();
-  await syncFinanceWithCloud("manual", { announce: true });
-  syncAllSystems("manual", { force: true });
-});
+  if (sistema) {
+    await syncAllSystems("manual", { force: true, announce: true });
+  } else {
+    await syncFinanceWithCloud("manual", { announce: true });
+    await syncAllSystems("manual", { force: true });
+  }
+}
+byId("finance-refresh-sync").addEventListener("click", () => requestManualSync("financas"));
+byId("central-refresh-sync").addEventListener("click", () => requestManualSync("sistema"));
 byId("personal-finance-date").value = localDateInputValue();
 byId("personal-finance-due-date").value = "";
 byId("personal-finance-month").value = localDateInputValue().slice(0, 7);
@@ -13102,6 +13278,7 @@ byId("car-record-date").value = localDateInputValue(); renderCarSystem(); render
 populateStudySubjects(); renderStudy(); setAccountButton();
 updateCentralFinanceSummary();
 updateJogoVidaStatusCard();
+renderFinanceSyncStatus();
 applyFeedbackSoundPreference();
 byId("sound-toggle").addEventListener("click", () => {
   const enabled = setFeedbackSoundEnabled(!feedbackSoundOn);
@@ -13114,7 +13291,7 @@ byId("sound-toggle").addEventListener("click", () => {
 startBrasiliaClock();
 setupAppInstallation();
 registerAppServiceWorker();
-window.addEventListener("offline", () => { setRealtimeStatusDisplay("offline", "Sem conexão com a internet"); tribunalSyncSetStatus("offline"); });
+window.addEventListener("offline", () => { setRealtimeStatusDisplay("offline", "Sem conexão com a internet"); tribunalSyncSetStatus("offline"); renderFinanceSyncStatus(); });
 window.addEventListener("online", () => {
   if (cloudUser) syncAllSystems("online", { force: true });
   else setRealtimeStatusDisplay("local", "Somente neste dispositivo");
