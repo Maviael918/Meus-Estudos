@@ -1129,6 +1129,46 @@ function tribunalLawCompleteProposal(law, fields) {
   if (!descricao && !validade && !punicao) return null;
   return { ...law, descricao, validade, punicao };
 }
+
+// Fase 49 — valores de subida de um lançamento só local. No servidor,
+// idempotency_key é coluna GERADA (source_system || ':' ||
+// source_record_id): inserir nela é rejeitado pelo Postgres e era o
+// motivo de a subida da Fase 48 falhar sempre que havia lançamento
+// local. A origem "local:<id do lançamento>" gera a mesma chave sem
+// escrever na coluna. Valores fora das listas do banco são saneados
+// para um lançamento antigo não travar a sincronização inteira.
+function financeUploadValues(item, ownerId, categoryId, accountIds) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const type = ["income", "expense", "transfer"].includes(item.type) ? item.type : "expense";
+  const statuses = {
+    income: ["received", "forecast", "cancelled"],
+    expense: ["paid", "pending", "overdue", "cancelled"],
+    transfer: ["completed", "pending", "cancelled"]
+  };
+  const status = statuses[type].includes(item.status) ? item.status
+    : type === "income" ? "received" : type === "transfer" ? "completed" : "paid";
+  const hasSource = typeof item.sourceSystem === "string" && item.sourceSystem
+    && typeof item.sourceRecordId === "string" && uuid.test(item.sourceRecordId);
+  return {
+    id: item.id, owner_id: ownerId, transaction_type: type,
+    amount_cents: Math.abs(Number(item.amountCents)) || 1,
+    transaction_date: item.date, due_date: item.dueDate || item.date,
+    description: item.description ? String(item.description).slice(0, 500) : null,
+    category_id: type === "transfer" ? null : categoryId, subcategory_id: null,
+    category_name: item.categoryName || null, subcategory_name: item.subcategoryName || null,
+    account_id: type === "transfer" ? null : accountIds.accountId,
+    source_account_id: type === "transfer" ? accountIds.sourceAccountId : null,
+    destination_account_id: type === "transfer" ? accountIds.destinationAccountId : null,
+    payment_method: ["cash", "debit_card", "credit_card", "pix", "transfer", "boleto", "other"].includes(item.paymentMethod) ? item.paymentMethod : null,
+    expense_nature: type === "expense" && ["fixed", "variable"].includes(item.expenseNature) ? item.expenseNature : type === "expense" ? "variable" : null,
+    income_nature: null,
+    recurrence: ["once", "weekly", "monthly", "yearly"].includes(item.recurrence) ? item.recurrence : "once",
+    status,
+    notes: item.notes ? String(item.notes).slice(0, 2000) : null,
+    source_system: hasSource ? item.sourceSystem : "local",
+    source_record_id: hasSource ? item.sourceRecordId : item.id
+  };
+}
 // Fim do bloco puro da Fase 48.
 async function copyTextToClipboard(text, nav, doc) {
   const value = typeof text === "string" ? text : "";
@@ -1341,6 +1381,9 @@ async function refreshRealtimeChanges(ownerId, tables) {
   }
   if (tables.has("vehicles") || tables.has("vehicle_records")) {
     tasks.push(refreshCarFromCloud(ownerId));
+  }
+  if (tables.has("tribunal_sync")) {
+    tasks.push(tribunalSyncNow());
   }
   const results = await Promise.allSettled(tasks);
   const failed = results.find((result) => result.status === "rejected");
@@ -3185,57 +3228,57 @@ async function uploadLocalOnlyFinance(ownerId, cloudData) {
   const fallbackAccountId = cloudData.accounts.find((account) => !account.is_archived)?.id || cloudData.accounts[0]?.id || null;
   const mapAccount = (localId) => (localId && accountIdByLocalId.get(localId)) || (cloudData.accounts.some((account) => account.id === localId) ? localId : fallbackAccountId);
 
-  const categoryIdByName = new Map(cloudData.categories.map((category) => [String(category.name || "").trim().toLocaleLowerCase("pt-BR"), category.id]));
-  async function mapCategory(localCategoryId, categoryName) {
+  const categoryByName = new Map(cloudData.categories.map((category) => [String(category.name || "").trim().toLocaleLowerCase("pt-BR"), category]));
+  async function mapCategory(localCategoryId, categoryName, transactionType) {
     const localCategory = localCategories.find((category) => category.id === localCategoryId);
     const name = String(categoryName || localCategory?.name || "").trim();
     if (!name) return null;
     const key = name.toLocaleLowerCase("pt-BR");
-    if (categoryIdByName.has(key)) return categoryIdByName.get(key);
+    const existing = categoryByName.get(key);
+    if (existing) {
+      // Categoria da conta com tipo diferente do lançamento é
+      // rejeitada pelo banco: sobe sem categoria em vez de travar.
+      const existingType = existing.category_type || existing.categoryType || "both";
+      return !transactionType || existingType === "both" || existingType === transactionType ? existing.id : null;
+    }
     const created = await window.supabaseApp.insertPersonalFinanceRow("finance_categories", {
       owner_id: ownerId, name, category_type: localCategory?.categoryType || "both"
     });
     cloudData.categories.push(created);
-    categoryIdByName.set(key, created.id);
+    categoryByName.set(key, created);
     return created.id;
   }
 
+  const failedIds = new Set();
   for (const item of pendingTransactions) {
-    const categoryId = await mapCategory(item.categoryId, item.categoryName);
-    const values = {
-      id: item.id, owner_id: ownerId, transaction_type: item.type,
-      amount_cents: item.amountCents, transaction_date: item.date,
-      due_date: item.dueDate || item.date, description: item.description || null,
-      category_id: categoryId, subcategory_id: null,
-      category_name: item.categoryName || null, subcategory_name: item.subcategoryName || null,
-      account_id: item.type === "transfer" ? null : mapAccount(item.accountId),
-      source_account_id: item.type === "transfer" ? mapAccount(item.sourceAccountId) : null,
-      destination_account_id: item.type === "transfer" ? mapAccount(item.destinationAccountId) : null,
-      payment_method: item.paymentMethod || null,
-      expense_nature: item.expenseNature || null, income_nature: item.incomeNature || null,
-      recurrence: item.recurrence || "once", status: item.status,
-      notes: item.notes || null,
-      source_system: item.sourceSystem || null, source_record_id: item.sourceRecordId || null,
-      idempotency_key: item.idempotencyKey || financeSyncLocalKey(item.id)
-    };
     try {
+      const categoryId = await mapCategory(item.categoryId, item.categoryName, item.type);
+      const values = financeUploadValues(item, ownerId, categoryId, {
+        accountId: mapAccount(item.accountId),
+        sourceAccountId: mapAccount(item.sourceAccountId),
+        destinationAccountId: mapAccount(item.destinationAccountId)
+      });
       await window.supabaseApp.insertPersonalFinanceRow("finance_transactions", values);
       uploaded += 1;
     } catch (error) {
-      if (error?.code !== "23505") throw error;
-      // Já estava na conta (outro aparelho subiu antes): não duplica.
+      if (error?.code === "23505") continue;
+      // Um lançamento com problema não trava os outros nem as cotas:
+      // ele continua só neste aparelho e tenta de novo na próxima.
+      console.error("Não foi possível subir um lançamento local de Finanças.", error);
+      failedIds.add(item.id);
     }
   }
 
+  const failedBudgetIds = new Set();
   for (const budget of pendingBudgets) {
-    const categoryId = await mapCategory(budget.category_id || budget.categoryId, budget.categoryName);
     try {
+      const categoryId = await mapCategory(budget.category_id || budget.categoryId, budget.categoryName, "expense");
       await window.supabaseApp.insertPersonalFinanceRow("finance_budgets", {
-        id: budget.id, owner_id: ownerId, name: budget.name,
-        budget_type: budget.budget_type || budget.budgetType || "expense",
+        id: budget.id, owner_id: ownerId, name: String(budget.name).slice(0, 80),
+        budget_type: ["income", "expense"].includes(budget.budget_type || budget.budgetType) ? (budget.budget_type || budget.budgetType) : "expense",
         category_id: categoryId, subcategory_id: null,
         amount_cents: Number(budget.amount_cents ?? budget.amountCents ?? budget.limitCents),
-        period_type: budget.period_type || budget.periodType || "monthly",
+        period_type: ["monthly", "custom"].includes(budget.period_type || budget.periodType) ? (budget.period_type || budget.periodType) : "monthly",
         starts_on: budget.starts_on || budget.startsOn || `${localDateInputValue().slice(0, 7)}-01`,
         ends_on: budget.ends_on || budget.endsOn || null,
         alert_thresholds: budget.alert_thresholds || budget.alertThresholds || [80, 100],
@@ -3243,18 +3286,20 @@ async function uploadLocalOnlyFinance(ownerId, cloudData) {
       });
       uploaded += 1;
     } catch (error) {
-      if (error?.code !== "23505") throw error;
+      if (error?.code === "23505") continue;
+      console.error("Não foi possível subir uma cota local de Finanças.", error);
+      failedBudgetIds.add(budget.id);
     }
   }
 
   // Tudo que foi conferido fica registrado: se ele excluir no outro
   // aparelho, a cópia local antiga não ressuscita aqui.
-  for (const item of localTransactions) seen.transactions.add(item.id);
+  for (const item of localTransactions) if (!failedIds.has(item.id)) seen.transactions.add(item.id);
   for (const item of cloudData.transactions) if (item?.id) seen.transactions.add(item.id);
-  for (const item of localExtras.budgets) if (item?.id) seen.budgets.add(item.id);
+  for (const item of localExtras.budgets) if (item?.id && !failedBudgetIds.has(item.id)) seen.budgets.add(item.id);
   for (const item of cloudData.budgets) if (item?.id) seen.budgets.add(item.id);
   saveFinanceSyncedIds(seen);
-  return uploaded;
+  return { uploaded, failed: failedIds.size + failedBudgetIds.size };
 }
 
 async function syncFinanceWithCloud(reason = "manual", options = {}) {
@@ -3267,8 +3312,9 @@ async function syncFinanceWithCloud(reason = "manual", options = {}) {
   renderFinanceSyncStatus();
   try {
     let data = await window.supabaseApp.loadPersonalFinance(ownerId);
-    const uploaded = await uploadLocalOnlyFinance(ownerId, data);
+    const { uploaded, failed } = await uploadLocalOnlyFinance(ownerId, data);
     if (uploaded > 0) data = await window.supabaseApp.loadPersonalFinance(ownerId);
+    if (failed > 0) financeSyncFailed = true;
     if (cloudUser?.id !== ownerId || financeCloudUserId !== ownerId) return false;
     applyPersonalFinanceCloudData(data);
     financeCloudReady = true;
@@ -3282,7 +3328,9 @@ async function syncFinanceWithCloud(reason = "manual", options = {}) {
     if (options.announce) {
       showToast(uploaded > 0
         ? `✅ Finanças atualizadas — ${uploaded} lançamento(s)/cota(s) deste aparelho subiram para a sua conta.`
-        : "✅ Finanças atualizadas com a sua conta.", "success");
+        : failed > 0
+          ? "⚠️ Atualizei com a sua conta, mas algum lançamento deste aparelho não subiu — ele continua salvo aqui e tenta de novo."
+          : "✅ Finanças atualizadas com a sua conta.", failed > 0 && !uploaded ? "warning" : "success");
     }
     return true;
   } catch (error) {
@@ -3303,6 +3351,48 @@ function autoSyncFinance(reason) {
   if (now - financeLastAutoSyncAt < 15_000) { renderFinanceSyncStatus(); return; }
   financeLastAutoSyncAt = now;
   syncFinanceWithCloud(reason);
+}
+
+// Fase 49 — sincronização do sistema inteiro entre aparelhos.
+// Antes, ao voltar para o app/aba só as Finanças buscavam a versão
+// nova; Estudos, Meu Carro e Tribunal dependiam do login ou do
+// Realtime, que morre em segundo plano no iPhone — por isso um
+// aparelho mostrava uma coisa e o outro, outra. Agora abrir, voltar
+// para a tela, focar e ficar online sincronizam tudo: progresso de
+// Estudos e pontos, Finanças, Meu Carro e Tribunal, e o canal em
+// tempo real é refeito. Bem-estar continua local/privado, fora daqui.
+let syncAllLastAt = 0;
+let syncAllInFlight = false;
+async function syncAllSystems(reason = "auto", options = {}) {
+  if (!cloudUser || !navigator.onLine) { renderFinanceSyncStatus(); return false; }
+  const now = Date.now();
+  if (syncAllInFlight || (!options.force && now - syncAllLastAt < 15_000)) return false;
+  syncAllInFlight = true;
+  syncAllLastAt = now;
+  const ownerId = cloudUser.id;
+  try {
+    // O que está pendente de salvar neste aparelho sobe antes de
+    // buscar a versão da conta, para nada local se perder.
+    if (studySaveTimer) { try { await flushStudyProgress(); } catch (error) { console.error("Não foi possível salvar o progresso antes de sincronizar.", error); } }
+    if (tribunalSyncDirty) tribunalSyncFlush();
+    await startRealtimeSync(ownerId);
+    await Promise.allSettled([
+      refreshRealtimeChanges(ownerId, new Set([
+        "study_progress", "study_reminders",
+        "finance_accounts", "finance_transactions", "finance_budgets",
+        "vehicles", "vehicle_records"
+      ])),
+      tribunalSyncNow()
+    ]);
+    return true;
+  } catch (error) {
+    console.error("Não foi possível sincronizar o sistema com a conta.", error);
+    setRealtimeStatus("error", "Falha ao sincronizar — salvo neste aparelho");
+    return false;
+  } finally {
+    syncAllInFlight = false;
+    renderFinanceSyncStatus();
+  }
 }
 
 async function setPersonalFinanceUser(user) {
@@ -3368,8 +3458,9 @@ async function setPersonalFinanceUser(user) {
     // Fase 48 — ao entrar, o que só existia neste aparelho sobe para
     // a conta (sem duplicar) e a tela passa a mostrar a conta inteira.
     try {
-      const uploadedLocal = await uploadLocalOnlyFinance(user.id, { ...data, accounts: accountRows, categories: categoryRows });
+      const { uploaded: uploadedLocal, failed: failedLocal } = await uploadLocalOnlyFinance(user.id, { ...data, accounts: accountRows, categories: categoryRows });
       if (uploadedLocal > 0) applyPersonalFinanceCloudData(await window.supabaseApp.loadPersonalFinance(user.id));
+      if (failedLocal > 0) financeSyncFailed = true;
     } catch (uploadError) {
       console.error("Não foi possível subir os lançamentos locais de Finanças.", uploadError);
       financeSyncFailed = true;
@@ -8189,18 +8280,30 @@ async function activateUser(user) {
   cloudUser = user; studyCloudReady = false; setAccountButton();
   setRealtimeStatus("connecting", "Carregando dados da conta…");
   const localMaintenanceAgenda = studyProgress.carMaintenance;
-  const saved = await window.supabaseApp.loadStudyProgress(user.id);
+  let saved = null;
+  try { saved = await window.supabaseApp.loadStudyProgress(user.id); }
+  catch (error) { console.error("Não foi possível carregar o progresso de estudos da conta.", error); }
   studyProgress = saved ? normalizeStudyProgress(saved.progress) : loadGuestStudyProgress();
   // Fase 46 — agenda de manutenção feita antes de entrar (ou offline)
   // não se perde no login, e a da conta não é sobrescrita por lista
   // recém-sugerida: ganha a mais recente (ver carMaintenanceReconcile).
   const reconciledAgenda = carMaintenanceReconcile(localMaintenanceAgenda, studyProgress.carMaintenance);
   studyProgress.carMaintenance = reconciledAgenda.agenda;
-  const pointState = await window.supabaseApp.initializeStudyPoints(
-    studyProgress.achievements.points,
-    studyProgress.achievements.studySeconds,
-    studyProgress.achievements.studyRemainderSeconds
-  );
+  let pointState;
+  try {
+    pointState = await window.supabaseApp.initializeStudyPoints(
+      studyProgress.achievements.points,
+      studyProgress.achievements.studySeconds,
+      studyProgress.achievements.studyRemainderSeconds
+    );
+  } catch (error) {
+    console.error("Não foi possível inicializar os pontos de estudos da conta.", error);
+    pointState = {
+      points: studyProgress.achievements.points,
+      study_seconds: studyProgress.achievements.studySeconds,
+      study_remainder_seconds: studyProgress.achievements.studyRemainderSeconds
+    };
+  }
   try {
     notificationReminderRules = normalizeNotificationReminderRules(await window.supabaseApp.loadNotificationReminderRules(user.id));
     notificationReminderRulesAvailable = true;
@@ -8232,8 +8335,10 @@ async function activateUser(user) {
   try {
     if (!saved || reconciledAgenda.source === "local") await window.supabaseApp.saveStudyProgress(user.id, structuredClone(studyProgress));
   } catch (error) { console.error("Não foi possível salvar o progresso de estudos na conta.", error); }
-  await window.financeApp?.setUser(user);
-  await setCarUser(user);
+  try { await window.financeApp?.setUser(user); }
+  catch (error) { console.error("Não foi possível ativar as Finanças da conta.", error); financeSyncFailed = true; renderFinanceSyncStatus(); }
+  try { await setCarUser(user); }
+  catch (error) { console.error("Não foi possível ativar o Meu Carro da conta.", error); }
   await startRealtimeSync(user.id);
   renderStudy(); closeAuthModal(); syncStudyTimerState(); showToast(saved ? "Progresso de estudos carregado." : "Conta conectada. Seu progresso será sincronizado.");
   if (!notificationReminderRulesAvailable) showToast(NOTIFICATION_REMINDER_SCHEMA_NOTICE);
@@ -8312,6 +8417,7 @@ byId("finance-refresh-sync").addEventListener("click", async () => {
   } catch (error) { console.warn("Não foi possível verificar a versão nova do app.", error); }
   financeLastAutoSyncAt = Date.now();
   await syncFinanceWithCloud("manual", { announce: true });
+  syncAllSystems("manual", { force: true });
 });
 byId("personal-finance-date").value = localDateInputValue();
 byId("personal-finance-due-date").value = "";
@@ -9714,7 +9820,7 @@ async function syncFinanceEntryFromSource(sourceSystem, sourceRecordId, options 
       subcategory_id: options.subcategoryId ?? null, payment_method: options.paymentMethod ?? null,
       expense_nature: options.expenseNature ?? null, income_nature: options.incomeNature ?? null,
       recurrence: "once", notes: options.notes ?? null,
-      source_system: sourceSystem, source_record_id: sourceRecordId, idempotency_key: idempotencyKey
+      source_system: sourceSystem, source_record_id: sourceRecordId
     };
     let transaction;
     try {
@@ -9724,7 +9830,7 @@ async function syncFinanceEntryFromSource(sourceSystem, sourceRecordId, options 
       // source_* não existem; tenta de novo sem elas (o vínculo continua
       // garantido localmente e por vehicle_records.finance_transaction_id).
       if (financeCloudUserId && isMissingFinanceSourceColumn(error)) {
-        const { source_system, source_record_id, idempotency_key, ...legacyValues } = createValues;
+        const { source_system, source_record_id, ...legacyValues } = createValues;
         transaction = await insertFinanceCloudRow("finance_transactions", legacyValues);
       } else throw error;
     }
@@ -13010,7 +13116,7 @@ setupAppInstallation();
 registerAppServiceWorker();
 window.addEventListener("offline", () => { setRealtimeStatusDisplay("offline", "Sem conexão com a internet"); tribunalSyncSetStatus("offline"); });
 window.addEventListener("online", () => {
-  if (cloudUser) { startRealtimeSync(cloudUser.id); tribunalSyncNow(); autoSyncFinance("online"); }
+  if (cloudUser) syncAllSystems("online", { force: true });
   else setRealtimeStatusDisplay("local", "Somente neste dispositivo");
   renderFinanceSyncStatus();
 });
@@ -13018,14 +13124,15 @@ document.addEventListener("visibilitychange", () => {
   syncStudyTimerState();
   if (document.visibilityState === "visible") {
     recordActiveSystemReminderActivity(); recordAppActivity();
-    // Fase 48 — voltar para o app/aba busca a versão nova das
-    // Finanças (o Realtime morre em segundo plano no iPhone).
-    autoSyncFinance("visible");
+    // Fase 49 — voltar para o app/aba sincroniza o sistema inteiro
+    // (o Realtime morre em segundo plano no iPhone).
+    syncAllSystems("visible");
   }
 });
 window.addEventListener("focus", recordActiveSystemReminderActivity);
 window.addEventListener("focus", recordAppActivity);
-window.addEventListener("focus", () => autoSyncFinance("focus"));
+window.addEventListener("focus", () => syncAllSystems("focus"));
+window.addEventListener("pageshow", () => syncAllSystems("pageshow"));
 // Fase 8: registra a abertura e, com o app aberto, renova o registro no
 // máximo a cada 15 minutos (o envio ao Supabase já é limitado dentro de
 // recordAppActivity). Sem login, só o registro local é atualizado.

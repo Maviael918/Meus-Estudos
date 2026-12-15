@@ -191,7 +191,7 @@
         "finance_accounts", "finance_categories", "finance_subcategories", "finance_transactions",
         "finance_debts", "finance_debt_installments", "finance_debt_payments", "finance_budgets",
         "finance_goals", "finance_goal_contributions",
-        "vehicles", "vehicle_records"
+        "vehicles", "vehicle_records", "tribunal_sync"
       ];
       if (options.includeNotificationReminderRules) tables.push("notification_reminder_rules");
       let channel = supabase.channel(`meus-estudos-${ownerId}`);
