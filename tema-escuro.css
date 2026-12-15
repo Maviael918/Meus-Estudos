@@ -1472,6 +1472,15 @@ a {
   font-size: 12px;
 }
 
+/* Fase 48 — descrição e "o que você escreveu" no tema escuro. */
+.tribunal-law-descricao { color: var(--tema-texto-suave); }
+.tribunal-law-written {
+  background: rgb(217 181 93 / 10%);
+  border-color: rgb(217 181 93 / 45%);
+}
+.tribunal-law-written-title { color: #e8c97a; }
+.tribunal-law-written-line { color: var(--tema-texto); }
+
 /* Fase 41 — "História da bebida" no tema escuro: slides claros sobre o
    azul-marinho, analogia em dourado e vídeos como cartões. */
 .tribunal-historia-card h2 {

@@ -339,6 +339,39 @@
   margin-top: 8px;
 }
 
+/* Fase 48 — descrição na lista e "o que você escreveu" na votação:
+   cada poder lê o texto dele antes de dar a versão com motivo. */
+.tribunal-law-descricao {
+  margin: 4px 0;
+  color: #3f4a3a;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.tribunal-law-written {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid #d9b55d;
+  border-radius: 10px;
+  background: #fdf6e0;
+}
+.tribunal-law-written-title {
+  margin: 0 0 6px;
+  font-weight: 800;
+  font-size: 13px;
+  color: #0b1f3a;
+}
+.tribunal-law-written-line {
+  margin: 3px 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #33301f;
+}
+.tribunal-law-complete-toggle {
+  min-height: 48px;
+  margin-top: 8px;
+  margin-right: 6px;
+}
+
 .tribunal-law-vote {
   margin: 4px 0;
   color: #4c4a33;

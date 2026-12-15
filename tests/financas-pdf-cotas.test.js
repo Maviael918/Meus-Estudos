@@ -63,8 +63,8 @@ describe("Fase 47 — logomarca MVLsystem (não existia; foi criada)", () => {
     expect(darkStyles).toContain(".finance-central-card");
   });
 
-  it("a logo entra no cache do service worker v29", () => {
-    expect(sw).toContain("meus-estudos-v29");
+  it("a logo entra no cache do service worker v30", () => {
+    expect(sw).toContain("meus-estudos-v30");
     expect(sw).toContain('"./mvlsystem-logo.svg"');
   });
 });
