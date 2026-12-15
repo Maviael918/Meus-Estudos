@@ -8722,12 +8722,54 @@ function loadNextStudyFlashcard() {
     byId("study-flashcard-answer").textContent = `${String.fromCharCode(65 + question.correctIndex)}. ${question.options[question.correctIndex]}`;
     byId("study-flashcard-explanation").textContent = question.explanation;
     byId("study-flashcard-flip").textContent = "Virar carta";
+    resetStudyFlashcardHelpMalaca();
   } catch (error) { console.error("Não foi possível carregar um flashcard.", error); showToast(error.message || "Não foi possível carregar um flashcard."); }
 }
 function flipStudyFlashcard() {
   if (!activeStudyFlashcard) return;
   const backHidden = byId("study-flashcard-back").classList.toggle("hidden");
   byId("study-flashcard-flip").textContent = backHidden ? "Virar carta" : "Ver pergunta";
+}
+// Fase 54 (manutenção diária 2026-12-15) — o mesmo botão
+// "🆘 Pedir ajuda à Malaca" da tela da pergunta (Fase 44), agora também
+// nos flashcards: copia a carta (matéria, tema, enunciado e alternativas,
+// NUNCA o gabarito nem a explicação, mesmo depois de virar a carta) para
+// colar no chat com a Malaca. Não muda pontos nem regras; só marca a
+// questão como "com ajuda" no progresso, igual à Fase 44.
+function resetStudyFlashcardHelpMalaca() {
+  const button = byId("study-flashcard-help-malaca");
+  if (button) { button.disabled = false; button.textContent = STUDY_HELP_MALACA_BUTTON_LABEL; }
+  const note = byId("study-flashcard-help-malaca-note");
+  if (note) { note.textContent = ""; note.classList.add("hidden"); }
+  const text = byId("study-flashcard-help-malaca-text");
+  if (text) { text.value = ""; text.classList.add("hidden"); }
+}
+async function askMalacaHelpFlashcard() {
+  if (!activeStudyFlashcard) return;
+  const text = studyHelpMalacaText(activeStudyFlashcard);
+  if (!text) { showToast("Não consegui montar o texto da carta."); return; }
+  studyProgress.helpRequests = studyHelpRequestAdd(studyProgress.helpRequests, activeStudyFlashcard, new Date());
+  saveStudyProgress();
+  const button = byId("study-flashcard-help-malaca");
+  if (button) button.disabled = true;
+  const copied = await copyTextToClipboard(text);
+  if (button) button.disabled = false;
+  const note = byId("study-flashcard-help-malaca-note");
+  const manualText = byId("study-flashcard-help-malaca-text");
+  if (copied) {
+    if (manualText) { manualText.value = ""; manualText.classList.add("hidden"); }
+    if (note) { note.textContent = `✓ ${STUDY_HELP_MALACA_COPIED_MESSAGE} Depois volte aqui e vire a carta.`; note.classList.remove("hidden"); }
+    showToast(STUDY_HELP_MALACA_COPIED_MESSAGE, "success");
+  } else {
+    if (note) { note.textContent = STUDY_HELP_MALACA_MANUAL_MESSAGE; note.classList.remove("hidden"); }
+    if (manualText) {
+      manualText.value = text;
+      manualText.classList.remove("hidden");
+      manualText.focus();
+      manualText.select();
+    }
+    showToast("Copie o texto da carta e cole no chat com a Malaca.");
+  }
 }
 function closeStudyFlashcards() {
   const modal = byId("study-flashcard-modal");
@@ -13919,6 +13961,7 @@ byId("study-badge-modal").addEventListener("click", (event) => { if (event.targe
 byId("close-study-flashcard").addEventListener("click", closeStudyFlashcards);
 byId("study-flashcard-flip").addEventListener("click", flipStudyFlashcard);
 byId("study-flashcard-next").addEventListener("click", loadNextStudyFlashcard);
+byId("study-flashcard-help-malaca").addEventListener("click", () => { void askMalacaHelpFlashcard(); });
 byId("open-study-lessons").addEventListener("click", openStudyLessons);
 byId("close-study-lesson").addEventListener("click", closeStudyLessons);
 byId("study-lesson-modal").addEventListener("click", (event) => { if (event.target === byId("study-lesson-modal")) closeStudyLessons(); });
