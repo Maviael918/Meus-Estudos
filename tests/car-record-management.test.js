@@ -37,8 +37,10 @@ describe("vehicle record management", () => {
     expect(app).toContain("record.syncPending = true");
     expect(app).toContain("record.syncPendingVersion = CAR_RECORD_SYNC_VERSION");
     expect(app).toMatch(/saveCarData\(\);\s+renderCarSystem\(\);\s+setCarSyncStatus\("Não foi possível sincronizar\./);
-    expect(app).toContain("record.syncPendingVersion === CAR_RECORD_SYNC_VERSION");
-    expect(app).toContain("for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record)");
+    // Fase 51: pendente continua visível e o Atualizar tudo tenta
+    // subir de novo (antes só preservava e a cota divergia).
+    expect(app).toContain("record.syncPending === true && !deletedRecordIds.has(record.id)");
+    expect(app).toContain("uploadLocalCarRecords(ownerId, cloud)");
   });
 
   it("only bypasses the new reminder-rules load when its schema is missing", () => {
@@ -68,14 +70,19 @@ describe("vehicle record management", () => {
     expect(softDeleteMigration).not.toContain("delete from public.vehicle_records");
     expect(client).toContain('deletedRecordIds: records.filter((record) => record.deleted_at).map((record) => record.id)');
     expect(app).toContain("!deletedRecordIds.has(record.id)");
-    expect(app).toContain("...carData.records.filter((record) => record.syncPending === true");
-    expect(app).toContain("for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record)");
+    // Fase 51: túmulo bloqueia a subida e tira o registro da tela.
+    expect(app).toContain("if (pickedIds.has(record.id) || deleted.has(record.id)) continue;");
+    expect(app).toContain("applyCarCloudRecords(freshCloud)");
   });
 
-  it("discards unversioned stale pending flags from older app versions", () => {
+  it("uploads local-only records even without a pending flag (Fase 51)", () => {
+    // Antes, registro sem a marca versionada era descartado no
+    // refresh e a cota do carro ficava diferente em cada aparelho
+    // (PC R$ 260 x iPhone R$ 350). Agora ele sobe para a conta;
+    // excluído não volta por causa do túmulo/ids já sincronizados.
     expect(app).toContain("const CAR_RECORD_SYNC_VERSION = 2");
-    expect(app).toContain("record.syncPending === true");
-    expect(app).toContain("record.syncPendingVersion === CAR_RECORD_SYNC_VERSION");
+    expect(app).toContain("function carRecordsToUpload(");
+    expect(app).not.toContain("record.syncPendingVersion === CAR_RECORD_SYNC_VERSION");
   });
 
   it("does not subscribe to optional reminder changes if that table is not installed", () => {

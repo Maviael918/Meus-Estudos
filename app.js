@@ -1210,6 +1210,87 @@ function financeUploadValues(item, ownerId, categoryId, accountIds) {
   };
 }
 // Fim do bloco puro da Fase 48.
+
+// Fase 51 — a cota do carro divergiu entre aparelhos (PC R$ 260,
+// iPhone R$ 350, mesmo depois do 🔄 Atualizar tudo). No servidor a
+// conta somava R$ 260 (película R$ 160 em 03/12 + combustível
+// R$ 100 em 04/12, cota mensal R$ 250): os R$ 90 a mais existiam só
+// no iPhone. Causa: refreshCarFromCloud (o caminho do Atualizar
+// tudo) só PRESERVAVA o registro pendente neste aparelho — nunca
+// tentava subir de novo. Registro cuja subida falhou uma vez
+// (offline, app fechado no meio, vínculo de Finanças ainda local
+// rejeitado pela chave estrangeira) ficava preso naquele aparelho
+// para sempre, e o selo do Meu Carro ainda dizia "atualizado".
+// Correção: no Atualizar tudo (e no login) todo registro do carro
+// que só existe neste aparelho SOBE para a conta — com ou sem a
+// marca de pendente — e edição pendente de registro que já está na
+// conta sobe por cima (upsert pelo mesmo id, sem duplicar).
+// Exclusão não ressuscita: id com túmulo no servidor
+// (deletedRecordIds) e id já sincronizado antes que sumiu da conta
+// (seenIds) nunca voltam. Nada é apagado dos dois lados: o que
+// falta na conta sobe, o que falta no aparelho desce.
+//
+// Bloco puro (sem DOM) para os testes avaliarem direto.
+function carRecordsToUpload(localRecords, cloudRecords, deletedRecordIds, seenIds) {
+  const cloudIds = new Set((Array.isArray(cloudRecords) ? cloudRecords : [])
+    .map((record) => record && record.id).filter(Boolean));
+  const deleted = deletedRecordIds instanceof Set ? deletedRecordIds
+    : new Set(Array.isArray(deletedRecordIds) ? deletedRecordIds : []);
+  const seen = seenIds instanceof Set ? seenIds
+    : new Set(Array.isArray(seenIds) ? seenIds : []);
+  const picked = [];
+  const pickedIds = new Set();
+  for (const record of Array.isArray(localRecords) ? localRecords : []) {
+    if (!record || typeof record.id !== "string" || !record.id) continue;
+    if (pickedIds.has(record.id) || deleted.has(record.id)) continue;
+    const amount = Number(record.amountCents);
+    if (!Number.isSafeInteger(amount) || amount < 1) continue;
+    if (typeof record.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(record.date)) continue;
+    if (cloudIds.has(record.id)) {
+      // Já está na conta: só sobe se é edição pendente deste
+      // aparelho (a subida falhou antes). Cópia velha sem marca
+      // nunca sobrescreve a conta.
+      if (record.syncPending !== true) continue;
+    } else if (seen.has(record.id)) {
+      // Já esteve sincronizado e sumiu da conta sem túmulo:
+      // foi excluído no outro aparelho, não ressuscita.
+      continue;
+    }
+    pickedIds.add(record.id);
+    picked.push(record);
+  }
+  return picked;
+}
+
+// Como a lista fica depois de subir o que falta e baixar a conta:
+// a conta manda nos ids dela (exceto edição pendente, que acabou
+// de subir), registro só local entra, excluído sai. Os dois
+// aparelhos logados na mesma conta chegam a esta mesma lista —
+// e portanto ao mesmo valor da cota do carro.
+function carConvergedRecords(localRecords, cloudRecords, deletedRecordIds, seenIds) {
+  const deleted = deletedRecordIds instanceof Set ? deletedRecordIds
+    : new Set(Array.isArray(deletedRecordIds) ? deletedRecordIds : []);
+  const byId = new Map();
+  for (const record of Array.isArray(cloudRecords) ? cloudRecords : []) {
+    if (record && typeof record.id === "string" && record.id && !deleted.has(record.id)) {
+      byId.set(record.id, record);
+    }
+  }
+  for (const record of carRecordsToUpload(localRecords, cloudRecords, deletedRecordIds, seenIds)) {
+    byId.set(record.id, record);
+  }
+  return [...byId.values()];
+}
+
+// Gasto pago do carro num mês — é este número que a tela mostra
+// como uso da cota mensal do carro ("R$ X de R$ Y").
+function carMonthPaidCents(records, month) {
+  return (Array.isArray(records) ? records : [])
+    .filter((record) => record && typeof record.date === "string"
+      && record.date.slice(0, 7) === month && record.status === "paid")
+    .reduce((total, record) => total + (Number.isSafeInteger(Number(record.amountCents)) ? Number(record.amountCents) : 0), 0);
+}
+// Fim do bloco puro da Fase 51.
 async function copyTextToClipboard(text, nav, doc) {
   const value = typeof text === "string" ? text : "";
   if (!value) return false;
@@ -9375,7 +9456,7 @@ function renderCarSystem() {
   byId("car-plate-summary").textContent = `Placa ${fixedVehicle.plate}`;
 
   const month = localDateInputValue().slice(0, 7);
-  const monthCost = carData.records.filter((record) => record.date?.slice(0, 7) === month && record.status === "paid").reduce((total, record) => total + Number(record.amountCents || 0), 0);
+  const monthCost = carMonthPaidCents(carData.records, month);
   const debtTotal = carData.records.filter((record) => record.type === "loan" && record.status !== "paid").reduce((total, record) => total + Number(record.amountCents || 0), 0);
   byId("car-monthly-cost").textContent = formatBRL(monthCost);
   byId("car-debt-total").textContent = formatBRL(debtTotal);
@@ -12749,6 +12830,94 @@ async function persistCarCloudSettings() {
   await ensureCarCloudVehicle();
 }
 
+// Fase 51 — registro de ids do carro já conferidos com a conta
+// (mesmo cuidado das Finanças): quem já subiu e depois foi excluído
+// no outro aparelho não ressuscita da cópia velha deste aparelho.
+const carSyncedIdsStorageKey = "meus-estudos-carro-sincronizados-v1";
+
+function loadCarSyncedIds(ownerId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(carSyncedIdsStorageKey) || "null");
+    if (!saved || saved.ownerId !== ownerId || !Array.isArray(saved.ids)) return new Set();
+    return new Set(saved.ids.filter((id) => typeof id === "string" && id));
+  } catch (error) {
+    return new Set();
+  }
+}
+
+function saveCarSyncedIds(ownerId, seen) {
+  try {
+    localStorage.setItem(carSyncedIdsStorageKey, JSON.stringify({
+      ownerId, ids: [...seen].slice(-2000)
+    }));
+  } catch (error) { console.warn("Não foi possível guardar o registro de sincronização do carro.", error); }
+}
+
+// Fase 51 — sobe para a conta o registro do carro que só existe
+// neste aparelho (conta ou visitante, com ou sem marca de
+// pendente) e a edição pendente. É o que faltava no 🔄 Atualizar
+// tudo: antes o refresh só preservava o pendente local e ele nunca
+// subia, então a cota do carro ficava diferente em cada aparelho.
+// Um registro com problema não trava os outros: ele continua salvo
+// aqui, marcado pendente, e tenta de novo na próxima atualização —
+// e quem chamou recebe failed > 0 para o selo dizer a verdade.
+async function uploadLocalCarRecords(ownerId, cloud) {
+  const deletedRecordIds = new Set(cloud.deletedRecordIds || []);
+  const seen = loadCarSyncedIds(ownerId);
+  const localById = new Map();
+  // Cópia de visitante (feita sem login neste aparelho) também é
+  // dele: entra como candidata, mas a cópia da conta manda.
+  if (carStorageKey !== carStorageBaseKey) {
+    for (const record of loadCarData(carStorageBaseKey).records) localById.set(record.id, record);
+  }
+  for (const record of carData.records) localById.set(record.id, record);
+  const candidates = carRecordsToUpload([...localById.values()], cloud.records, deletedRecordIds, seen);
+  let uploaded = 0;
+  let failed = 0;
+  for (const record of candidates) {
+    try {
+      // Primeiro o registro do carro, sem apontar para lançamento
+      // de Finanças que a conta ainda não conhece (a chave
+      // estrangeira rejeitaria e o registro ficava preso aqui).
+      const knownFinanceId = record.financeTransactionId
+        && personalFinanceTransactions.some((item) => item.id === record.financeTransactionId)
+        ? record.financeTransactionId : null;
+      await window.supabaseApp.upsertVehicleRecord({
+        id: record.id, ownerId, vehicleId: carData.vehicle.id, type: record.type,
+        expenseCategory: record.expenseCategory || carRecordLabel(record.type),
+        description: record.description || null, amountCents: record.amountCents,
+        date: record.date, status: record.status, financeTransactionId: knownFinanceId
+      });
+      if (record.sentToFinance || record.financeTransactionId) {
+        // Lançamento em Finanças pelo caminho idempotente de
+        // sempre (vehicle:<id>): cria se falta, atualiza se já
+        // existe, nunca duplica. Depois religa o registro a ele.
+        await syncCarRecordFinance(record, true);
+        await window.supabaseApp.upsertVehicleRecord({
+          id: record.id, ownerId, vehicleId: carData.vehicle.id, type: record.type,
+          expenseCategory: record.expenseCategory || carRecordLabel(record.type),
+          description: record.description || null, amountCents: record.amountCents,
+          date: record.date, status: record.status,
+          financeTransactionId: record.financeTransactionId || null
+        });
+      }
+      delete record.syncPending;
+      delete record.syncPendingVersion;
+      seen.add(record.id);
+      uploaded += 1;
+    } catch (error) {
+      console.error("Não foi possível subir um registro do carro.", error);
+      record.syncPending = true;
+      record.syncPendingVersion = CAR_RECORD_SYNC_VERSION;
+      failed += 1;
+    }
+  }
+  for (const record of cloud.records) if (record?.id) seen.add(record.id);
+  for (const id of deletedRecordIds) seen.add(id);
+  saveCarSyncedIds(ownerId, seen);
+  return { uploaded, failed };
+}
+
 async function setCarUser(user) {
   const guestData = !carCloudUserId && user ? JSON.parse(JSON.stringify(carData)) : null;
   carCloudUserId = user?.id || null;
@@ -12764,15 +12933,6 @@ async function setCarUser(user) {
   setCarSyncStatus("Sincronizando dados do veículo…");
   try {
     const cloud = await window.supabaseApp.loadVehicleManagement(user.id);
-    const deletedRecordIds = new Set(cloud.deletedRecordIds || []);
-    const localRecords = [
-      ...carData.records.filter((record) => record.syncPending === true
-        && record.syncPendingVersion === CAR_RECORD_SYNC_VERSION
-        && !deletedRecordIds.has(record.id)),
-      ...(guestData?.records || [])
-        .filter((record) => !deletedRecordIds.has(record.id))
-        .map((record) => ({ ...record, syncPending: true, syncPendingVersion: CAR_RECORD_SYNC_VERSION }))
-    ];
     if (cloud.vehicle) {
       carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
       carData.monthlyBudgetCents = hasAccountData
@@ -12787,33 +12947,19 @@ async function setCarUser(user) {
       carData.expenseTypes = [...new Map([...carData.expenseTypes, ...(guestData?.expenseTypes || [])]
         .map((name) => [name.trim().toLocaleLowerCase("pt-BR"), name.trim()])).values()];
     }
-    const cloudRecords = cloud.records.map((record) => ({
-      id: record.id, type: record.record_type, expenseCategory: record.expense_category || carRecordLabel(record.record_type),
-      description: record.description, amountCents: Number(record.amount_cents), date: record.due_date,
-      status: record.status, financeTransactionId: record.finance_transaction_id || null, sentToFinance: carRecordFinanceLinkIsActive(record)
-    }));
-    const recordsById = new Map(cloudRecords.map((record) => [record.id, record]));
-    const pendingRecords = [];
-    for (const record of localRecords) {
-      if (recordsById.has(record.id)) continue;
-      record.syncPending = true;
-      record.syncPendingVersion = CAR_RECORD_SYNC_VERSION;
-      recordsById.set(record.id, record);
-      pendingRecords.push(record);
-    }
-    carData.records = [...recordsById.values()];
     await ensureCarCloudVehicle();
-    for (const record of pendingRecords) {
-      await window.supabaseApp.upsertVehicleRecord({
-        id: record.id, ownerId: user.id, vehicleId: carData.vehicle.id, type: record.type,
-        expenseCategory: record.expenseCategory || carRecordLabel(record.type), description: record.description,
-        amountCents: record.amountCents, date: record.date, status: record.status,
-        financeTransactionId: record.financeTransactionId
-      });
-      delete record.syncPending;
-      delete record.syncPendingVersion;
-    }
-    saveCarData(); setCarSyncStatus("Dados do veículo sincronizados com sua conta."); renderCarSystem();
+    // Fase 51 — sobe o que só existe neste aparelho (conta ou
+    // visitante) antes de mostrar a conta: nada local se perde e
+    // os dois aparelhos convergem para o mesmo valor da cota.
+    const { uploaded, failed } = await uploadLocalCarRecords(user.id, cloud);
+    const freshCloud = uploaded > 0
+      ? await window.supabaseApp.loadVehicleManagement(user.id) : cloud;
+    applyCarCloudRecords(freshCloud);
+    saveCarData();
+    setCarSyncStatus(failed > 0
+      ? "Um registro deste aparelho ainda não subiu para a conta. Toque em 🔄 Atualizar tudo para tentar de novo."
+      : "Dados do veículo sincronizados com sua conta.", failed > 0);
+    renderCarSystem();
   } catch (error) {
     console.error("Não foi possível carregar/sincronizar os dados do veículo.", error);
     saveCarData();
@@ -12823,16 +12969,11 @@ async function setCarUser(user) {
   }
 }
 
-async function refreshCarFromCloud(ownerId) {
-  const cloud = await window.supabaseApp.loadVehicleManagement(ownerId);
-  if (cloudUser?.id !== ownerId || carCloudUserId !== ownerId || !cloud.vehicle) return;
+// Mostra a conta como ela está, mantendo visível só o registro
+// deste aparelho cuja subida ainda falhou (pendente, sem túmulo):
+// ele não some da tela nem finge que já está na conta.
+function applyCarCloudRecords(cloud) {
   const deletedRecordIds = new Set(cloud.deletedRecordIds || []);
-  const pendingRecords = carData.records.filter((record) => record.syncPending === true
-    && record.syncPendingVersion === CAR_RECORD_SYNC_VERSION
-    && !deletedRecordIds.has(record.id));
-  carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
-  carData.monthlyBudgetCents = Number(cloud.vehicle.monthly_budget_cents || 0);
-  if (Array.isArray(cloud.vehicle.expense_types)) carData.expenseTypes = cloud.vehicle.expense_types;
   const recordsById = new Map(cloud.records.map((record) => [record.id, ({
     id: record.id,
     type: record.record_type,
@@ -12844,11 +12985,45 @@ async function refreshCarFromCloud(ownerId) {
     financeTransactionId: record.finance_transaction_id || null,
     sentToFinance: carRecordFinanceLinkIsActive(record)
   })]));
-  for (const record of pendingRecords) if (!recordsById.has(record.id)) recordsById.set(record.id, record);
+  for (const record of carData.records) {
+    if (record.syncPending === true && !deletedRecordIds.has(record.id)
+      && !recordsById.has(record.id)) {
+      recordsById.set(record.id, record);
+    }
+  }
   carData.records = [...recordsById.values()];
+}
+
+async function refreshCarFromCloud(ownerId) {
+  const cloud = await window.supabaseApp.loadVehicleManagement(ownerId);
+  if (cloudUser?.id !== ownerId || carCloudUserId !== ownerId) return false;
+  if (cloud.vehicle) {
+    carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
+    carData.monthlyBudgetCents = Number(cloud.vehicle.monthly_budget_cents || 0);
+    if (Array.isArray(cloud.vehicle.expense_types)) carData.expenseTypes = cloud.vehicle.expense_types;
+  }
+  await ensureCarCloudVehicle();
+  // Fase 51 — o 🔄 Atualizar tudo SOBE o registro que só existe
+  // neste aparelho antes de baixar a conta (antes só preservava o
+  // pendente local, e a cota do carro nunca igualava entre PC e
+  // iPhone). Excluído no outro aparelho tem túmulo e não volta.
+  const { uploaded, failed } = await uploadLocalCarRecords(ownerId, cloud);
+  const freshCloud = uploaded > 0
+    ? await window.supabaseApp.loadVehicleManagement(ownerId) : cloud;
+  if (cloudUser?.id !== ownerId || carCloudUserId !== ownerId) return false;
+  if (freshCloud.vehicle) {
+    carData.vehicle = { ...fixedVehicle, id: freshCloud.vehicle.id };
+    carData.monthlyBudgetCents = Number(freshCloud.vehicle.monthly_budget_cents || 0);
+    if (Array.isArray(freshCloud.vehicle.expense_types)) carData.expenseTypes = freshCloud.vehicle.expense_types;
+  }
+  applyCarCloudRecords(freshCloud);
   saveCarData();
-  setCarSyncStatus("Dados do veículo sincronizados com sua conta.");
+  setCarSyncStatus(failed > 0
+    ? "Um registro deste aparelho ainda não subiu para a conta. Toque em 🔄 Atualizar tudo para tentar de novo."
+    : "Dados do veículo sincronizados com sua conta.", failed > 0);
   renderCarSystem();
+  // false = selo do Meu Carro mostra "não atualizou", sem fingir.
+  return failed === 0;
 }
 
 
