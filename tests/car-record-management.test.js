@@ -28,7 +28,13 @@ describe("vehicle record management", () => {
     expect(page).toContain("Descrição (opcional)");
     expect(app).toContain('if (!date || !Number.isSafeInteger(amountCents) || amountCents < 1)');
     expect(app).toContain("description: description || null");
-    expect(client).toContain("description: values.description || null");
+    // Fase 53: a migração de descrição opcional nunca foi aplicada
+    // na nuvem (description continua NOT NULL lá), então sem
+    // descrição sobe a categoria — nunca null, senão a nuvem
+    // rejeita e o gasto não conta na cota do carro.
+    expect(app).toContain("description: carRecordCloudDescription(record)");
+    expect(client).not.toContain("description: values.description || null");
+    expect(client).toContain(": category).slice(0, 120)");
     expect(optionalDescriptionMigration).toContain("alter column description drop not null");
     expect(optionalDescriptionMigration).toContain("description is null or char_length(btrim(description)) between 1 and 120");
   });

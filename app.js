@@ -1300,6 +1300,141 @@ function carMonthPaidCents(records, month) {
     .reduce((total, record) => total + (Number.isSafeInteger(Number(record.amountCents)) ? Number(record.amountCents) : 0), 0);
 }
 // Fim do bloco puro da Fase 51.
+
+// Fase 53 — "estou colocando valores do combustível e não está
+// contabilizando na cota" (2026-12-15). Diagnóstico no servidor
+// (só leitura): a conta somava R$ 260 em dezembro (película
+// R$ 160 em 03/12 + combustível R$ 100 em 04/12, cota R$ 250) e
+// NÃO tinha nenhum registro novo do carro — mas Finanças tinha
+// um lançamento vivo "[Carro] Combustível" de R$ 50, pago, data
+// 07/12, criado em 15/12 às 07:58, origem vehicle:<id> sem o
+// registro correspondente em vehicle_records. Causa: o registro
+// manual de combustível foi lançado SEM descrição (campo
+// opcional na tela) e a coluna vehicle_records.description
+// continua NOT NULL na nuvem (a migração que a tornava opcional
+// nunca foi aplicada lá — conferido no schema publicado pelo
+// PostgREST: description está em "required"). O caminho de
+// salvar sincroniza Finanças primeiro (cria o lançamento) e
+// depois sobe o registro do carro, que a nuvem rejeitava
+// (23502): o combustível ficava preso só naquele aparelho — e
+// ainda podia sumir da tela/cota quando uma atualização
+// concorrente aplicava a foto da conta por cima (apply só
+// preservava quem já tinha a marca de pendente; registro em voo
+// ou vindo da cópia de visitante caía fora).
+// Correção, sem apagar nem mudar valor/data dele:
+// 1) descrição nunca vai nula para a nuvem: sem descrição, vai
+//    a categoria (ex.: "Combustível") — o mesmo texto que a tela
+//    já mostra no lugar da descrição vazia;
+// 2) registro novo/editado nasce marcado pendente antes de
+//    qualquer espera, e a foto da conta preserva todo registro
+//    só local que ainda deve subir (não só o já marcado);
+// 3) registro que falhou ao subir (inclusive da cópia de
+//    visitante) volta para a lista da tela, contando na cota;
+// 4) lançamento de Finanças vivo com origem vehicle:<id> sem
+//    registro do carro na conta (o órfão de R$ 50) reconstrói o
+//    registro do carro com o mesmo id/valor/data/status e sobe
+//    sem duplicar em Finanças (chave vehicle:<id> de sempre);
+//    excluído tem túmulo e lançamento anulado não está vivo,
+//    então nada excluído ressuscita;
+// 5) ensureCarCloudVehicle não grava o veículo de novo quando
+//    nada mudou nesta sessão — gravar a cada atualização gerava
+//    evento realtime de vehicles e outra atualização por cima
+//    do lançamento em voo.
+// Bloco puro (sem DOM) para os testes avaliarem direto.
+function carRecordCloudLabel(type) {
+  return ({ maintenance: "Manutenção", insurance: "Seguro", expense: "Gasto", loan: "Empréstimo" })[type] || "Gasto";
+}
+
+// Descrição que vai para a nuvem: nunca vazia/nula (a coluna é
+// NOT NULL lá), no máximo 120 caracteres (check da tabela).
+function carRecordCloudDescription(record) {
+  const description = typeof record?.description === "string" ? record.description.trim() : "";
+  const category = typeof record?.expenseCategory === "string" ? record.expenseCategory.trim() : "";
+  return (description || category || carRecordCloudLabel(record?.type)).slice(0, 120);
+}
+
+// Categoria que vai para a nuvem: nunca vazia, no máximo 40
+// caracteres (check da tabela).
+function carRecordCloudCategory(record) {
+  const category = typeof record?.expenseCategory === "string" ? record.expenseCategory.trim() : "";
+  return (category || carRecordCloudLabel(record?.type)).slice(0, 40);
+}
+
+function carRecordCloudType(record) {
+  return ["maintenance", "insurance", "expense", "loan"].includes(record?.type) ? record.type : "expense";
+}
+
+function carRecordCloudStatus(record) {
+  return record?.status === "paid" ? "paid" : "pending";
+}
+
+// Registros do carro a recuperar de lançamentos vivos de
+// Finanças com origem vehicle:<id> que não têm registro do
+// carro na conta nem neste aparelho (a subida do registro foi
+// rejeitada depois de o lançamento já existir). Valor, data e
+// status são os do lançamento que ele mesmo criou; a categoria
+// vem da nota "Registro do veículo: X" e a descrição do
+// "[Carro] X" (quando X é só a categoria, descrição fica vazia
+// aqui e a nuvem recebe a categoria, como no item 1).
+function carOrphanFinanceCarRecords(transactions, cloudRecords, deletedRecordIds, localRecords) {
+  const knownIds = new Set();
+  for (const record of Array.isArray(cloudRecords) ? cloudRecords : []) {
+    if (record && typeof record.id === "string") knownIds.add(record.id);
+  }
+  for (const record of Array.isArray(localRecords) ? localRecords : []) {
+    if (record && typeof record.id === "string") knownIds.add(record.id);
+  }
+  const deleted = deletedRecordIds instanceof Set ? deletedRecordIds
+    : new Set(Array.isArray(deletedRecordIds) ? deletedRecordIds : []);
+  const recovered = [];
+  const recoveredIds = new Set();
+  for (const item of Array.isArray(transactions) ? transactions : []) {
+    if (!item || item.sourceSystem !== "vehicle") continue;
+    const recordId = item.sourceRecordId;
+    if (typeof recordId !== "string" || !recordId) continue;
+    if (knownIds.has(recordId) || deleted.has(recordId) || recoveredIds.has(recordId)) continue;
+    if (item.type !== "expense") continue;
+    const amount = Number(item.amountCents);
+    if (!Number.isSafeInteger(amount) || amount < 1) continue;
+    if (typeof item.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.date)) continue;
+    if (!["paid", "pending"].includes(item.status)) continue;
+    const noteCategory = typeof item.notes === "string"
+      ? item.notes.match(/^Registro do veículo:\s*(.+)$/)?.[1]?.trim() : "";
+    const descriptionText = typeof item.description === "string"
+      ? item.description.replace(/^\[Carro\]\s*/, "").trim() : "";
+    const expenseCategory = (noteCategory || descriptionText || "Outros").slice(0, 40);
+    recoveredIds.add(recordId);
+    recovered.push({
+      id: recordId,
+      type: "expense",
+      expenseCategory,
+      description: descriptionText && descriptionText !== expenseCategory ? descriptionText.slice(0, 120) : null,
+      amountCents: amount,
+      date: item.date,
+      status: item.status,
+      financeTransactionId: typeof item.id === "string" ? item.id : null,
+      sentToFinance: true,
+      syncPending: true,
+      syncPendingVersion: 2
+    });
+  }
+  return recovered;
+}
+
+// Assinatura do que ensureCarCloudVehicle gravaria: igual à
+// última gravação desta sessão = nada mudou, não grava de novo
+// (gravar gera evento realtime e outra atualização por cima).
+function carVehicleSaveSignature(values) {
+  return JSON.stringify([
+    values?.id || null,
+    values?.ownerId || null,
+    values?.model || null,
+    values?.plate || null,
+    Number(values?.monthlyBudgetCents || 0),
+    Array.isArray(values?.expenseTypes) ? values.expenseTypes : []
+  ]);
+}
+// Fim do bloco puro da Fase 53.
 async function copyTextToClipboard(text, nav, doc) {
   const value = typeof text === "string" ? text : "";
   if (!value) return false;
@@ -10109,7 +10244,13 @@ async function saveCarFuelFromModal() {
     if (!record) { setCarFuelError(CAR_FUEL_INVALID_MESSAGE); return; }
     carData.records.push(record);
   }
+  // Fase 53 — nasce pendente antes de qualquer espera: uma
+  // atualização concorrente não apaga o abastecimento da tela
+  // nem da cota enquanto ele ainda está subindo.
+  record.syncPending = true;
+  record.syncPendingVersion = CAR_RECORD_SYNC_VERSION;
   saveCarData();
+  renderCarSystem();
   // Desabilita tudo enquanto salva: sem toque duplo criando dois
   // abastecimentos (e dois lançamentos em Finanças).
   setCarFuelSaving(true);
@@ -10126,8 +10267,8 @@ async function saveCarFuelFromModal() {
     try {
       const vehicleId = await ensureCarCloudVehicle();
       await window.supabaseApp.upsertVehicleRecord({
-        id: record.id, ownerId: cloudUser.id, vehicleId, type: record.type, expenseCategory: record.expenseCategory,
-        description: record.description, amountCents: record.amountCents, date: record.date, status: record.status,
+        id: record.id, ownerId: cloudUser.id, vehicleId, type: carRecordCloudType(record), expenseCategory: carRecordCloudCategory(record),
+        description: carRecordCloudDescription(record), amountCents: record.amountCents, date: record.date, status: carRecordCloudStatus(record),
         financeTransactionId: record.financeTransactionId
       });
       delete record.syncPending;
@@ -13271,13 +13412,23 @@ function tickBemestarStudyBreak() {
   }
 }
 
+let lastCarVehicleSaveSignature = null;
+
 async function ensureCarCloudVehicle() {
   if (!cloudUser) return null;
-  const vehicle = await window.supabaseApp.saveVehicle({
+  const values = {
     id: carData.vehicle.id, ownerId: cloudUser.id, model: fixedVehicle.model, plate: fixedVehicle.plate,
     monthlyBudgetCents: carData.monthlyBudgetCents, expenseTypes: carData.expenseTypes
-  });
+  };
+  // Fase 53 — sem mudança nesta sessão, não grava de novo:
+  // gravar a cada atualização gerava evento realtime de
+  // vehicles e outra atualização aplicando a foto da conta por
+  // cima do combustível recém-lançado.
+  const signature = carVehicleSaveSignature(values);
+  if (values.id && signature === lastCarVehicleSaveSignature) return values.id;
+  const vehicle = await window.supabaseApp.saveVehicle(values);
   carData.vehicle.id = vehicle.id;
+  lastCarVehicleSaveSignature = carVehicleSaveSignature({ ...values, id: vehicle.id });
   return vehicle.id;
 }
 
@@ -13328,6 +13479,16 @@ async function uploadLocalCarRecords(ownerId, cloud) {
   }
   for (const record of carData.records) localById.set(record.id, record);
   const candidates = carRecordsToUpload([...localById.values()], cloud.records, deletedRecordIds, seen);
+  // Fase 53 — lançamento vivo de Finanças com origem vehicle:<id>
+  // sem registro do carro na conta nem neste aparelho: a subida
+  // do registro foi rejeitada (descrição vazia) depois de o
+  // lançamento já existir, e o gasto não contava na cota.
+  // Recupera o registro com o mesmo id/valor/data/status e sobe
+  // pelo mesmo caminho (Finanças não duplica: vehicle:<id>).
+  for (const recovered of carOrphanFinanceCarRecords(
+    personalFinanceTransactions, cloud.records, deletedRecordIds, [...localById.values()])) {
+    candidates.push(recovered);
+  }
   let uploaded = 0;
   let failed = 0;
   for (const record of candidates) {
@@ -13339,10 +13500,10 @@ async function uploadLocalCarRecords(ownerId, cloud) {
         && personalFinanceTransactions.some((item) => item.id === record.financeTransactionId)
         ? record.financeTransactionId : null;
       await window.supabaseApp.upsertVehicleRecord({
-        id: record.id, ownerId, vehicleId: carData.vehicle.id, type: record.type,
-        expenseCategory: record.expenseCategory || carRecordLabel(record.type),
-        description: record.description || null, amountCents: record.amountCents,
-        date: record.date, status: record.status, financeTransactionId: knownFinanceId
+        id: record.id, ownerId, vehicleId: carData.vehicle.id, type: carRecordCloudType(record),
+        expenseCategory: carRecordCloudCategory(record),
+        description: carRecordCloudDescription(record), amountCents: record.amountCents,
+        date: record.date, status: carRecordCloudStatus(record), financeTransactionId: knownFinanceId
       });
       if (record.sentToFinance || record.financeTransactionId) {
         // Lançamento em Finanças pelo caminho idempotente de
@@ -13350,10 +13511,10 @@ async function uploadLocalCarRecords(ownerId, cloud) {
         // existe, nunca duplica. Depois religa o registro a ele.
         await syncCarRecordFinance(record, true);
         await window.supabaseApp.upsertVehicleRecord({
-          id: record.id, ownerId, vehicleId: carData.vehicle.id, type: record.type,
-          expenseCategory: record.expenseCategory || carRecordLabel(record.type),
-          description: record.description || null, amountCents: record.amountCents,
-          date: record.date, status: record.status,
+          id: record.id, ownerId, vehicleId: carData.vehicle.id, type: carRecordCloudType(record),
+          expenseCategory: carRecordCloudCategory(record),
+          description: carRecordCloudDescription(record), amountCents: record.amountCents,
+          date: record.date, status: carRecordCloudStatus(record),
           financeTransactionId: record.financeTransactionId || null
         });
       }
@@ -13365,6 +13526,13 @@ async function uploadLocalCarRecords(ownerId, cloud) {
       console.error("Não foi possível subir um registro do carro.", error);
       record.syncPending = true;
       record.syncPendingVersion = CAR_RECORD_SYNC_VERSION;
+      // Fase 53 — quem falhou ao subir continua visível e
+      // contando na cota neste aparelho, mesmo se veio da cópia
+      // de visitante ou foi recuperado de Finanças: nada some
+      // da tela por uma falha de sincronização.
+      if (!carData.records.some((item) => item.id === record.id)) {
+        carData.records.push(record);
+      }
       failed += 1;
     }
   }
@@ -13425,9 +13593,12 @@ async function setCarUser(user) {
   }
 }
 
-// Mostra a conta como ela está, mantendo visível só o registro
-// deste aparelho cuja subida ainda falhou (pendente, sem túmulo):
-// ele não some da tela nem finge que já está na conta.
+// Mostra a conta como ela está, mantendo visível o registro
+// deste aparelho que ainda deve subir — pendente, em voo (ainda
+// sem marca) ou só local sem túmulo e nunca sincronizado: ele
+// não some da tela nem da cota, e não finge que já está na
+// conta. Excluído no outro aparelho (túmulo ou já sincronizado
+// que sumiu da conta) continua fora, sem ressuscitar (Fase 53).
 function applyCarCloudRecords(cloud) {
   const deletedRecordIds = new Set(cloud.deletedRecordIds || []);
   const recordsById = new Map(cloud.records.map((record) => [record.id, ({
@@ -13441,6 +13612,10 @@ function applyCarCloudRecords(cloud) {
     financeTransactionId: record.finance_transaction_id || null,
     sentToFinance: carRecordFinanceLinkIsActive(record)
   })]));
+  const seen = carCloudUserId ? loadCarSyncedIds(carCloudUserId) : new Set();
+  for (const record of carRecordsToUpload(carData.records, cloud.records, deletedRecordIds, seen)) {
+    recordsById.set(record.id, record);
+  }
   for (const record of carData.records) {
     if (record.syncPending === true && !deletedRecordIds.has(record.id)
       && !recordsById.has(record.id)) {
@@ -13629,7 +13804,13 @@ byId("car-record-form").addEventListener("submit", async (event) => {
     status: byId("car-record-status").value
   });
   if (!isEditing) carData.records.push(record);
+  // Fase 53 — nasce/editado pendente antes de qualquer espera e
+  // já conta na cota na tela: atualização concorrente não apaga
+  // o combustível recém-lançado enquanto ele ainda está subindo.
+  record.syncPending = true;
+  record.syncPendingVersion = CAR_RECORD_SYNC_VERSION;
   saveCarData();
+  renderCarSystem();
   // Desabilita o envio enquanto a sincronização está em voo: sem duplo
   // submit e sem uma segunda chamada criando outro lançamento financeiro.
   const submitButton = byId("car-record-submit");
@@ -13647,8 +13828,8 @@ byId("car-record-form").addEventListener("submit", async (event) => {
     try {
       const vehicleId = await ensureCarCloudVehicle();
       await window.supabaseApp.upsertVehicleRecord({
-        id: record.id, ownerId: cloudUser.id, vehicleId, type: record.type, expenseCategory: record.expenseCategory,
-        description: record.description, amountCents: record.amountCents, date: record.date, status: record.status,
+        id: record.id, ownerId: cloudUser.id, vehicleId, type: carRecordCloudType(record), expenseCategory: carRecordCloudCategory(record),
+        description: carRecordCloudDescription(record), amountCents: record.amountCents, date: record.date, status: carRecordCloudStatus(record),
         financeTransactionId: record.financeTransactionId
       });
       delete record.syncPending;

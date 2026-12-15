@@ -245,11 +245,26 @@
     async upsertVehicleRecord(values) {
       const supabase = await getClient();
       if (!supabase) throw new Error("Supabase não está configurado.");
+      // Fase 53 — vehicle_records.description continua NOT NULL
+      // na nuvem (a migração que a tornava opcional nunca foi
+      // aplicada lá): registro sem descrição (ex.: combustível
+      // lançado só com valor/categoria) era rejeitado na subida
+      // e o gasto não contava na cota do carro nos outros
+      // aparelhos. Sem descrição, vai a categoria — o mesmo
+      // texto que a tela já mostra no lugar da descrição vazia.
+      // Categoria/tipo/status também vão saneados para os
+      // checks da tabela, sem mudar valor nem data.
+      const category = (typeof values.expenseCategory === "string" && values.expenseCategory.trim()
+        ? values.expenseCategory.trim() : "Outros").slice(0, 40);
+      const description = (typeof values.description === "string" && values.description.trim()
+        ? values.description.trim() : category).slice(0, 120);
       const { data, error } = await supabase.from("vehicle_records").upsert({
-        id: values.id, owner_id: values.ownerId, vehicle_id: values.vehicleId, record_type: values.type,
-        expense_category: values.expenseCategory || "Outros", description: values.description || null,
+        id: values.id, owner_id: values.ownerId, vehicle_id: values.vehicleId,
+        record_type: ["maintenance", "insurance", "expense", "loan"].includes(values.type) ? values.type : "expense",
+        expense_category: category, description,
         amount_cents: values.amountCents, due_date: values.date,
-        status: values.status, finance_transaction_id: values.financeTransactionId || null
+        status: values.status === "paid" ? "paid" : "pending",
+        finance_transaction_id: values.financeTransactionId || null
       }, { onConflict: "id" }).select().single();
       if (error) throw error;
       return data;
