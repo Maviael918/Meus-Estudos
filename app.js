@@ -7366,7 +7366,10 @@ function showFinanceSavedAlert(message = "Salvo com sucesso!") {
 // Nada aqui muda pontos, selos, finanças ou dados: só a forma como o app
 // responde a cada ação, em qualquer dispositivo.
 const FEEDBACK_SOUND_STORAGE_KEY = "meus-estudos-sons-v1";
-const FEEDBACK_SOUND_VOLUME = 0.14;
+// Fase 59 — pedido dele (2026-12-16): alertas e conquistas estavam com
+// som baixo (ganho mestre era 0,14). Agora bem alto, perto do máximo,
+// com compressor/limitador na saída para não clipar nem distorcer feio.
+const FEEDBACK_SOUND_VOLUME = 0.95;
 const FEEDBACK_SOUND_SEQUENCES = {
   // Fase 24 — toque curto ao tocar em um ícone 3D do Tribunal.
   tap: [
@@ -7526,8 +7529,23 @@ function playFeedbackSound(name) {
   try {
     const master = context.createGain();
     master.gain.value = FEEDBACK_SOUND_VOLUME;
-    master.connect(context.destination);
-    const startAt = context.currentTime + 0.01;
+    // Fase 59 — limitador: segura os picos das notas sobrepostas para o
+    // volume bem alto não clipar/distorcer no alto-falante do iPhone.
+    if (typeof context.createDynamicsCompressor === "function") {
+      const limiter = context.createDynamicsCompressor();
+      limiter.threshold.value = -12;
+      limiter.knee.value = 12;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.18;
+      master.connect(limiter);
+      limiter.connect(context.destination);
+    } else {
+      master.connect(context.destination);
+    }
+    // Se o iOS suspendeu o contexto (interrupção/ligação), dá uma folga
+    // para o resume() do gesto valer antes da primeira nota.
+    const startAt = context.currentTime + (context.state === "suspended" ? 0.08 : 0.01);
     for (const note of sequence) {
       const noteStart = startAt + note.delay;
       if (note.kind === "noise") {
@@ -8615,7 +8633,7 @@ const CELEBRATION_FIREWORKS_COLORS = ["#d4af37", "#f0c75e", "#ffffff", "#e8c96a"
 // dele), com compressor para não estourar/clipar feio. Respeita o
 // liga/desliga de sons; o AudioContext já é destravado no primeiro toque
 // (pointerdown) e a conclusão da missão vem de um toque em responder.
-const CELEBRATION_FIREWORKS_SOUND_VOLUME = 0.95;
+const CELEBRATION_FIREWORKS_SOUND_VOLUME = 1;
 const CELEBRATION_FIREWORKS_SOUND_BURSTS = [0.05, 0.55, 1.05, 1.6, 2.15, 2.75, 3.35, 4, 4.55];
 let celebrationFireworksSoundActive = null;
 function celebrationFireworksSoundPlan() {
@@ -8637,9 +8655,9 @@ function playCelebrationFireworksSound() {
   if (!context) return false;
   try {
     const compressor = context.createDynamicsCompressor();
-    compressor.threshold.value = -14;
+    compressor.threshold.value = -10;
     compressor.knee.value = 18;
-    compressor.ratio.value = 12;
+    compressor.ratio.value = 20;
     compressor.attack.value = 0.003;
     compressor.release.value = 0.25;
     const master = context.createGain();
@@ -8672,7 +8690,7 @@ function playCelebrationFireworksSound() {
       bodyFilter.frequency.exponentialRampToValueAtTime(160, at + 0.6);
       const bodyGain = context.createGain();
       bodyGain.gain.setValueAtTime(0, at);
-      bodyGain.gain.linearRampToValueAtTime(0.9, at + 0.02);
+      bodyGain.gain.linearRampToValueAtTime(1, at + 0.02);
       bodyGain.gain.exponentialRampToValueAtTime(0.001, at + 0.65);
       body.connect(bodyFilter); bodyFilter.connect(bodyGain); bodyGain.connect(master);
       body.start(at, Math.random() * 0.4); body.stop(at + 0.7);
@@ -8686,7 +8704,7 @@ function playCelebrationFireworksSound() {
         popFilter.type = "highpass";
         popFilter.frequency.value = 2400;
         const popGain = context.createGain();
-        popGain.gain.setValueAtTime(0.32, popAt);
+        popGain.gain.setValueAtTime(0.65, popAt);
         popGain.gain.exponentialRampToValueAtTime(0.001, popAt + 0.055);
         pop.connect(popFilter); popFilter.connect(popGain); popGain.connect(master);
         pop.start(popAt, Math.random() * 0.8); pop.stop(popAt + 0.08);
@@ -14498,8 +14516,10 @@ byId("sound-toggle").addEventListener("click", () => {
   if (enabled) playFeedbackSound("tap");
 });
 // iOS/Safari só permite áudio depois de um gesto do usuário: cria (ou retoma)
-// o AudioContext na primeira interação, para o primeiro som não se perder.
-["pointerdown", "keydown"].forEach((eventName) => window.addEventListener(eventName, () => { if (feedbackSoundOn) getFeedbackAudioContext(); }, { once: true }));
+// o AudioContext em toda interação (Fase 59: sem { once: true }, porque o
+// iOS pode suspender o contexto depois de interrupções e o som sairia
+// baixo ou nem sairia), para nenhum alerta/conquista se perder.
+["pointerdown", "touchend", "keydown"].forEach((eventName) => window.addEventListener(eventName, () => { if (feedbackSoundOn) getFeedbackAudioContext(); }));
 startBrasiliaClock();
 setupAppInstallation();
 registerAppServiceWorker();

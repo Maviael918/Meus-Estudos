@@ -256,6 +256,6 @@ describe("Fase 57 — botão nas telas (questão e flashcard)", () => {
   });
 
   it("service worker sobe para v39 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v40");
+    expect(sw).toContain("meus-estudos-v41");
   });
 });
