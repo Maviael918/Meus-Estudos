@@ -158,6 +158,10 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
   line-height: 1.5;
   text-align: left;
   color: #5c4a12;
+  /* Fase 61: a montagem da regra de 3 vem em linhas (tabelinha e
+     passos numerados) — preservar as quebras, sem rolar de lado. */
+  white-space: pre-line;
+  overflow-wrap: break-word;
 }
 
 

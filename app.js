@@ -286,6 +286,64 @@ const STUDY_HINT_BY_TOPIC = {
   "gestao de materiais": "Pense no caminho do material: comprar, receber, guardar, distribuir e inventariar. Estoque demais prende dinheiro; estoque de menos para o serviço — o ponto de pedido equilibra os dois.",
   "gestao de pessoas": "Gestão de pessoas cuida de recrutar, treinar, avaliar e motivar. Separe o que é tarefa do cargo, o que é comportamento da pessoa e o que é clima da equipe."
 };
+// Fase 61 — pedido dele em 2026-12-16: "colocar nas opções de ajuda
+// para ensinar a montar a regra de 3, estou tendo dificuldade nisso".
+// Quando a questão é de Matemática/Raciocínio Lógico e envolve
+// proporção (porcentagem, razão, escala, velocidade/tempo,
+// trabalho/tempo, regra de três direta ou inversa), a dica vira um
+// passo a passo visual de MONTAGEM: tabelinha das grandezas, decidir
+// direta x inversa, multiplicar cruzado e isolar o x. A estrutura é
+// genérica (sem os números da questão e sem fazer a conta), então não
+// revela resultado nem letra — e ainda passa pela trava anti-gabarito.
+function studyHintRuleOfThreeKind(question) {
+  const subject = studyHintNormalizeText(question?.subject);
+  if (subject !== "matematica" && subject !== "raciocinio logico") return null;
+  const text = studyHintNormalizeText(`${question?.topic || ""} ${question?.question || ""}`);
+  if (/\b(porcentagem|percentual|desconto|acrescimo|juros)\b|%/.test(text)) {
+    return { a: "Porcentagem (%)", b: "Valor", relation: "direta", note: "Na porcentagem, a primeira linha é sempre 100% = valor total. A segunda linha é a porcentagem pedida = x." };
+  }
+  if (/\b(escala|mapa|planta baixa|maquete)\b/.test(text)) {
+    return { a: "No desenho/mapa", b: "Na vida real", relation: "direta", note: "Confira as unidades antes: cm no desenho costuma virar m ou km na vida real — converta para a mesma unidade." };
+  }
+  if (/\b(velocidade|km h|quilometros por hora)\b/.test(text) || (/\b(distancia|viagem|percurso)\b/.test(text) && /\b(tempo|hora|horas|minuto|minutos)\b/.test(text))) {
+    return { a: "Velocidade", b: "Tempo", relation: "inversa", note: "Para a mesma distância: quanto maior a velocidade, menor o tempo. Por isso ela é inversa." };
+  }
+  if (/\b(operarios?|trabalhadores?|pedreiros?|maquinas?|torneiras?|funcionarios?)\b/.test(text)
+    || (/\b(obra|servico|trabalho|tarefa)\b/.test(text) && /\b(dias?|horas?|tempo)\b/.test(text))) {
+    return { a: "Pessoas/máquinas", b: "Tempo", relation: "inversa", note: "Para o mesmo serviço: mais pessoas/máquinas trabalhando, menos tempo leva. Por isso ela é inversa." };
+  }
+  if (/\b(regra de tres|proporcional|proporcao|razao)\b/.test(text)) {
+    return { a: "Grandeza 1", b: "Grandeza 2", relation: "decidir", note: "" };
+  }
+  if (/\b(cada|por unidade|por litro|por quilo|por kg|por metro|por pacote|por caixa)\b/.test(text)
+    || (/\b(quantidade|quantidades)\b/.test(text) && /\b(preco|valor|custa|custam)\b/.test(text))) {
+    return { a: "Quantidade", b: "Preço/valor", relation: "direta", note: "Quantidade e preço crescem juntos: dobrou a quantidade, dobrou o preço." };
+  }
+  return null;
+}
+function studyHintRuleOfThreeText(question) {
+  const kind = studyHintRuleOfThreeKind(question);
+  if (!kind) return "";
+  const relationStep = kind.relation === "inversa"
+    ? "3) Esta é INVERSA: uma grandeza aumenta e a outra diminui. Antes de multiplicar, inverta UMA das colunas (troque os dois valores dela de linha)."
+    : kind.relation === "direta"
+      ? "3) Esta é DIRETA: as duas grandezas aumentam juntas. Não inverta nada — monte do jeito que está."
+      : "3) Decida: se a Grandeza 1 aumenta, a Grandeza 2 aumenta junto (DIRETA, não inverte nada) ou diminui (INVERSA, inverta UMA das colunas antes de multiplicar)?";
+  const lines = [
+    "🧮 Vamos montar a regra de 3, passo a passo:",
+    `1) Ache as 2 grandezas da questão: ${kind.a} e ${kind.b}.`,
+    "2) Monte a tabelinha — mesma grandeza sempre na mesma coluna, e o que você procura vira x:",
+    `${kind.a}  |  ${kind.b}`,
+    "valor conhecido  |  valor conhecido",
+    "outro valor  |  x",
+    relationStep,
+    "4) Multiplique cruzado: o x vezes o número em diagonal com ele é igual à multiplicação dos outros dois números.",
+    "5) Isole o x: x = (multiplicação dos dois números em diagonal) ÷ (número que sobrou). Faça a conta com calma — o resultado é a sua resposta.",
+    "6) Confira: o resultado faz sentido? Se a grandeza aumentou, a resposta tinha que aumentar (direta) ou diminuir (inversa)?"
+  ];
+  if (kind.note) lines.splice(6, 0, `👉 ${kind.note}`);
+  return lines.join("\n");
+}
 // Caminho conforme o tipo de pedido do enunciado (sem olhar alternativas).
 function studyHintPathText(question) {
   const prompt = studyHintNormalizeText(question?.question);
@@ -338,7 +396,12 @@ function studyHintText(question) {
     || STUDY_HINT_BY_TOPIC[studyHintNormalizeText(question.subject)]
     || "";
   const path = studyHintPathText(question);
+  // Fase 61: questão de proporção ganha a montagem da regra de 3 como
+  // dica principal; se ela esbarrar na trava anti-gabarito, cai para as
+  // orientações de sempre, na mesma ordem da Fase 57.
+  const ruleOfThree = studyHintRuleOfThreeText(question);
   const candidates = [
+    ruleOfThree,
     topicHint ? `${topicHint} ${path}` : path,
     topicHint || path,
     path,
