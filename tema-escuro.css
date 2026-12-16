@@ -1809,6 +1809,7 @@ a {
 .tribunal-law-book-badge.is-proposta { background: rgb(49 85 156 / 35%); border-color: #7ea6e0; color: #c3d7f7; }
 .tribunal-law-book-badge.is-manutencao { background: rgb(212 175 55 / 14%); border-color: var(--tema-ouro-escuro); color: var(--tema-ouro-claro); }
 .tribunal-law-book-badge.is-canetada { background: rgb(212 175 55 / 28%); border-color: var(--tema-ouro); color: var(--tema-ouro-claro); }
+.tribunal-law-book-badge.is-extincao { background: rgb(179 38 30 / 25%); border-color: #e57373; color: #ffcdd2; }
 .tribunal-law-book-badge.is-expirada,
 .tribunal-law-book-badge.is-futura { background: rgb(255 255 255 / 8%); border-color: var(--tema-linha); color: var(--tema-texto-suave); }
 .tribunal-law-book-page { border-color: var(--tema-ouro-escuro); background: var(--tema-cartao-2); }

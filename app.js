@@ -1293,6 +1293,19 @@ function tribunalLawWrittenLines(law, kind) {
   if (!law || typeof law !== "object") return [];
   const clean = (value) => (typeof value === "string" ? value.trim() : "");
   const lines = [];
+  if (kind === "extincao") {
+    const request = typeof tribunalLawExtinctionOpen === "function" ? tribunalLawExtinctionOpen(law) : null;
+    if (request) {
+      lines.push(`Motivo da extinção que o Presidente Maviael escreveu: "${clean(request.reason) || "sem motivo escrito"}"`);
+      lines.push("A lei continua em vigor durante a votação. Se a maioria dos 3 poderes aprovar, ela fica extinta e some do livrinho e dos históricos; se rejeitar, continua como estava.");
+    }
+    lines.push(`Descrição: ${clean(law.descricao) || "sem descrição ainda"}`);
+    const articles = Array.isArray(law.articles) ? law.articles.filter((article) => article && clean(article.text)) : [];
+    for (const article of articles) lines.push(`Art. ${article.number}º — ${clean(article.text)}`);
+    lines.push(`Validade: ${clean(law.validade) || "não definida ainda"}`);
+    lines.push(`Punição se descumprir: ${clean(law.punicao) || "não definida ainda"}`);
+    return lines;
+  }
   if (kind === "canetada") {
     const decree = typeof tribunalPresidentDecreeOpen === "function" ? tribunalPresidentDecreeOpen(law) : null;
     if (decree) {
@@ -4427,6 +4440,8 @@ function tribunalDefaultLaws() {
     reviewRequests: [],
     // Fase 52 — canetadas do Presidente Maviael nesta lei.
     presidentDecrees: [],
+    // Fase 64 — pedidos de extinção por canetada do Presidente.
+    extinctionRequests: [],
     // Lei anterior aos 3 poderes: vale como está, sem bloquear nada.
     powers: null
   }];
@@ -4453,6 +4468,7 @@ function tribunalLawStatus(law, today) {
   if (!law || typeof law !== "object" || typeof today !== "string") return "expirada";
   // Fase 30 — uma lei proposta ainda não está em vigor: ela só vale
   // depois dos 3 poderes aprovarem em 3 dias.
+  if (law.status === "extinta") return "extinta";
   if (law.status === "proposta") return "proposta";
   if (today < law.startDate) return "futura";
   if (today > law.endDate) return "expirada";
@@ -4726,7 +4742,7 @@ function tribunalCreateLaw(laws, input, today) {
     number: tribunalNextLawNumber(existing),
     title, text, reason, descricao, validade, punicao, startDate, endDate, status: "proposta", pendingChange: null,
     articles, linkedLawIds, stance, quotaDosesPerMonth, emManutencao, powers: null,
-    reviewRequests: [], presidentDecrees: [],
+    reviewRequests: [], presidentDecrees: [], extinctionRequests: [],
     approval: { proposedAt, votes: {}, effectiveDate: "" }, history: []
   };
   return { ok: true, law };
@@ -4942,6 +4958,12 @@ function tribunalLawVoteTally(votes) {
 }
 // Fase 33 — como o voto de um poder aparece na tela e no modal.
 function tribunalLawVoteLabel(decision, kind) {
+  if (kind === "extincao") {
+    if (decision === "extinguir") return "votou extinguir a lei";
+    if (decision === "manter") return "votou manter a lei";
+    if (decision === "abstencao") return "absteve-se";
+    return decision;
+  }
   if (kind === "canetada") {
     if (decision === "manter") return "votou manter a canetada";
     if (decision === "derrubar") return "votou derrubar a canetada";
@@ -4968,8 +4990,8 @@ function tribunalLawVoteLabel(decision, kind) {
 // tribunalLawScoreboardElement.
 function tribunalLawScoreboard(votes, kind) {
   const cast = votes && typeof votes === "object" ? votes : {};
-  const favorDecision = kind === "revisao" || kind === "canetada" ? "manter" : "aprovado";
-  const againstDecision = kind === "revisao" ? "abrir-correcao" : kind === "canetada" ? "derrubar" : "reprovado";
+  const favorDecision = kind === "extincao" ? "extinguir" : kind === "revisao" || kind === "canetada" ? "manter" : "aprovado";
+  const againstDecision = kind === "extincao" ? "manter" : kind === "revisao" ? "abrir-correcao" : kind === "canetada" ? "derrubar" : "reprovado";
   let favor = 0, against = 0, abstencao = 0, aguardando = 0;
   const chips = TRIBUNAL_LAW_POWER_ORDER.map((powerId) => {
     const vote = cast[powerId];
@@ -5131,6 +5153,7 @@ function tribunalRequestLawChange(law, patch, now, reason, today) {
   // Fase 52 — canetada aguardando revisão da corte trava os outros
   // caminhos de alteração até a corte decidir.
   if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) return null;
+  if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) return null;
   const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
   const requestDate = tribunalIsValidDate(today) ? today : requestedAt.slice(0, 10);
   const lock = tribunalLawChangeLock(law, requestDate);
@@ -5181,6 +5204,7 @@ function tribunalRequestLawReview(law, reason, now) {
   if (law.status !== "ativa") return null;
   if (law.pendingChange) return null;
   if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) return null;
+  if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) return null;
   if (tribunalLawReviewOpen(law)) return null;
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
   if (!cleanReason) return null;
@@ -5299,6 +5323,7 @@ function tribunalPresidentDecree(law, patch, reason, now, today) {
   if (law.pendingChange) return { ok: false, error: "correcao-em-andamento" };
   if (tribunalLawReviewOpen(law)) return { ok: false, error: "revisao-em-andamento" };
   if (tribunalPresidentDecreeOpen(law)) return { ok: false, error: "canetada-em-revisao" };
+  if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) return { ok: false, error: "extincao-em-andamento" };
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
   if (!cleanReason) return { ok: false, error: "motivo-vazio" };
   const cleanPatch = tribunalPresidentCleanPatch(patch);
@@ -5365,6 +5390,100 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
   history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `Canetada do Presidente mantida pela corte (${score}${outcome === "mantida-empate" ? " — empate, sem maioria para derrubar" : ""}). Motivo da canetada: "${decree.reason}"`, appliedAt: decidedAt, patch: decree.patch, votes, effectiveDate: date, outcome: "aprovado", decidedAt });
   return { ok: true, outcome, law: { ...law, presidentDecrees: next, history } };
 }
+
+// Fase 64 — extinção da lei por canetada do Presidente (pedido dele
+// em 2026-12-16: "deixar a lei extinta pela canetada do presidente...
+// ela tem 3 dias pra ser extinta se aprovada e não pode haver
+// trâmite julgado com essa lei"). Diferente da canetada comum, a
+// extinção NÃO vale na hora: o Presidente escreve o motivo e os 3
+// poderes votam extinguir ou manter, um por dia em dias distintos,
+// cada um lendo o motivo e dando sua versão; maioria decide e
+// abstenção é permitida. Durante a votação a lei continua em vigor,
+// com selo de extinção aguardando votação. Se a maioria aprovar, a
+// lei fica EXTINTA: sai do livrinho e não aparece mais nos
+// históricos (o registro fica guardado no JSON, filtrado das telas
+// por tribunalVisibleLaws — nada é apagado do servidor). Se a
+// maioria rejeitar ou empatar, a lei continua como estava. Lei com
+// trâmite julgado (caso já julgado, acusação julgada ou condenação
+// ligada a ela) NÃO pode ser extinta.
+function tribunalLawExtinctionOpen(law) {
+  const list = law && Array.isArray(law.extinctionRequests) ? law.extinctionRequests : [];
+  return list.find((entry) => entry && entry.status === "aguardando") || null;
+}
+function tribunalVisibleLaws(laws) {
+  return (Array.isArray(laws) ? laws : []).filter((law) => law && typeof law === "object" && law.status !== "extinta");
+}
+function tribunalLawHasJudgedCase(law, cases, accusations) {
+  if (!law || typeof law !== "object" || !law.id) return false;
+  const caseList = Array.isArray(cases) ? cases : [];
+  for (const entry of caseList) {
+    if (!entry || typeof entry !== "object") continue;
+    if (entry.condenacao && entry.condenacao.lawId === law.id) return true;
+    if (entry.lawId === law.id && ["permitido", "negado", "condicoes"].includes(entry.verdict)) return true;
+  }
+  const judgedCaseIds = new Set(caseList.filter((entry) => entry && ["permitido", "negado", "condicoes"].includes(entry.verdict)).map((entry) => entry.id));
+  for (const entry of Array.isArray(accusations) ? accusations : []) {
+    if (entry && entry.lawId === law.id && entry.caseId && judgedCaseIds.has(entry.caseId)) return true;
+  }
+  return false;
+}
+function tribunalRequestLawExtinction(law, reason, now, context) {
+  if (!law || typeof law !== "object") return { ok: false, error: "lei-invalida" };
+  if (law.status !== "ativa") return { ok: false, error: "lei-nao-em-vigor" };
+  const ctx = context && typeof context === "object" ? context : {};
+  if (tribunalLawHasJudgedCase(law, ctx.cases, ctx.accusations)) return { ok: false, error: "tramite-julgado" };
+  if (law.pendingChange) return { ok: false, error: "correcao-em-andamento" };
+  if (tribunalLawReviewOpen(law)) return { ok: false, error: "revisao-em-andamento" };
+  if (tribunalPresidentDecreeOpen(law)) return { ok: false, error: "canetada-em-revisao" };
+  if (tribunalLawExtinctionOpen(law)) return { ok: false, error: "extincao-em-andamento" };
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  if (!cleanReason) return { ok: false, error: "motivo-vazio" };
+  const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const request = {
+    id: `extincao-${tribunalUid()}`, reason: cleanReason, requestedAt,
+    requestedBy: "Presidente Maviael", status: "aguardando",
+    votes: {}, decidedAt: "", outcome: ""
+  };
+  const list = Array.isArray(law.extinctionRequests) ? [...law.extinctionRequests, request] : [request];
+  return { ok: true, outcome: "aguardando", request, law: { ...law, extinctionRequests: list } };
+}
+function tribunalVoteLawExtinction(law, requestId, powerId, decision, reason, date) {
+  if (!law || typeof law !== "object" || typeof requestId !== "string") return { ok: false, error: "extincao-invalida" };
+  const list = Array.isArray(law.extinctionRequests) ? law.extinctionRequests : [];
+  const index = list.findIndex((entry) => entry && entry.id === requestId);
+  if (index < 0) return { ok: false, error: "extincao-invalida" };
+  const request = list[index];
+  if (request.status !== "aguardando") return { ok: false, error: "extincao-ja-decidida" };
+  const proposalDate = typeof request.requestedAt === "string" ? request.requestedAt.slice(0, 10) : "";
+  const voted = tribunalLawVote(request.votes, powerId, decision, reason, date, proposalDate, ["extinguir", "manter", "abstencao"]);
+  if (!voted.ok) return voted;
+  const votes = voted.votes;
+  let extinguir = 0, manter = 0, abstencao = 0, total = 0;
+  for (const id of TRIBUNAL_LAW_POWER_ORDER) {
+    const vote = votes[id];
+    if (!vote) continue;
+    total += 1;
+    if (vote.decision === "extinguir") extinguir += 1;
+    else if (vote.decision === "manter") manter += 1;
+    else if (vote.decision === "abstencao") abstencao += 1;
+  }
+  const next = [...list];
+  if (total < TRIBUNAL_LAW_POWER_ORDER.length) {
+    next[index] = { ...request, votes };
+    return { ok: true, outcome: "aguardando", law: { ...law, extinctionRequests: next } };
+  }
+  const decidedAt = new Date(`${date}T12:00:00Z`).toISOString();
+  const score = `${extinguir} a ${manter}${abstencao ? `, ${abstencao} ${abstencao === 1 ? "abstenção" : "abstenções"}` : ""}`;
+  if (extinguir > manter) {
+    next[index] = { ...request, votes, status: "extinta", outcome: "extinta", decidedAt };
+    return { ok: true, outcome: "extinta", law: { ...law, status: "extinta", extinctionRequests: next } };
+  }
+  const outcome = manter > extinguir ? "rejeitada" : "empatada";
+  next[index] = { ...request, votes, status: outcome, outcome, decidedAt };
+  const history = Array.isArray(law.history) ? [...law.history] : [];
+  history.push({ kind: "extincao", requestedAt: request.requestedAt, requestedBy: "Presidente Maviael", reason: outcome === "empatada" ? `Extinção empatada (${score}) — a lei continua em vigor. Motivo da extinção: "${request.reason}"` : `Extinção rejeitada pela corte (${score}) — a lei continua em vigor. Motivo da extinção: "${request.reason}"`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: outcome === "empatada" ? "empatado" : "reprovado", decidedAt });
+  return { ok: true, outcome, law: { ...law, extinctionRequests: next, history } };
+}
 // Fase 56 — livrinho de leis (pedido dele em 2026-12-15: "lei abaixo
 // de lei, está muito poluído — queria que organizasse isso tipo um
 // livrinho, menos bagunça, mais intuitivo"). O índice mostra só o
@@ -5374,6 +5493,9 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
 // voto, trava, canetada ou dado muda. Funções puras para os testes.
 function tribunalLawBookBadge(law, today) {
   if (!law || typeof law !== "object") return { key: "expirada", label: "Vencida" };
+  if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) {
+    return { key: "extincao", label: "🖊️ Extinção aguardando votação — lei ainda em vigor" };
+  }
   if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) {
     return { key: "canetada", label: "👑 Canetada aguardando revisão" };
   }
@@ -5388,6 +5510,9 @@ function tribunalLawBookBadge(law, today) {
 // Campo vazio continua "sem descrição ainda": nada é inventado.
 function tribunalLawBookShortLine(law, today) {
   if (!law || typeof law !== "object") return "";
+  if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) {
+    return "Extinção em votação — um poder por dia; a lei continua em vigor até a maioria decidir.";
+  }
   if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) {
     return "Vale na hora — a corte vota manter ou derrubar.";
   }
@@ -5411,8 +5536,8 @@ function tribunalLawBookShortLine(law, today) {
 // Função pura, sem tocar na tela: a tela é montada por
 // openTribunalLawModal, que usa estes dados.
 function tribunalLawModalData(law, laws, accusations, today, cases) {
-  if (!law || typeof law !== "object") return null;
-  const all = Array.isArray(laws) ? laws : [];
+  if (!law || typeof law !== "object" || law.status === "extinta") return null;
+  const all = (Array.isArray(laws) ? laws : []).filter((entry) => entry && entry.status !== "extinta");
   const linked = (Array.isArray(law.linkedLawIds) ? law.linkedLawIds : []).map((id) => {
     const found = all.find((entry) => entry && entry.id === id);
     return found ? { id: found.id, title: found.title, number: found.number } : null;
@@ -5444,6 +5569,7 @@ function tribunalLawModalData(law, laws, accusations, today, cases) {
     presidentDecrees: (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, effectiveDate: entry.effectiveDate, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {}, lines: typeof tribunalPresidentDecreeLines === "function" ? tribunalPresidentDecreeLines(entry) : [] })),
     accusations: (Array.isArray(accusations) ? accusations : []).filter((entry) => entry && entry.lawId === law.id).map((entry) => ({ id: entry.id, date: entry.date, what: entry.what, outcome: entry.outcome, measureTitle: entry.measureTitle, dueDate: entry.dueDate })),
     reviewRequests: (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
+    extinctionRequests: (Array.isArray(law.extinctionRequests) ? law.extinctionRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     // Fase 43 — selo de manutenção e as condenações pronunciadas com
     // base nesta lei (a pena que saiu da punição escrita nela).
     emManutencao: law.emManutencao === true,
@@ -6435,9 +6561,9 @@ function normalizeTribunalData(value) {
     // Fase 43 — selo "em manutenção" (incompleta, mas em vigor) e a
     // marca de que os artigos dos níveis de embriaguez já entraram.
     emManutencao: item.emManutencao === true, niveisEmbriaguez: item.niveisEmbriaguez === true,
-    startDate: item.startDate, endDate: item.endDate, status: ["ativa", "expirada", "proposta"].includes(item.status) ? item.status : "ativa",
+    startDate: item.startDate, endDate: item.endDate, status: ["ativa", "expirada", "proposta", "extinta"].includes(item.status) ? item.status : "ativa",
     pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt, reason: cleanText(item.pendingChange.reason, 280), requestedBy: typeof item.pendingChange.requestedBy === "string" ? item.pendingChange.requestedBy.slice(0, 80) : "você", votes: cleanLawVotes(item.pendingChange.votes) } : null,
-    history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ kind: entry.kind === "canetada" ? "canetada" : "", requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: entry.kind === "canetada" ? cleanPresidentVotes(entry.votes) : cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado", "empatado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
+    history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ kind: entry.kind === "canetada" ? "canetada" : entry.kind === "extincao" ? "extincao" : "", requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: entry.kind === "canetada" ? cleanPresidentVotes(entry.votes) : entry.kind === "extincao" ? cleanExtinctionVotes(entry.votes) : cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado", "empatado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
     // Fase 30 — artigos, ligação entre leis, postura, os 3 poderes e a
     // aprovação em 3 dias. Lei antiga não tem esses campos: vira 1
     // artigo com o texto da lei, sem ligação, e os poderes ficam null
@@ -6461,7 +6587,11 @@ function normalizeTribunalData(value) {
     // versão anterior, versão da canetada, votos da revisão da corte
     // e resultado. Viajam na mesma chave e na mesma tabela
     // tribunal_sync, sem migração. Lei antiga não tem: fica vazia.
-    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : []
+    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
+    // Fase 64 — extinção por canetada: pedido, votos e resultado.
+    // Lei extinta continua guardada (status "extinta") e filtrada
+    // das telas; viaja na mesma tribunal_sync, sem migração.
+    extinctionRequests: Array.isArray(item.extinctionRequests) ? item.extinctionRequests.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", status: ["aguardando", "extinta", "rejeitada", "empatada"].includes(entry.status) ? entry.status : "aguardando", votes: cleanExtinctionVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["extinta", "rejeitada", "empatada"].includes(entry.outcome) ? entry.outcome : "" })) : []
   })) : [];
   // Fase 41 — preenchimento inicial da Lei Seca (o que ele ditou em
   // 2026-12-12 e autorizou alterar diretamente): se a lei do álcool
@@ -6536,6 +6666,18 @@ function normalizeTribunalData(value) {
     for (const power of TRIBUNAL_LAW_POWERS) {
       const vote = safe[power.id];
       if (vote && typeof vote === "object" && (vote.decision === "manter" || vote.decision === "derrubar" || vote.decision === "abstencao")) {
+        clean[power.id] = { decision: vote.decision, reason: cleanText(vote.reason, 280), date: isDate(vote.date) ? vote.date : "" };
+      }
+    }
+    return clean;
+  }
+  // Fase 64 — votos da extinção (extinguir, manter ou abster-se).
+  function cleanExtinctionVotes(votes) {
+    const safe = votes && typeof votes === "object" ? votes : {};
+    const clean = {};
+    for (const power of TRIBUNAL_LAW_POWERS) {
+      const vote = safe[power.id];
+      if (vote && typeof vote === "object" && (vote.decision === "extinguir" || vote.decision === "manter" || vote.decision === "abstencao")) {
         clean[power.id] = { decision: vote.decision, reason: cleanText(vote.reason, 280), date: isDate(vote.date) ? vote.date : "" };
       }
     }
@@ -7175,7 +7317,7 @@ function openTribunalLawModal(law) {
   const historyLines = data.history.map((entry) => {
     const outcome = entry.outcome === "aprovado" ? "aprovada" : entry.outcome === "reprovado" ? "reprovada" : entry.outcome === "empatado" ? "empatada" : entry.outcome;
     const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : entry.appliedAt ? tribunalFormatDate(entry.appliedAt.slice(0, 10)) : "";
-    const kind = entry.kind === "canetada" ? "Canetada do Presidente" : typeof entry.reason === "string" && entry.reason.indexOf("Lei criada") === 0 ? "Lei criada" : "Correção";
+    const kind = entry.kind === "extincao" ? "Extinção por canetada" : entry.kind === "canetada" ? "Canetada do Presidente" : typeof entry.reason === "string" && entry.reason.indexOf("Lei criada") === 0 ? "Lei criada" : "Correção";
     return `${kind} ${outcome}${when ? ` em ${when}` : ""}${entry.reason ? ` — "${entry.reason}"` : "."}`;
   });
   addSection("Histórico de correções", historyLines);
@@ -11520,13 +11662,16 @@ function tribunalLawScoreboardElement(votes, kind) {
 function tribunalLawVoteBox(law, kind, today) {
   const openReview = kind === "revisao" ? tribunalLawReviewOpen(law) : null;
   const openDecree = kind === "canetada" ? tribunalPresidentDecreeOpen(law) : null;
+  const openExtinction = kind === "extincao" ? tribunalLawExtinctionOpen(law) : null;
   const votes = kind === "criacao"
     ? (law.approval && typeof law.approval === "object" ? law.approval.votes || {} : {})
     : kind === "revisao"
       ? (openReview ? openReview.votes || {} : {})
       : kind === "canetada"
         ? (openDecree ? openDecree.votes || {} : {})
-        : (law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {});
+        : kind === "extincao"
+          ? (openExtinction ? openExtinction.votes || {} : {})
+          : (law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {});
   const box = document.createElement("div");
   box.className = "tribunal-law-votes";
   // Fase 48 — cada poder lê o que ele escreveu antes de votar e dá a
@@ -11537,7 +11682,9 @@ function tribunalLawVoteBox(law, kind, today) {
   writtenBox.className = "tribunal-law-written";
   const writtenTitle = document.createElement("p");
   writtenTitle.className = "tribunal-law-written-title";
-  writtenTitle.textContent = kind === "canetada"
+  writtenTitle.textContent = kind === "extincao"
+    ? "🖊️ Extinção por canetada do Presidente Maviael — a corte lê antes de votar:"
+    : kind === "canetada"
     ? "👑 Canetada do Presidente Maviael — a corte lê antes de votar:"
     : kind === "correcao"
     ? "📜 O que você escreveu na correção — leia antes de votar:"
@@ -11571,7 +11718,9 @@ function tribunalLawVoteBox(law, kind, today) {
   form.className = "tribunal-report-box";
   const label = document.createElement("p");
   label.className = "tribunal-report-outcome-label";
-  label.textContent = kind === "canetada"
+  label.textContent = kind === "extincao"
+    ? `Dia ${day} — ${next.label} vota hoje: extinguir esta lei ou manter a lei em vigor?`
+    : kind === "canetada"
     ? `Dia ${day} — ${next.label} vota hoje: manter a canetada do Presidente ou derrubar e voltar à versão anterior?`
     : kind === "revisao"
     ? `Dia ${day} — ${next.label} vota hoje: manter a lei como está ou abrir uma correção?`
@@ -11580,7 +11729,9 @@ function tribunalLawVoteBox(law, kind, today) {
   decisionRow.className = "tribunal-report-outcomes";
   let decision = "";
   const decisionButtons = [];
-  const options = kind === "canetada"
+  const options = kind === "extincao"
+    ? [["extinguir", "Extinguir a lei"], ["manter", "Manter a lei"], ["abstencao", "Abster-se"]]
+    : kind === "canetada"
     ? [["manter", "Manter a canetada"], ["derrubar", "Derrubar"], ["abstencao", "Abster-se"]]
     : kind === "revisao"
     ? [["manter", "Manter"], ["abrir-correcao", "Abrir correção"], ["abstencao", "Abster-se"]]
@@ -11604,14 +11755,18 @@ function tribunalLawVoteBox(law, kind, today) {
   const reasonInput = document.createElement("textarea");
   reasonInput.maxLength = 280;
   reasonInput.rows = 2;
-  reasonInput.placeholder = kind === "canetada"
+  reasonInput.placeholder = kind === "extincao"
+    ? "Escreva a versão deste poder: por que extingue a lei, mantém ou se abstém."
+    : kind === "canetada"
     ? "Escreva a versão deste poder: por que mantém a canetada, derruba ou se abstém."
     : kind === "revisao"
     ? "Escreva por que este poder mantém a lei, abre correção ou se abstém."
     : "Escreva por que este poder aprova, reprova ou se abstém.";
   const note = document.createElement("p");
   note.className = "tribunal-report-note";
-  note.textContent = kind === "canetada"
+  note.textContent = kind === "extincao"
+    ? "A lei continua em vigor durante a votação. Um poder por dia, em 3 dias: se a maioria aprovar, a lei fica extinta e some do livrinho e dos históricos; se rejeitar ou empatar, continua como estava."
+    : kind === "canetada"
     ? "A canetada já está valendo. Um poder por dia: o próximo só vota amanhã. Se a maioria derrubar, a lei volta à versão anterior; empate mantém a canetada."
     : kind === "revisao"
     ? "Um poder por dia: o próximo poder só vota amanhã. Vale a maioria — se a maioria votar abrir correção, a lei entra na correção; empate mantém a lei."
@@ -11629,13 +11784,17 @@ function tribunalLawVoteBox(law, kind, today) {
         ? tribunalVoteLawReview(law, openReview ? openReview.id : "", nextPower, decision, reasonInput.value, today)
         : kind === "canetada"
           ? tribunalVotePresidentDecree(law, openDecree ? openDecree.id : "", nextPower, decision, reasonInput.value, today)
-          : tribunalApproveLawChange(law, nextPower, decision, reasonInput.value, today);
+          : kind === "extincao"
+            ? tribunalVoteLawExtinction(law, openExtinction ? openExtinction.id : "", nextPower, decision, reasonInput.value, today)
+            : tribunalApproveLawChange(law, nextPower, decision, reasonInput.value, today);
     if (!result.ok) {
       const messages = {
         "poder-fora-da-ordem": "Este poder não é o próximo a votar.",
-        "decisao-invalida": kind === "canetada" ? "Escolha manter a canetada, derrubar ou abster-se." : kind === "revisao" ? "Escolha manter, abrir correção ou abster-se." : "Escolha aprovar, reprovar ou abster-se.",
+        "decisao-invalida": kind === "extincao" ? "Escolha extinguir a lei, manter a lei ou abster-se." : kind === "canetada" ? "Escolha manter a canetada, derrubar ou abster-se." : kind === "revisao" ? "Escolha manter, abrir correção ou abster-se." : "Escolha aprovar, reprovar ou abster-se.",
         "canetada-invalida": "Não há canetada aguardando revisão nesta lei.",
         "canetada-ja-decidida": "Esta canetada já foi decidida pela corte.",
+        "extincao-invalida": "Não há extinção aguardando votação nesta lei.",
+        "extincao-ja-decidida": "Esta extinção já foi decidida pela corte.",
         "motivo-vazio": "Escreva o motivo do voto.",
         "mesmo-dia": "Cada poder vota em um dia: o próximo poder só vota amanhã.",
         "data-invalida": "A data de hoje não é válida.",
@@ -11659,9 +11818,16 @@ function tribunalLawVoteBox(law, kind, today) {
       return;
     }
     if (index >= 0 && result.law) tribunalData.laws[index] = result.law;
+    if (result.outcome === "extinta") tribunalOpenLawId = null;
     saveTribunalData();
     renderTribunal();
-    if (result.outcome === "mantida" && kind === "canetada") {
+    if (result.outcome === "extinta") {
+      showToast("A maioria aprovou: a lei foi extinta e saiu do livrinho e dos históricos.", "success");
+    } else if (result.outcome === "rejeitada" && kind === "extincao") {
+      showToast("A maioria rejeitou a extinção — a lei continua em vigor como estava.", "success");
+    } else if (result.outcome === "empatada" && kind === "extincao") {
+      showToast("Empate na extinção — a lei continua em vigor como estava.", "success");
+    } else if (result.outcome === "mantida" && kind === "canetada") {
       showToast("A corte manteve a canetada do Presidente — a alteração virou definitiva.", "success");
     } else if (result.outcome === "mantida-empate") {
       showToast("Empate na corte, sem maioria para derrubar — a canetada do Presidente continua valendo e virou definitiva.", "success");
@@ -11755,6 +11921,7 @@ function tribunalLawBookOrderActions(actions) {
   const order = [
     [".tribunal-accusation-toggle", true],
     [".tribunal-president-decree", false],
+    [".tribunal-law-extinction", false],
     [".tribunal-law-review-toggle", true],
     [".tribunal-law-edit-toggle", true],
     [".tribunal-law-modal-toggle", false],
@@ -11902,6 +12069,81 @@ function tribunalPresidentDecreeForm(law, today) {
   wrap.append(toggle, box);
   return wrap;
 }
+
+// Fase 64 — botão/formulário de extinção por canetada na página da
+// lei em vigor: motivo escrito obrigatório, votação dos 3 poderes
+// em 3 dias antes de valer. Lei com trâmite julgado mostra o botão
+// bloqueado com o aviso; com outra votação em andamento, o aviso
+// explica que espera a corte decidir.
+function tribunalLawExtinctionForm(law, today) {
+  const wrap = document.createElement("div");
+  wrap.className = "tribunal-law-extinction";
+  const toggle = document.createElement("button");
+  toggle.className = "subtle-button tribunal-law-extinction-toggle";
+  toggle.type = "button";
+  toggle.textContent = "🖊️ Extinguir lei por canetada";
+  const judged = tribunalLawHasJudgedCase(law, tribunalData.cases, tribunalData.accusations);
+  const busy = Boolean(law.pendingChange) || Boolean(tribunalLawReviewOpen(law))
+    || Boolean(tribunalPresidentDecreeOpen(law)) || Boolean(tribunalLawExtinctionOpen(law));
+  if (judged || busy) {
+    toggle.disabled = true;
+    toggle.classList.add("tribunal-law-extinction-blocked");
+    const note = document.createElement("p");
+    note.className = "tribunal-report-note tribunal-law-extinction-note";
+    note.textContent = judged
+      ? "🚫 Esta lei não pode ser extinta: já houve trâmite julgado com ela (caso julgado, acusação julgada ou condenação)."
+      : "🖊️ Extinção por canetada espera a votação em andamento nesta lei terminar.";
+    wrap.append(toggle, note);
+    return wrap;
+  }
+  const box = document.createElement("form");
+  box.className = "tribunal-report-box hidden";
+  const note = document.createElement("p");
+  note.className = "tribunal-report-note";
+  note.textContent = "👑 Presidente Maviael: a extinção não vale na hora. Religião, Ciência e História votam extinguir ou manter, um por dia, em 3 dias, lendo o seu motivo. A lei continua em vigor durante a votação; se a maioria aprovar, ela fica extinta e some do livrinho e dos históricos; se rejeitar, continua como estava.";
+  const reasonLabel = document.createElement("label");
+  reasonLabel.textContent = "Motivo da extinção (obrigatório — a corte lê antes de votar)";
+  const reasonInput = document.createElement("textarea");
+  reasonInput.className = "tribunal-law-extinction-reason";
+  reasonInput.maxLength = 280;
+  reasonInput.rows = 2;
+  reasonInput.placeholder = "Por que o Presidente quer extinguir esta lei?";
+  const save = document.createElement("button");
+  save.className = "subtle-button tribunal-law-extinction-save";
+  save.type = "submit";
+  save.textContent = "🖊️ Pedir extinção — votação em 3 dias";
+  box.append(note, reasonLabel, reasonInput, save);
+  box.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const result = tribunalRequestLawExtinction(law, reasonInput.value, new Date(), { cases: tribunalData.cases, accusations: tribunalData.accusations });
+    if (!result.ok) {
+      const messages = {
+        "motivo-vazio": "Escreva o motivo da extinção — a corte lê antes de votar.",
+        "tramite-julgado": "Esta lei não pode ser extinta: já houve trâmite julgado com ela.",
+        "correcao-em-andamento": "Há uma correção em votação nesta lei — a extinção espera a corte decidir.",
+        "revisao-em-andamento": "Há uma revisão em votação nesta lei — a extinção espera a corte decidir.",
+        "canetada-em-revisao": "Já há uma canetada aguardando revisão da corte nesta lei.",
+        "extincao-em-andamento": "Já há uma extinção aguardando votação nesta lei.",
+        "lei-nao-em-vigor": "A extinção vale para lei em vigor."
+      };
+      showToast(messages[result.error] || "Não foi possível pedir a extinção.");
+      return;
+    }
+    const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
+    if (index >= 0) tribunalData.laws[index] = result.law;
+    saveTribunalData();
+    renderTribunal();
+    showToast("🖊️ Extinção pedida por canetada. A lei continua em vigor: Religião, Ciência e História votam extinguir ou manter, um por dia, em 3 dias.", "success");
+  });
+  toggle.addEventListener("click", () => {
+    const opening = box.classList.contains("hidden");
+    box.classList.toggle("hidden", !opening);
+    toggle.textContent = opening ? "Fechar extinção" : "🖊️ Extinguir lei por canetada";
+    if (opening) reasonInput.focus();
+  });
+  wrap.append(toggle, box);
+  return wrap;
+}
 // Fase 52 — página do Presidente: quem ele é, o poder e o limite da
 // canetada, e as canetadas aguardando revisão da corte, com atalho
 // para votar na página Leis.
@@ -11909,9 +12151,10 @@ function renderTribunalPresident() {
   const box = byId("tribunal-president-summary");
   if (!box) return;
   box.replaceChildren();
-  const open = tribunalData.laws.filter((law) => tribunalPresidentDecreeOpen(law));
+  const open = tribunalVisibleLaws(tribunalData.laws).filter((law) => tribunalPresidentDecreeOpen(law));
+  const openExtinctions = tribunalVisibleLaws(tribunalData.laws).filter((law) => tribunalLawExtinctionOpen(law));
   const decided = [];
-  for (const law of tribunalData.laws) {
+  for (const law of tribunalVisibleLaws(tribunalData.laws)) {
     for (const decree of Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []) {
       if (decree.status !== "aguardando-revisao") decided.push({ law, decree });
     }
@@ -11922,6 +12165,18 @@ function renderTribunalPresident() {
     ? `👑 ${open.length} ${open.length === 1 ? "canetada valendo" : "canetadas valendo"} e aguardando a revisão da corte: ${open.map((law) => `${tribunalLawNumberLabel(law.number)} — ${law.title}`).join("; ")}.`
     : "👑 Nenhuma canetada aguardando revisão agora. Para dar uma, abra o livrinho de leis, toque na lei em vigor e, em Ações, toque em “🖊️ Canetada do Presidente”.";
   box.append(status);
+  if (openExtinctions.length) {
+    const extinctionStatus = document.createElement("p");
+    extinctionStatus.className = "tribunal-president-extinction-status";
+    extinctionStatus.textContent = `🖊️ ${openExtinctions.length} ${openExtinctions.length === 1 ? "extinção aguardando" : "extinções aguardando"} votação dos 3 poderes (a lei continua em vigor): ${openExtinctions.map((law) => `${tribunalLawNumberLabel(law.number)} — ${law.title}`).join("; ")}.`;
+    box.append(extinctionStatus);
+    const goVoteExtinction = document.createElement("button");
+    goVoteExtinction.className = "subtle-button tribunal-president-go-vote-extinction";
+    goVoteExtinction.type = "button";
+    goVoteExtinction.textContent = "Abrir a lei e votar a extinção →";
+    goVoteExtinction.addEventListener("click", () => { tribunalOpenLawId = openExtinctions[0].id; renderTribunal(); showTribunalPage("leis"); });
+    box.append(goVoteExtinction);
+  }
   if (open.length) {
     const goVote = document.createElement("button");
     goVote.className = "subtle-button tribunal-president-go-vote";
@@ -11946,14 +12201,14 @@ function renderTribunalOverview(today) {
   if (!box) return;
   const pendingHearings = tribunalData.hearings.filter((item) => item && item.status !== "realizada");
   const overdueHearings = pendingHearings.filter((item) => item.hearingDate < today);
-  const activeLaws = tribunalData.laws.filter((law) => tribunalLawStatus(law, today) === "ativa");
-  const votingLaws = tribunalData.laws.filter((law) => law.status === "proposta" || law.pendingChange || tribunalLawReviewOpen(law) || tribunalPresidentDecreeOpen(law));
-  const openDecrees = tribunalData.laws.filter((law) => tribunalPresidentDecreeOpen(law));
+  const activeLaws = tribunalVisibleLaws(tribunalData.laws).filter((law) => tribunalLawStatus(law, today) === "ativa");
+  const votingLaws = tribunalVisibleLaws(tribunalData.laws).filter((law) => law.status === "proposta" || law.pendingChange || tribunalLawReviewOpen(law) || tribunalPresidentDecreeOpen(law) || tribunalLawExtinctionOpen(law));
+  const openDecrees = tribunalVisibleLaws(tribunalData.laws).filter((law) => tribunalPresidentDecreeOpen(law));
   const openCases = tribunalData.cases.filter((item) => !tribunalIsArchived(item, today, tribunalData.hearings));
   // Fase 43 — condenação ativa aparece no resumo, e lei em
   // manutenção é contada na linha das leis.
   const activeCondenacoes = tribunalActiveCondenacoes(tribunalData.cases, today);
-  const maintenanceLaws = tribunalData.laws.filter((law) => law.emManutencao === true && tribunalLawStatus(law, today) === "ativa");
+  const maintenanceLaws = tribunalVisibleLaws(tribunalData.laws).filter((law) => law.emManutencao === true && tribunalLawStatus(law, today) === "ativa");
   const rows = [
     {
       page: "audiencias", icon: "📅", title: "Audiências",
@@ -12026,7 +12281,7 @@ function renderTribunal() {
   // Fase 56 — livrinho de leis: sem lei aberta, a lista é o índice
   // (entrada compacta por lei); com uma lei aberta, só a página dela
   // aparece, em seções — e o índice/criar lei somem até voltar.
-  if (tribunalOpenLawId && !tribunalData.laws.some((law) => law.id === tribunalOpenLawId)) tribunalOpenLawId = null;
+  if (tribunalOpenLawId && !tribunalVisibleLaws(tribunalData.laws).some((law) => law.id === tribunalOpenLawId)) tribunalOpenLawId = null;
   const lawBookOpen = Boolean(tribunalOpenLawId);
   for (const id of ["tribunal-law-book-intro", "tribunal-law-create-toggle", "tribunal-law-drafts"]) {
     const el = byId(id);
@@ -12038,13 +12293,15 @@ function renderTribunal() {
     const createToggle = byId("tribunal-law-create-toggle");
     if (createToggle) createToggle.textContent = "＋ Criar nova lei";
   }
-  if (!tribunalData.laws.length) {
+  // Fase 64 — lei extinta não aparece no livrinho nem nos históricos.
+  const visibleLaws = tribunalVisibleLaws(tribunalData.laws);
+  if (!visibleLaws.length) {
     const empty = document.createElement("li");
     empty.className = "tribunal-empty";
     empty.textContent = "Nenhuma lei no livrinho ainda.";
     lawsList.append(empty);
   }
-  for (const law of tribunalData.laws) {
+  for (const law of visibleLaws) {
     const item = document.createElement("li");
     if (law.id !== tribunalOpenLawId) {
       if (lawBookOpen) continue;
@@ -12194,7 +12451,8 @@ function renderTribunal() {
         || !(typeof law.punicao === "string" && law.punicao.trim());
       const decreeBlocked = Boolean(law.pendingChange)
         || Boolean(tribunalLawReviewOpen(law))
-        || Boolean(tribunalPresidentDecreeOpen(law));
+        || Boolean(tribunalPresidentDecreeOpen(law))
+        || Boolean(tribunalLawExtinctionOpen(law));
       if (decreeBlocked) {
         if (detailsMissing) {
           const blockedNote = document.createElement("p");
@@ -12368,6 +12626,25 @@ function renderTribunal() {
       lawSectionVotes.append(decreeLine);
       lawSectionVotes.append(tribunalLawVoteBox(law, "canetada", today));
     }
+    // Fase 64 — extinção aguardando votação: lei ainda em vigor,
+    // selo no cabeçalho e placar/caixa de votação aqui.
+    const openExtinction = tribunalLawExtinctionOpen(law);
+    if (openExtinction) {
+      const extinctionLine = document.createElement("p");
+      extinctionLine.className = "tribunal-law-extinction-pending";
+      const extinctionDate = typeof openExtinction.requestedAt === "string" ? openExtinction.requestedAt.slice(0, 10) : "";
+      extinctionLine.textContent = `🖊️ Extinção pedida por canetada do Presidente Maviael${extinctionDate ? ` em ${tribunalFormatDate(extinctionDate)}` : ""} — aguardando votação dos 3 poderes, um por dia. A lei continua em vigor até a maioria decidir. Motivo: "${openExtinction.reason}"`;
+      lawSectionVotes.append(extinctionLine);
+      lawSectionVotes.append(tribunalLawVoteBox(law, "extincao", today));
+    }
+    const decidedExtinctions = (Array.isArray(law.extinctionRequests) ? law.extinctionRequests : []).filter((entry) => entry && entry.status !== "aguardando" && entry.status !== "extinta");
+    if (decidedExtinctions.length) {
+      const lastExtinction = decidedExtinctions[decidedExtinctions.length - 1];
+      const extinctionHistoryLine = document.createElement("p");
+      extinctionHistoryLine.className = "tribunal-law-history";
+      extinctionHistoryLine.textContent = `Última extinção: ${lastExtinction.status === "empatada" ? "empatada — lei mantida" : "rejeitada pela corte — lei mantida"}${lastExtinction.decidedAt ? ` em ${tribunalFormatDate(lastExtinction.decidedAt.slice(0, 10))}` : ""} — "${lastExtinction.reason}"`;
+      lawSectionHistory.append(extinctionHistoryLine);
+    }
     const decidedDecrees = (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && entry.status !== "aguardando-revisao");
     if (decidedDecrees.length) {
       const lastDecree = decidedDecrees[decidedDecrees.length - 1];
@@ -12392,7 +12669,7 @@ function renderTribunal() {
     }
     // Fase 33 — pedir revisão: só para lei em vigor, sem correção
     // pendente e sem revisão pendente (a lei é travada nos dois casos).
-    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree) {
+    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree && !openExtinction) {
       const reviewToggle = document.createElement("button");
       reviewToggle.className = "subtle-button tribunal-law-review-toggle";
       reviewToggle.type = "button";
@@ -12458,7 +12735,7 @@ function renderTribunal() {
     // Fase 30 — ligação entre leis: mostra a lei ligada e, se houver
     // conflito, qual é a mais rígida.
     const linkedIds = Array.isArray(law.linkedLawIds) ? law.linkedLawIds : [];
-    const linkedTitles = linkedIds.map((id) => { const found = tribunalData.laws.find((entry) => entry.id === id); return found ? found.title : ""; }).filter(Boolean);
+    const linkedTitles = linkedIds.map((id) => { const found = tribunalVisibleLaws(tribunalData.laws).find((entry) => entry.id === id); return found ? found.title : ""; }).filter(Boolean);
     if (linkedTitles.length) {
       const linkLine = document.createElement("p");
       linkLine.className = "tribunal-law-link";
@@ -12616,7 +12893,7 @@ function renderTribunal() {
     // Só para lei em vigor: uma proposta ainda está sendo votada.
     // Fase 40 — durante a trava de 30 dias o botão também some: a
     // linha da trava acima mostra a partir de quando pode alterar.
-    if (law.status === "ativa" && !law.pendingChange && !tribunalLawReviewOpen(law) && !openDecree && !(changeLock && changeLock.locked)) {
+    if (law.status === "ativa" && !law.pendingChange && !tribunalLawReviewOpen(law) && !openDecree && !openExtinction && !(changeLock && changeLock.locked)) {
       const editToggle = document.createElement("button");
       editToggle.className = "subtle-button tribunal-law-edit-toggle";
       editToggle.type = "button";
@@ -12755,8 +13032,14 @@ function renderTribunal() {
     // Fase 52 — botão da canetada: lei em vigor, sem correção,
     // revisão ou outra canetada em andamento. A trava de 30 dias não
     // esconde o botão: a canetada é o veto maior do Presidente.
-    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree) {
+    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree && !openExtinction) {
       lawSectionActions.append(tribunalPresidentDecreeForm(law, today));
+    }
+    // Fase 64 — extinguir por canetada: sempre visível na lei em
+    // vigor (bloqueado com aviso se houver trâmite julgado ou outra
+    // votação em andamento).
+    if (law.status === "ativa") {
+      lawSectionActions.append(tribunalLawExtinctionForm(law, today));
     }
     // Fase 56 — seção de votação sempre no mesmo lugar (com aviso
     // quando não há votação), histórico só aparece se tiver algo, e
@@ -12764,7 +13047,7 @@ function renderTribunal() {
     if (lawSectionVotes.children.length <= 1) {
       const noVoteLine = document.createElement("p");
       noVoteLine.className = "tribunal-law-book-novote";
-      noVoteLine.textContent = "Nenhuma votação em andamento nesta lei. Quando houver proposta, correção, revisão ou canetada, a votação dos 3 poderes aparece aqui — um por dia, maioria decide.";
+      noVoteLine.textContent = "Nenhuma votação em andamento nesta lei. Quando houver proposta, correção, revisão, canetada ou extinção, a votação dos 3 poderes aparece aqui — um por dia, maioria decide.";
       lawSectionVotes.append(noVoteLine);
     }
     if (lawSectionHistory.children.length <= 1) lawSectionHistory.classList.add("hidden");
@@ -12819,7 +13102,7 @@ function renderTribunal() {
     noneOption.value = "";
     noneOption.textContent = "Não se liga a nenhuma lei";
     linkSelect.append(noneOption);
-    for (const law of tribunalData.laws) {
+    for (const law of tribunalVisibleLaws(tribunalData.laws)) {
       const option = document.createElement("option");
       option.value = law.id;
       option.textContent = `${tribunalLawNumberLabel(law.number)} — ${law.title}`;
