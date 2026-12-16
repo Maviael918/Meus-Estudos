@@ -4217,12 +4217,17 @@ function morningTelegramMessage(date, data) {
   lines.push("🌿 Abra o Meus Estudos e marque as tarefas: https://maviael918.github.io/Meus-Estudos/");
   return lines.join("\n");
 }
-// Toque de inatividade no Telegram (Fase 8, função pura). Decide se vale
-// mandar o toque e monta o texto. Regras: mais de 2 horas sem abrir o
-// sistema, só entre 7h e 21h (America/Sao_Paulo) e no máximo um toque até
-// o usuário abrir o sistema de novo (lastNudgeAt depois da última abertura
-// bloqueia). O texto é curto e leve, sem cobrança: nada de ponto perdido
-// e nenhuma palavra de culpa. Nunca recebe dados de Saúde.
+// Toque de inatividade no Telegram (Fase 8, função pura; teto alinhado na
+// Fase 60 ao pedido dele de 2026-12-15). Decide se vale mandar o toque e
+// monta o texto. Regras: mais de 2 horas sem abrir o sistema, só entre 7h
+// e 21h (America/Sao_Paulo), no máximo um toque até o usuário abrir o
+// sistema de novo (lastNudgeAt depois da última abertura bloqueia), no
+// máximo 2 toques por dia e pelo menos 4 horas entre um toque e outro no
+// mesmo dia — não é mais de 2 em 2 horas. É a mesma regra do script que
+// envia de verdade (telegram-nudge.py); bom-dia, dica diária e resumo do
+// Tribunal não contam nesse teto. O texto é curto e leve, sem cobrança:
+// nada de ponto perdido e nenhuma palavra de culpa. Nunca recebe dados
+// de Saúde.
 const ACTIVITY_HEARTBEAT_STORAGE_KEY = "meus-estudos-atividade-v1";
 const ACTIVITY_HEARTBEAT_REMOTE_KEY = "meus-estudos-atividade-remoto-v1";
 const ACTIVITY_HEARTBEAT_REMOTE_MIN_MS = 15 * 60 * 1000;
@@ -4232,15 +4237,21 @@ function recifeHour(date) {
   const hour = parts.find((part) => part.type === "hour");
   return hour ? Number(hour.value) : NaN;
 }
-function shouldNudge(lastOpenedAt, now, lastNudgeAt) {
+function shouldNudge(lastOpenedAt, now, lastNudgeAt, nudgesToday) {
   const opened = Date.parse(lastOpenedAt);
   const current = now instanceof Date ? now.getTime() : Date.parse(now);
   if (!Number.isFinite(opened) || !Number.isFinite(current)) return false;
   if (current - opened <= ACTIVITY_NUDGE_AFTER_MS) return false;
   const hour = recifeHour(new Date(current));
   if (!Number.isFinite(hour) || hour < 7 || hour >= 21) return false;
+  const sentToday = Number.isSafeInteger(nudgesToday) && nudgesToday > 0 ? nudgesToday : 0;
+  if (sentToday >= 2) return false;
   const nudged = Date.parse(lastNudgeAt);
   if (Number.isFinite(nudged) && nudged >= opened) return false;
+  if (Number.isFinite(nudged) && current - nudged < 4 * 60 * 60 * 1000) {
+    const dayKey = (time) => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(time));
+    if (dayKey(nudged) === dayKey(current)) return false;
+  }
   return true;
 }
 function nudgeTelegramMessage() {

@@ -99,7 +99,7 @@ describe("Fase 48 — Finanças: o que só existe num aparelho sobe sem duplicar
   });
 
   it("service worker sobe para v31 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v41");
+    expect(sw).toContain("meus-estudos-v42");
   });
 });
 
