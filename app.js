@@ -12178,6 +12178,104 @@ function renderTribunal() {
       });
       lawSectionDetails.append(completeToggle, completeBox);
     }
+    // Fase 63 — lei JÁ EM VIGOR com descrição/validade/punição em
+    // branco (ex.: Lei nº 003, que entrou em vigor sem descrição):
+    // o botão da Fase 48 só aparecia em proposta, então ele não
+    // tinha onde escrever. Agora o botão grande aparece aqui, na
+    // própria seção da descrição. Completar lei em vigor é
+    // alteração: passa pela canetada do Presidente (vale na hora,
+    // mesmo na trava de 30 dias; a corte revisa depois) — o fluxo
+    // fica escrito na tela. Também permite editar campos já
+    // preenchidos pelo mesmo caminho. Com correção, revisão ou
+    // outra canetada em andamento, mostra o aviso em vez do botão.
+    if (law.status === "ativa") {
+      const detailsMissing = !descricaoText
+        || !(typeof law.validade === "string" && law.validade.trim())
+        || !(typeof law.punicao === "string" && law.punicao.trim());
+      const decreeBlocked = Boolean(law.pendingChange)
+        || Boolean(tribunalLawReviewOpen(law))
+        || Boolean(tribunalPresidentDecreeOpen(law));
+      if (decreeBlocked) {
+        if (detailsMissing) {
+          const blockedNote = document.createElement("p");
+          blockedNote.className = "tribunal-report-note tribunal-law-complete-blocked";
+          blockedNote.textContent = "✏️ Falta escrever descrição, validade ou punição nesta lei. Como há votação em andamento nela, o botão de completar aparece assim que a corte decidir — completar lei em vigor passa pela canetada do Presidente.";
+          lawSectionDetails.append(blockedNote);
+        }
+      } else {
+        const activeToggle = document.createElement("button");
+        activeToggle.className = "subtle-button tribunal-law-complete-toggle tribunal-law-complete-active-toggle";
+        activeToggle.type = "button";
+        const activeToggleLabel = detailsMissing
+          ? "✏️ Escrever descrição, validade e punição"
+          : "✏️ Editar descrição, validade e punição";
+        activeToggle.textContent = activeToggleLabel;
+        const activeBox = document.createElement("form");
+        activeBox.className = "tribunal-report-box hidden";
+        const activeNote = document.createElement("p");
+        activeNote.className = "tribunal-report-note";
+        activeNote.textContent = "Escreva com as suas palavras — o Tribunal não preenche por você. Como a lei já está em vigor, completar passa pela 🖊️ canetada do Presidente: vale na hora, mesmo na trava de 30 dias, e depois Religião, Ciência e História revisam, um por dia, e podem derrubar.";
+        activeBox.append(activeNote);
+        const activeInputs = {};
+        for (const [field, labelText, maxLength] of [["descricao", "Descrição (o que a lei manda)", 280], ["validade", "Validade (quanto tempo vale)", 140], ["punicao", "Punição se descumprir", 280]]) {
+          const fieldLabel = document.createElement("label");
+          fieldLabel.textContent = labelText;
+          const fieldInput = document.createElement("textarea");
+          fieldInput.className = `tribunal-law-complete-active-${field}`;
+          fieldInput.maxLength = maxLength;
+          fieldInput.rows = 2;
+          fieldInput.value = typeof law[field] === "string" ? law[field] : "";
+          activeInputs[field] = fieldInput;
+          activeBox.append(fieldLabel, fieldInput);
+        }
+        const activeReasonLabel = document.createElement("label");
+        activeReasonLabel.textContent = "Motivo da canetada (obrigatório — a corte lê antes de votar)";
+        const activeReason = document.createElement("textarea");
+        activeReason.className = "tribunal-law-complete-active-reason";
+        activeReason.maxLength = 280;
+        activeReason.rows = 2;
+        activeReason.placeholder = "Ex.: Lei está incompleta";
+        const activeSave = document.createElement("button");
+        activeSave.className = "subtle-button tribunal-law-complete-active-save";
+        activeSave.type = "submit";
+        activeSave.textContent = "🖊️ Salvar com canetada — vale na hora";
+        activeBox.append(activeReasonLabel, activeReason, activeSave);
+        activeBox.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const result = tribunalPresidentDecree(law, {
+            descricao: activeInputs.descricao.value,
+            validade: activeInputs.validade.value,
+            punicao: activeInputs.punicao.value
+          }, activeReason.value, new Date(), today);
+          if (!result.ok) {
+            const messages = {
+              "motivo-vazio": "Escreva o motivo da canetada — a corte lê antes de votar. Ex.: Lei está incompleta.",
+              "sem-mudanca": "Nada mudou — escreva a descrição, a validade ou a punição para salvar.",
+              "correcao-em-andamento": "Há uma correção em votação nesta lei — a canetada espera a corte decidir.",
+              "revisao-em-andamento": "Há uma revisão em votação nesta lei — a canetada espera a corte decidir.",
+              "canetada-em-revisao": "Já há uma canetada aguardando revisão da corte nesta lei."
+            };
+            showToast(messages[result.error] || "Não foi possível salvar.");
+            return;
+          }
+          const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
+          if (index >= 0) tribunalData.laws[index] = result.law;
+          saveTribunalData();
+          renderTribunal();
+          showToast("🖊️ Descrição salva por canetada do Presidente, valendo na hora. Agora a corte revisa: Religião, Ciência e História votam manter ou derrubar, um por dia.", "success");
+        });
+        activeToggle.addEventListener("click", () => {
+          const opening = activeBox.classList.contains("hidden");
+          activeBox.classList.toggle("hidden", !opening);
+          activeToggle.textContent = opening ? "Fechar" : activeToggleLabel;
+          if (opening) {
+            const firstEmpty = ["descricao", "validade", "punicao"].find((field) => !activeInputs[field].value.trim());
+            (firstEmpty ? activeInputs[firstEmpty] : activeInputs.descricao).focus();
+          }
+        });
+        lawSectionDetails.append(activeToggle, activeBox);
+      }
+    }
     // Fase 33 — "Ver descrição": abre o modal com a descrição completa
     // da lei (artigos, cota, leis ligadas, votos, acusações e revisões).
     const descriptionButton = document.createElement("button");

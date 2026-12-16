@@ -371,6 +371,21 @@
   margin-top: 8px;
   margin-right: 6px;
 }
+/* Fase 63 — botão grande e óbvio de completar a descrição na lei
+   em vigor, na própria seção da descrição. */
+.tribunal-law-complete-active-toggle {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin: 10px 0 4px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.tribunal-law-complete-active-save {
+  min-height: 52px;
+  font-size: 15px;
+  font-weight: 800;
+}
 
 .tribunal-law-vote {
   margin: 4px 0;
