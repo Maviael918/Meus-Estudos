@@ -79,6 +79,7 @@ const tribunal = new Function(
   extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalDefaultLaws, tribunalJudgeCase, tribunalAppeal, tribunalHoldHearing, tribunalRequestLawChange, tribunalApproveLawChange, tribunalCriteriaScore, tribunalMajorityVerdict, tribunalBenchJudge, tribunalBothSides, tribunalAdvogadoAnalise, tribunalBlindCaseText, tribunalCompareBlind, tribunalSimilarCases, tribunalCoherenceCheck, tribunalIsVerdictRevealed, tribunalVerdictDisplay, tribunalJuryVotes, tribunalWeeklyReview, tribunalHearingDecisionLine, initialTribunalData, normalizeTribunalData };"
 )();
@@ -378,7 +379,9 @@ describe("lei não muda na hora — motivo escrito e histórico (Fase 15)", () =
     const day1 = tribunalApproveLawChange(requested, "religiao", "aprovado", "A fé pede.", "2027-01-06");
     expect(day1.law.history || []).toHaveLength(0);
     const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A ciência confirma.", "2027-01-07");
-    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2027-01-08");
+    const day3partial = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2027-01-08");
+    expect(day3partial.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const day3 = tribunalApproveLawChange(day3partial.law, "malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-08");
     expect(day3.law.history).toHaveLength(1);
     expect(day3.law.history[0].reason).toBe("Quero testar o controle em festas.");
     expect(day3.law.history[0].requestedBy).toBe("você");
@@ -495,7 +498,9 @@ describe("dados da Fase 15 viajam na mesma chave (Fase 15)", () => {
     expect(day1.outcome).toBe("aguardando");
     expect(day1.law.endDate).toBe("2027-12-07");
     const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A ciência confirma.", "2027-01-07");
-    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2027-01-08");
+    const day3partial = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vivi.", "2027-01-08");
+    expect(day3partial.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const day3 = tribunalApproveLawChange(day3partial.law, "malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-08");
     expect(day3.outcome).toBe("aprovado");
     expect(day3.law.endDate).toBe("2027-06-07");
     expect(day3.law.history[0].outcome).toBe("aprovado");

@@ -1297,7 +1297,7 @@ function tribunalLawWrittenLines(law, kind) {
     const request = typeof tribunalLawExtinctionOpen === "function" ? tribunalLawExtinctionOpen(law) : null;
     if (request) {
       lines.push(`Motivo da extinção que o Presidente Maviael escreveu: "${clean(request.reason) || "sem motivo escrito"}"`);
-      lines.push("A lei continua em vigor durante a votação. Se a maioria dos 3 poderes aprovar, ela fica extinta e some do livrinho e dos históricos; se rejeitar, continua como estava.");
+      lines.push("A lei continua em vigor durante a votação. Se a maioria dos 4 ministros aprovar, ela fica extinta e some do livrinho e dos históricos; se rejeitar, continua como estava.");
     }
     lines.push(`Descrição: ${clean(law.descricao) || "sem descrição ainda"}`);
     const articles = Array.isArray(law.articles) ? law.articles.filter((article) => article && clean(article.text)) : [];
@@ -4373,12 +4373,18 @@ const TRIBUNAL_CORRECTIVE_MEASURES = [
 // Ciência (a psicologia e a saúde confirmam) e História (o diário dele
 // prova que funciona para ele) — cada um com motivo escrito. Se um
 // poder reprovar, a lei volta como rascunho, com o motivo registrado.
-const TRIBUNAL_LAW_STANCES = ["negado", "condicoes", "permitido"];
+const TRIBUNAL_LAW_STANCES = [
+  "negado", "condicoes", "permitido"
+];
 const TRIBUNAL_LAW_STANCE_LABELS = { negado: "proíbe", condicoes: "permite com controle", permitido: "permite" };
 const TRIBUNAL_LAW_POWERS = [
-  { id: "religiao", label: "Religião", question: "Está de acordo com o que você acredita?" },
-  { id: "ciencia", label: "Ciência", question: "A psicologia e a saúde confirmam?" },
-  { id: "historia", label: "História", question: "O seu passado prova que isso funciona para você?" }
+  { id: "religiao", label: "Rafael — Ministro da Religião", name: "Rafael", office: "Ministro da Religião", question: "Está de acordo com o que você acredita?" },
+  { id: "ciencia", label: "Leon — Ministro da Ciência", name: "Leon", office: "Ministro da Ciência", question: "A psicologia e a saúde confirmam?" },
+  { id: "historia", label: "Helena — Ministra da História", name: "Helena", office: "Ministra da História", question: "O seu passado prova que isso funciona para você?" },
+  // Fase 65 — a Malaca é a 4ª ministra, representando o poder do
+  // Presidente entre os 4 poderes: vota a qualquer hora e também
+  // pode propor leis.
+  { id: "malaca", label: "Malaca — Ministra do Presidente", name: "Malaca", office: "Ministra do Presidente", question: "Como ministra do Presidente, isso ajuda o Maviael a ter controle?" }
 ];
 function tribunalLawStanceLabel(stance) {
   return TRIBUNAL_LAW_STANCE_LABELS[stance] || "permite com controle";
@@ -4493,7 +4499,7 @@ function tribunalJudgeCase(input, context) {
       return { verdict: "negado", lawId: law.id, reason: `Negado pela ${law.title}: ${law.text} A lei vale até ${tribunalFormatDate(law.endDate)} — nem para degustar.` };
     }
     if (law && tribunalLawStatus(law, today) === "proposta") {
-      return { verdict: "condicoes", lawId: null, reason: "A Lei Seca ainda é uma proposta — está aguardando a aprovação dos 3 poderes e ainda não está em vigor." };
+      return { verdict: "condicoes", lawId: null, reason: "A Lei Seca ainda é uma proposta — está aguardando a aprovação dos 4 ministros e ainda não está em vigor." };
     }
     return { verdict: "condicoes", lawId: null, reason: "A Lei Seca já venceu. Antes de decidir, reflita: o que mudou desde que ela foi criada? Se a vontade for forte, fale com alguém de confiança primeiro." };
   }
@@ -4634,7 +4640,7 @@ function tribunalAskJudge(question, context) {
   if (entry.area === "bebidas" && entry.verdict === "negado") {
     const law = laws.find((item) => item.id === TRIBUNAL_ALCOHOL_LAW_ID);
     if (law && tribunalLawStatus(law, today) === "proposta") {
-      return { matched: true, source: "causa", entryId: entry.id, verdict: "condicoes", reason: "A Lei Seca ainda é uma proposta — está aguardando a aprovação dos 3 poderes e ainda não está em vigor.", suggestion: "", prefill: text };
+      return { matched: true, source: "causa", entryId: entry.id, verdict: "condicoes", reason: "A Lei Seca ainda é uma proposta — está aguardando a aprovação dos 4 ministros e ainda não está em vigor.", suggestion: "", prefill: text };
     }
     if (!law || tribunalLawStatus(law, today) !== "ativa") {
       return { matched: true, source: "causa", entryId: entry.id, verdict: "condicoes", reason: "A Lei Seca já venceu. Antes de decidir, reflita: o que mudou desde que ela foi criada? Se a vontade for forte, fale com alguém de confiança primeiro.", suggestion: "", prefill: text };
@@ -4743,6 +4749,9 @@ function tribunalCreateLaw(laws, input, today) {
     title, text, reason, descricao, validade, punicao, startDate, endDate, status: "proposta", pendingChange: null,
     articles, linkedLawIds, stance, quotaDosesPerMonth, emManutencao, powers: null,
     reviewRequests: [], presidentDecrees: [], extinctionRequests: [],
+    // Fase 65 — a Ministra Malaca também pode propor leis: a proposta
+    // nasce identificada e entra na mesma votação dos 4 ministros.
+    proposedBy: safe.proposedBy === "malaca" ? "Ministra Malaca" : "você",
     approval: { proposedAt, votes: {}, effectiveDate: "" }, history: []
   };
   return { ok: true, law };
@@ -4919,7 +4928,28 @@ function tribunalHearingTodayLine(date, hearings) {
 // a votação continua até os 3 poderes votarem, e só aí a maioria
 // decide — o voto contrário fica registrado, com o motivo, no
 // histórico da lei.
-const TRIBUNAL_LAW_POWER_ORDER = ["religiao", "ciencia", "historia"];
+const TRIBUNAL_LAW_POWER_ORDER = [
+  "religiao", "ciencia", "historia"
+];
+// Fase 65 — Ministério dos 4 Poderes (pedido dele em 2026-12-16):
+// Religião, Ciência e História votam um por dia, em dias distintos,
+// como sempre; a Malaca, 4ª ministra representando o poder do
+// Presidente, dá o 4º voto a qualquer hora. A decisão só sai quando
+// os 4 ministros tiverem votado (abstenção conta como voto dado).
+const TRIBUNAL_MINISTER_ORDER = [
+  "religiao", "ciencia", "historia", "malaca"
+];
+const TRIBUNAL_MINISTRY_NAME = "🏛️ Ministério dos 4 Poderes";
+// Fase 65 — cada ministro tem nome de pessoa + cargo (pedido dele:
+// "representante ministro da ciência Leon, e os outros você
+// inventa"): Rafael (Religião), Leon (Ciência), Helena (História)
+// e Malaca (Presidente).
+const TRIBUNAL_MINISTERS = [
+  { id: "religiao", name: "Rafael", office: "Ministro da Religião", label: "Rafael — Ministro da Religião", role: "Cuida da fé e dos valores — vota no Dia 1." },
+  { id: "ciencia", name: "Leon", office: "Ministro da Ciência", label: "Leon — Ministro da Ciência", role: "Cuida da psicologia e da saúde — vota no Dia 2." },
+  { id: "historia", name: "Helena", office: "Ministra da História", label: "Helena — Ministra da História", role: "Cuida do passado e do diário — vota no Dia 3." },
+  { id: "malaca", name: "Malaca", office: "Ministra do Presidente", label: "Malaca — Ministra do Presidente", role: "Representa o poder do Presidente — dá o 4º voto a qualquer hora e também pode propor leis." }
+];
 function tribunalLawPowerLabel(powerId) {
   const found = TRIBUNAL_LAW_POWERS.find((power) => power.id === powerId);
   return found ? found.label : powerId;
@@ -4933,7 +4963,7 @@ function tribunalLawNextPower(votes) {
 }
 function tribunalLawAllApproved(votes) {
   const cast = votes && typeof votes === "object" ? votes : {};
-  return TRIBUNAL_LAW_POWER_ORDER.every((powerId) => cast[powerId] && cast[powerId].decision === "aprovado");
+  return TRIBUNAL_MINISTER_ORDER.every((powerId) => cast[powerId] && cast[powerId].decision === "aprovado");
 }
 
 // Fase 33 — apuração da maioria nos 3 poderes. Só decide quando
@@ -4944,7 +4974,7 @@ function tribunalLawAllApproved(votes) {
 function tribunalLawVoteTally(votes) {
   const cast = votes && typeof votes === "object" ? votes : {};
   let aprovado = 0, reprovado = 0, abstencao = 0, total = 0;
-  for (const powerId of TRIBUNAL_LAW_POWER_ORDER) {
+  for (const powerId of TRIBUNAL_MINISTER_ORDER) {
     const vote = cast[powerId];
     if (!vote) continue;
     total += 1;
@@ -4952,7 +4982,7 @@ function tribunalLawVoteTally(votes) {
     else if (vote.decision === "reprovado") reprovado += 1;
     else if (vote.decision === "abstencao") abstencao += 1;
   }
-  const decided = total === TRIBUNAL_LAW_POWER_ORDER.length;
+  const decided = total === TRIBUNAL_MINISTER_ORDER.length;
   const outcome = !decided ? null : aprovado > reprovado ? "aprovado" : reprovado > aprovado ? "reprovado" : "empatado";
   return { aprovado, reprovado, abstencao, total, decided, outcome };
 }
@@ -4993,7 +5023,7 @@ function tribunalLawScoreboard(votes, kind) {
   const favorDecision = kind === "extincao" ? "extinguir" : kind === "revisao" || kind === "canetada" ? "manter" : "aprovado";
   const againstDecision = kind === "extincao" ? "manter" : kind === "revisao" ? "abrir-correcao" : kind === "canetada" ? "derrubar" : "reprovado";
   let favor = 0, against = 0, abstencao = 0, aguardando = 0;
-  const chips = TRIBUNAL_LAW_POWER_ORDER.map((powerId) => {
+  const chips = TRIBUNAL_MINISTER_ORDER.map((powerId) => {
     const vote = cast[powerId];
     const decision = vote && typeof vote === "object" && typeof vote.decision === "string" ? vote.decision : "";
     let state = "aguardando";
@@ -5005,7 +5035,7 @@ function tribunalLawScoreboard(votes, kind) {
   });
   const detailParts = [];
   if (abstencao) detailParts.push(`${abstencao} ${abstencao === 1 ? "abstenção" : "abstenções"}`);
-  if (aguardando) detailParts.push(`${aguardando} ${aguardando === 1 ? "poder ainda não votou" : "poderes ainda não votaram"}`);
+  if (aguardando) detailParts.push(`${aguardando} ${aguardando === 1 ? "ministro ainda não votou" : "ministros ainda não votaram"}`);
   return { chips, favor, against, abstencao, aguardando, score: `${favor} a ${against}`, detail: detailParts.join(" · ") };
 }
 // Um voto por dia: o poder precisa ser o próximo da ordem, o motivo é
@@ -5013,6 +5043,19 @@ function tribunalLawScoreboard(votes, kind) {
 // primeiro voto pode ser no mesmo dia da proposta).
 function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate, validDecisions) {
   const cast = votes && typeof votes === "object" ? votes : {};
+  // Fase 65 — a Ministra Malaca vota a qualquer hora: sem ordem e
+  // sem esperar o dia seguinte (só não pode votar duas vezes, nem
+  // antes de a votação existir). Os outros 3 seguem um por dia.
+  if (powerId === "malaca") {
+    if (cast.malaca) return { ok: false, error: "poder-fora-da-ordem", expected: tribunalLawNextPower(cast) };
+    const allowedMalaca = Array.isArray(validDecisions) && validDecisions.length ? validDecisions : ["aprovado", "reprovado", "abstencao"];
+    if (!allowedMalaca.includes(decision)) return { ok: false, error: "decisao-invalida" };
+    const cleanReasonMalaca = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+    if (!cleanReasonMalaca) return { ok: false, error: "motivo-vazio" };
+    if (!tribunalIsValidDate(date)) return { ok: false, error: "data-invalida" };
+    if (tribunalIsValidDate(proposalDate) && date < proposalDate) return { ok: false, error: "data-invalida" };
+    return { ok: true, votes: { ...cast, malaca: { decision, reason: cleanReasonMalaca, date } } };
+  }
   const expected = tribunalLawNextPower(cast);
   if (powerId !== expected) return { ok: false, error: "poder-fora-da-ordem", expected };
   const allowed = Array.isArray(validDecisions) && validDecisions.length ? validDecisions : ["aprovado", "reprovado", "abstencao"];
@@ -5051,12 +5094,12 @@ function tribunalApproveLawCreation(law, powerId, decision, reason, date) {
   if (tally.outcome === "aprovado") {
     const history = Array.isArray(law.history) ? [...law.history] : [];
     const score = `${tally.aprovado} a ${tally.reprovado}${tally.abstencao ? `, ${tally.abstencao} ${tally.abstencao === 1 ? "abstenção" : "abstenções"}` : ""}`;
-    history.push({ requestedAt: approval.proposedAt, requestedBy: "você", reason: `Lei criada — aprovada por maioria (${score}) pelos 3 poderes.`, appliedAt: new Date(`${date}T12:00:00Z`).toISOString(), patch: { title: law.title, articles: law.articles, quotaDosesPerMonth: law.quotaDosesPerMonth, stance: law.stance, linkedLawIds: law.linkedLawIds }, votes, effectiveDate: date, outcome: "aprovado", decidedAt: new Date(`${date}T12:00:00Z`).toISOString() });
+    history.push({ requestedAt: approval.proposedAt, requestedBy: typeof law.proposedBy === "string" ? law.proposedBy : "você", reason: `Lei criada — aprovada por maioria (${score}) pelos 4 ministros.`, appliedAt: new Date(`${date}T12:00:00Z`).toISOString(), patch: { title: law.title, articles: law.articles, quotaDosesPerMonth: law.quotaDosesPerMonth, stance: law.stance, linkedLawIds: law.linkedLawIds }, votes, effectiveDate: date, outcome: "aprovado", decidedAt: new Date(`${date}T12:00:00Z`).toISOString() });
     return { ok: true, outcome: "aprovado", law: { ...law, status: "ativa", approval: { proposedAt: approval.proposedAt, votes, effectiveDate: date }, history } };
   }
-  const rejectedPower = TRIBUNAL_LAW_POWER_ORDER.filter((id) => votes[id] && votes[id].decision === "reprovado").pop() || "";
+  const rejectedPower = TRIBUNAL_MINISTER_ORDER.filter((id) => votes[id] && votes[id].decision === "reprovado").pop() || "";
   const rejectedReason = tally.outcome === "empatado"
-    ? `Empate ${tally.aprovado} a ${tally.reprovado}${tally.abstencao ? `, com ${tally.abstencao} ${tally.abstencao === 1 ? "abstenção" : "abstenções"}` : ""} entre os 3 poderes — a lei não entrou em vigor.`
+    ? `Empate ${tally.aprovado} a ${tally.reprovado}${tally.abstencao ? `, com ${tally.abstencao} ${tally.abstencao === 1 ? "abstenção" : "abstenções"}` : ""} entre os 4 ministros — a lei não entrou em vigor.`
     : votes[rejectedPower].reason;
   const draft = {
     id: tribunalUid(), title: law.title, reason: law.reason,
@@ -5066,6 +5109,7 @@ function tribunalApproveLawCreation(law, powerId, decision, reason, date) {
     startDate: law.startDate, endDate: law.endDate,
     stance: law.stance, articles: law.articles, linkedLawIds: law.linkedLawIds, quotaDosesPerMonth: law.quotaDosesPerMonth,
     emManutencao: law.emManutencao === true,
+    proposedBy: typeof law.proposedBy === "string" ? law.proposedBy : "você",
     votes, outcome: tally.outcome, rejectedPower, rejectedReason, createdAt: new Date().toISOString()
   };
   return { ok: true, outcome: tally.outcome, law: null, draft };
@@ -5098,9 +5142,9 @@ function tribunalApproveLawChange(law, powerId, decision, reason, date) {
     return { ok: true, outcome: "aprovado", law: updated };
   }
   const score = `${tally.aprovado} a ${tally.reprovado}${tally.abstencao ? `, ${tally.abstencao} ${tally.abstencao === 1 ? "abstenção" : "abstenções"}` : ""}`;
-  const dissent = TRIBUNAL_LAW_POWER_ORDER.filter((id) => votes[id] && votes[id].decision === "reprovado").map((id) => `${tribunalLawPowerLabel(id)}: "${votes[id].reason}"`).join("; ");
+  const dissent = TRIBUNAL_MINISTER_ORDER.filter((id) => votes[id] && votes[id].decision === "reprovado").map((id) => `${tribunalLawPowerLabel(id)}: "${votes[id].reason}"`).join("; ");
   const failReason = tally.outcome === "empatado"
-    ? `Correção empatada ${score} entre os 3 poderes — a correção cai e a lei continua como estava.`
+    ? `Correção empatada ${score} entre os 4 ministros — a correção cai e a lei continua como estava.`
     : `Correção reprovada por maioria (${score}): ${dissent}`;
   history.push({ requestedAt: pending.requestedAt, requestedBy: typeof pending.requestedBy === "string" ? pending.requestedBy : "você", reason: failReason, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: tally.outcome, decidedAt: new Date(`${date}T12:00:00Z`).toISOString() });
   return { ok: true, outcome: tally.outcome, law: { ...law, pendingChange: null, history } };
@@ -5228,7 +5272,7 @@ function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date) {
   if (!voted.ok) return voted;
   const votes = voted.votes;
   let manter = 0, abrir = 0, total = 0;
-  for (const id of TRIBUNAL_LAW_POWER_ORDER) {
+  for (const id of TRIBUNAL_MINISTER_ORDER) {
     const vote = votes[id];
     if (!vote) continue;
     total += 1;
@@ -5236,7 +5280,7 @@ function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date) {
     else if (vote.decision === "abrir-correcao") abrir += 1;
   }
   const next = [...list];
-  if (total < TRIBUNAL_LAW_POWER_ORDER.length) {
+  if (total < TRIBUNAL_MINISTER_ORDER.length) {
     next[index] = { ...review, votes };
     return { ok: true, outcome: "aguardando", law: { ...law, reviewRequests: next } };
   }
@@ -5360,7 +5404,7 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
   if (!voted.ok) return voted;
   const votes = voted.votes;
   let manter = 0, derrubar = 0, abstencao = 0, total = 0;
-  for (const id of TRIBUNAL_LAW_POWER_ORDER) {
+  for (const id of TRIBUNAL_MINISTER_ORDER) {
     const vote = votes[id];
     if (!vote) continue;
     total += 1;
@@ -5369,7 +5413,7 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
     else if (vote.decision === "abstencao") abstencao += 1;
   }
   const next = [...list];
-  if (total < TRIBUNAL_LAW_POWER_ORDER.length) {
+  if (total < TRIBUNAL_MINISTER_ORDER.length) {
     next[index] = { ...decree, votes };
     return { ok: true, outcome: "aguardando", law: { ...law, presidentDecrees: next } };
   }
@@ -5459,7 +5503,7 @@ function tribunalVoteLawExtinction(law, requestId, powerId, decision, reason, da
   if (!voted.ok) return voted;
   const votes = voted.votes;
   let extinguir = 0, manter = 0, abstencao = 0, total = 0;
-  for (const id of TRIBUNAL_LAW_POWER_ORDER) {
+  for (const id of TRIBUNAL_MINISTER_ORDER) {
     const vote = votes[id];
     if (!vote) continue;
     total += 1;
@@ -5468,7 +5512,7 @@ function tribunalVoteLawExtinction(law, requestId, powerId, decision, reason, da
     else if (vote.decision === "abstencao") abstencao += 1;
   }
   const next = [...list];
-  if (total < TRIBUNAL_LAW_POWER_ORDER.length) {
+  if (total < TRIBUNAL_MINISTER_ORDER.length) {
     next[index] = { ...request, votes };
     return { ok: true, outcome: "aguardando", law: { ...law, extinctionRequests: next } };
   }
@@ -5500,7 +5544,7 @@ function tribunalLawBookBadge(law, today) {
     return { key: "canetada", label: "👑 Canetada aguardando revisão" };
   }
   const status = tribunalLawStatus(law, today);
-  if (status === "proposta") return { key: "proposta", label: "🗳️ Proposta — aguardando os 3 poderes" };
+  if (status === "proposta") return { key: "proposta", label: "🗳️ Proposta — aguardando os 4 ministros" };
   if (status === "ativa" && law.emManutencao === true) return { key: "manutencao", label: "🔧 Em manutenção — em vigor" };
   if (status === "ativa") return { key: "ativa", label: "✅ Em vigor" };
   if (status === "futura") return { key: "futura", label: "Ainda não começou" };
@@ -5511,7 +5555,7 @@ function tribunalLawBookBadge(law, today) {
 function tribunalLawBookShortLine(law, today) {
   if (!law || typeof law !== "object") return "";
   if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) {
-    return "Extinção em votação — um poder por dia; a lei continua em vigor até a maioria decidir.";
+    return "Extinção em votação — um ministro por dia; a lei continua em vigor até a maioria decidir.";
   }
   if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) {
     return "Vale na hora — a corte vota manter ou derrubar.";
@@ -5519,11 +5563,11 @@ function tribunalLawBookShortLine(law, today) {
   if (law.status === "proposta") {
     const votes = law.approval && typeof law.approval === "object" ? law.approval.votes || {} : {};
     const next = tribunalLawNextPower(votes);
-    return next ? `Próximo a votar: ${tribunalLawPowerLabel(next)} — um poder por dia.` : "Votação dos 3 poderes completa.";
+    return next ? `Próximo a votar: ${tribunalLawPowerLabel(next)} — um ministro por dia.` : "Votação dos 4 ministros completa.";
   }
-  if (law.pendingChange) return "Correção em votação — um poder por dia, maioria decide.";
+  if (law.pendingChange) return "Correção em votação — um ministro por dia, maioria decide.";
   if (typeof tribunalLawReviewOpen === "function" && tribunalLawReviewOpen(law)) {
-    return "Revisão em votação — um poder por dia, maioria decide.";
+    return "Revisão em votação — um ministro por dia, maioria decide.";
   }
   const descricao = typeof law.descricao === "string" ? law.descricao.trim() : "";
   if (descricao) return descricao.length > 90 ? `${descricao.slice(0, 89)}…` : descricao;
@@ -5543,11 +5587,12 @@ function tribunalLawModalData(law, laws, accusations, today, cases) {
     return found ? { id: found.id, title: found.title, number: found.number } : null;
   }).filter(Boolean);
   const status = tribunalLawStatus(law, today);
-  const statusLabel = status === "ativa" ? "Em vigor" : status === "proposta" ? "Proposta — aguardando os 3 poderes" : status === "expirada" ? "Vencida" : "Ainda não começou";
+  const statusLabel = status === "ativa" ? "Em vigor" : status === "proposta" ? "Proposta — aguardando os 4 ministros" : status === "expirada" ? "Vencida" : "Ainda não começou";
   const creationVotes = law.approval && typeof law.approval === "object" ? law.approval.votes || {} : {};
   const changeVotes = law.pendingChange && typeof law.pendingChange === "object" ? law.pendingChange.votes || {} : {};
   return {
     id: law.id, number: law.number, title: law.title, text: law.text, reason: law.reason,
+    proposedBy: typeof law.proposedBy === "string" ? law.proposedBy : "você",
     // Fase 41 — descrição, validade e punição no modal, com destaque.
     descricao: typeof law.descricao === "string" ? law.descricao : "",
     validade: typeof law.validade === "string" ? law.validade : "",
@@ -6569,6 +6614,7 @@ function normalizeTribunalData(value) {
     // artigo com o texto da lei, sem ligação, e os poderes ficam null
     // (criada antes dos 3 poderes — vale como está, sem bloquear nada).
     // Lei proposta guarda a votação em approval (votos + datas).
+    proposedBy: typeof item.proposedBy === "string" && item.proposedBy.trim() ? item.proposedBy.trim().slice(0, 40) : "você",
     approval: item.approval && typeof item.approval === "object" ? { proposedAt: typeof item.approval.proposedAt === "string" ? item.approval.proposedAt.slice(0, 30) : "", votes: cleanLawVotes(item.approval.votes), effectiveDate: isDate(item.approval.effectiveDate) ? item.approval.effectiveDate : "" } : null,
     // Fase 30 — artigos, ligação entre leis, postura e os 3 poderes.
     // Lei antiga não tem esses campos: vira 1 artigo com o texto da
@@ -6578,7 +6624,7 @@ function normalizeTribunalData(value) {
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id && id !== item.id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : (item.id === TRIBUNAL_ALCOHOL_LAW_ID ? "negado" : "condicoes"),
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
-    powers: item.powers && typeof item.powers === "object" && TRIBUNAL_LAW_POWERS.every((power) => item.powers[power.id] && typeof item.powers[power.id] === "object") ? Object.fromEntries(TRIBUNAL_LAW_POWERS.map((power) => [power.id, { approved: item.powers[power.id].approved === true, reason: cleanText(item.powers[power.id].reason, 280) }])) : null,
+    powers: item.powers && typeof item.powers === "object" && TRIBUNAL_LAW_POWERS.filter((power) => power.id !== "malaca").every((power) => item.powers[power.id] && typeof item.powers[power.id] === "object") ? Object.fromEntries(TRIBUNAL_LAW_POWERS.filter((power) => item.powers[power.id] && typeof item.powers[power.id] === "object").map((power) => [power.id, { approved: item.powers[power.id].approved === true, reason: cleanText(item.powers[power.id].reason, 280) }])) : null,
     // Fase 33 — pedidos de revisão da lei: motivo, quem pediu, quando,
     // status (aguardando, mantida, abrir-correcao ou empatada) e os
     // votos dos 3 poderes (manter, abrir correção ou abster-se).
@@ -6796,6 +6842,7 @@ function normalizeTribunalData(value) {
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : "condicoes",
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
+    proposedBy: typeof item.proposedBy === "string" && item.proposedBy.trim() ? item.proposedBy.trim().slice(0, 40) : "você",
     votes: cleanLawVotes(item.votes),
     outcome: ["reprovado", "empatado"].includes(item.outcome) ? item.outcome : "reprovado",
     rejectedPower: TRIBUNAL_LAW_POWERS.some((power) => power.id === item.rejectedPower) ? item.rejectedPower : "",
@@ -7286,10 +7333,10 @@ function openTribunalLawModal(law) {
   if (data.changeLock) {
     addSection("Trava de alteração", [data.changeLock.locked
       ? tribunalLawChangeLockLine(data.changeLock)
-      : `Trava de 30 dias vencida em ${tribunalFormatDate(data.changeLock.unlockDate)} — a lei pode ser alterada (a correção passa pelos 3 poderes, um por dia, em 3 dias).`]);
+      : `Trava de 30 dias vencida em ${tribunalFormatDate(data.changeLock.unlockDate)} — a lei pode ser alterada (a correção passa pelos 4 ministros, um por dia, em 3 dias).`]);
   }
   addSection("Leis ligadas", data.linkedLaws.map((linked) => `${tribunalLawNumberLabel(linked.number)} — ${linked.title}`));
-  const voteLines = (votes, kind) => TRIBUNAL_LAW_POWER_ORDER.map((powerId) => {
+  const voteLines = (votes, kind) => TRIBUNAL_MINISTER_ORDER.map((powerId) => {
     const vote = votes[powerId];
     if (!vote) return null;
     return `${tribunalLawPowerLabel(powerId)}: ${tribunalLawVoteLabel(vote.decision, kind)} em ${tribunalFormatDate(vote.date)} — "${vote.reason}"`;
@@ -7312,8 +7359,8 @@ function openTribunalLawModal(law) {
       body.append(item);
     }
   };
-  addVoteSection("Votos dos 3 poderes — criação", data.creationVotes, "criacao", data.status === "proposta");
-  addVoteSection("Votos dos 3 poderes — correção em andamento", data.changeVotes, "correcao", data.pendingChange);
+  addVoteSection("Votos dos 4 ministros — criação", data.creationVotes, "criacao", data.status === "proposta");
+  addVoteSection("Votos dos 4 ministros — correção em andamento", data.changeVotes, "correcao", data.pendingChange);
   const historyLines = data.history.map((entry) => {
     const outcome = entry.outcome === "aprovado" ? "aprovada" : entry.outcome === "reprovado" ? "reprovada" : entry.outcome === "empatado" ? "empatada" : entry.outcome;
     const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : entry.appliedAt ? tribunalFormatDate(entry.appliedAt.slice(0, 10)) : "";
@@ -7349,7 +7396,7 @@ function openTribunalLawModal(law) {
   const accusationLines = data.accusations.map((entry) => `${tribunalFormatDate(entry.date)}: "${entry.what}" (${TRIBUNAL_REPORT_OUTCOME_LABELS[entry.outcome] || entry.outcome}) · medida: ${entry.measureTitle}${entry.dueDate ? ` até ${tribunalFormatDate(entry.dueDate)}` : ""}.`);
   addSection("Acusações ligadas a esta lei", accusationLines);
   const reviewLines = data.reviewRequests.map((entry) => {
-    const status = entry.status === "aguardando" ? "aguardando os 3 poderes" : entry.status === "mantida" ? "mantida" : entry.status === "abrir-correcao" ? "abriu correção" : "empatada — lei mantida";
+    const status = entry.status === "aguardando" ? "aguardando os 4 ministros" : entry.status === "mantida" ? "mantida" : entry.status === "abrir-correcao" ? "abriu correção" : "empatada — lei mantida";
     const decided = entry.decidedAt ? ` em ${tribunalFormatDate(entry.decidedAt.slice(0, 10))}` : "";
     const votes = voteLines(entry.votes, "revisao");
     return `${tribunalFormatDate(entry.requestedAt.slice(0, 10))}: "${entry.reason}" — ${status}${decided}${votes.length ? ` — ${votes.join("; ")}` : ""}.`;
@@ -11711,14 +11758,22 @@ function tribunalLawVoteBox(law, kind, today) {
     line.textContent = `${power.label}: ${tribunalLawVoteLabel(vote.decision, kind)} em ${tribunalFormatDate(vote.date)} — "${vote.reason}"`;
     box.append(line);
   }
-  if (!nextPower) return box;
-  const next = TRIBUNAL_LAW_POWERS.find((power) => power.id === nextPower);
-  const day = TRIBUNAL_LAW_POWER_ORDER.indexOf(nextPower) + 1;
+  // Fase 65 — Ministério dos 4 Poderes: o ministro do dia vota no
+  // seu dia e a Ministra Malaca pode dar o 4º voto a qualquer hora,
+  // então a caixa mostra os dois formulários que faltam.
+  const voterIds = [nextPower, votes.malaca ? null : "malaca"].filter(Boolean);
+  if (!voterIds.length) return box;
+  for (const voterPower of voterIds) {
+  const next = TRIBUNAL_LAW_POWERS.find((power) => power.id === voterPower);
+  const day = TRIBUNAL_LAW_POWER_ORDER.indexOf(voterPower) + 1;
+  const isMalaca = voterPower === "malaca";
   const form = document.createElement("form");
   form.className = "tribunal-report-box";
   const label = document.createElement("p");
   label.className = "tribunal-report-outcome-label";
-  label.textContent = kind === "extincao"
+  label.textContent = isMalaca
+    ? `🏛️ Malaca — Ministra do Presidente, 4º voto a qualquer hora: ${next.question}`
+    : kind === "extincao"
     ? `Dia ${day} — ${next.label} vota hoje: extinguir esta lei ou manter a lei em vigor?`
     : kind === "canetada"
     ? `Dia ${day} — ${next.label} vota hoje: manter a canetada do Presidente ou derrubar e voltar à versão anterior?`
@@ -11751,26 +11806,28 @@ function tribunalLawVoteBox(law, kind, today) {
     decisionRow.append(chip);
   }
   const reasonLabel = document.createElement("label");
-  reasonLabel.textContent = `Versão da ${next.label} — motivo do voto (obrigatório)`;
+  reasonLabel.textContent = `Versão de ${next.label} — motivo do voto (obrigatório)`;
   const reasonInput = document.createElement("textarea");
   reasonInput.maxLength = 280;
   reasonInput.rows = 2;
   reasonInput.placeholder = kind === "extincao"
-    ? "Escreva a versão deste poder: por que extingue a lei, mantém ou se abstém."
+    ? "Escreva a versão deste ministro: por que extingue a lei, mantém ou se abstém."
     : kind === "canetada"
-    ? "Escreva a versão deste poder: por que mantém a canetada, derruba ou se abstém."
+    ? "Escreva a versão deste ministro: por que mantém a canetada, derruba ou se abstém."
     : kind === "revisao"
-    ? "Escreva por que este poder mantém a lei, abre correção ou se abstém."
-    : "Escreva por que este poder aprova, reprova ou se abstém.";
+    ? "Escreva por que este ministro mantém a lei, abre correção ou se abstém."
+    : "Escreva por que este ministro aprova, reprova ou se abstém.";
   const note = document.createElement("p");
   note.className = "tribunal-report-note";
-  note.textContent = kind === "extincao"
-    ? "A lei continua em vigor durante a votação. Um poder por dia, em 3 dias: se a maioria aprovar, a lei fica extinta e some do livrinho e dos históricos; se rejeitar ou empatar, continua como estava."
+  note.textContent = isMalaca
+    ? "A Ministra Malaca representa o poder do Presidente entre os 4 poderes e vota a qualquer hora, com a versão dela por escrito. A decisão só sai quando os 4 ministros tiverem votado — maioria decide, empate mantém como está."
+    : kind === "extincao"
+    ? "A lei continua em vigor durante a votação. Um ministro por dia, em 3 dias: se a maioria aprovar, a lei fica extinta e some do livrinho e dos históricos; se rejeitar ou empatar, continua como estava."
     : kind === "canetada"
-    ? "A canetada já está valendo. Um poder por dia: o próximo só vota amanhã. Se a maioria derrubar, a lei volta à versão anterior; empate mantém a canetada."
+    ? "A canetada já está valendo. Um ministro por dia: o próximo só vota amanhã. Se a maioria derrubar, a lei volta à versão anterior; empate mantém a canetada."
     : kind === "revisao"
-    ? "Um poder por dia: o próximo poder só vota amanhã. Vale a maioria — se a maioria votar abrir correção, a lei entra na correção; empate mantém a lei."
-    : "Um poder por dia: o próximo poder só vota amanhã. Vale a maioria: 2 a 1 decide, e o empate não aprova.";
+    ? "Um ministro por dia: o próximo ministro só vota amanhã. Vale a maioria — se a maioria votar abrir correção, a lei entra na correção; empate mantém a lei."
+    : "Um ministro por dia: o próximo ministro só vota amanhã. Vale a maioria: 2 a 1 decide, e o empate não aprova.";
   const save = document.createElement("button");
   save.className = "subtle-button";
   save.type = "submit";
@@ -11779,14 +11836,14 @@ function tribunalLawVoteBox(law, kind, today) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const result = kind === "criacao"
-      ? tribunalApproveLawCreation(law, nextPower, decision, reasonInput.value, today)
+      ? tribunalApproveLawCreation(law, voterPower, decision, reasonInput.value, today)
       : kind === "revisao"
-        ? tribunalVoteLawReview(law, openReview ? openReview.id : "", nextPower, decision, reasonInput.value, today)
+        ? tribunalVoteLawReview(law, openReview ? openReview.id : "", voterPower, decision, reasonInput.value, today)
         : kind === "canetada"
-          ? tribunalVotePresidentDecree(law, openDecree ? openDecree.id : "", nextPower, decision, reasonInput.value, today)
+          ? tribunalVotePresidentDecree(law, openDecree ? openDecree.id : "", voterPower, decision, reasonInput.value, today)
           : kind === "extincao"
-            ? tribunalVoteLawExtinction(law, openExtinction ? openExtinction.id : "", nextPower, decision, reasonInput.value, today)
-            : tribunalApproveLawChange(law, nextPower, decision, reasonInput.value, today);
+            ? tribunalVoteLawExtinction(law, openExtinction ? openExtinction.id : "", voterPower, decision, reasonInput.value, today)
+            : tribunalApproveLawChange(law, voterPower, decision, reasonInput.value, today);
     if (!result.ok) {
       const messages = {
         "poder-fora-da-ordem": "Este poder não é o próximo a votar.",
@@ -11796,7 +11853,7 @@ function tribunalLawVoteBox(law, kind, today) {
         "extincao-invalida": "Não há extinção aguardando votação nesta lei.",
         "extincao-ja-decidida": "Esta extinção já foi decidida pela corte.",
         "motivo-vazio": "Escreva o motivo do voto.",
-        "mesmo-dia": "Cada poder vota em um dia: o próximo poder só vota amanhã.",
+        "mesmo-dia": "Cada ministro vota em um dia: o próximo ministro só vota amanhã.",
         "data-invalida": "A data de hoje não é válida.",
         "lei-nao-proposta": "Esta lei não é mais uma proposta.",
         "sem-correcao-pendente": "Não há correção pendente nesta lei.",
@@ -11813,7 +11870,7 @@ function tribunalLawVoteBox(law, kind, today) {
       saveTribunalData();
       renderTribunal();
       showToast(result.outcome === "empatado"
-        ? "Empate entre os 3 poderes — a lei não entra em vigor. Ela ficou como rascunho para você ajustar."
+        ? "Empate entre os 4 ministros — a lei não entra em vigor. Ela ficou como rascunho para você ajustar."
         : `A lei não entra em vigor: a maioria reprovou. Ela ficou como rascunho para você ajustar.`);
       return;
     }
@@ -11843,25 +11900,26 @@ function tribunalLawVoteBox(law, kind, today) {
       const reviewLock = result.law ? tribunalLawChangeLock(result.law, today) : null;
       showToast(reviewLock && reviewLock.locked
         ? `A revisão decidiu abrir correção — mas a trava de 30 dias vale até ${tribunalFormatDate(reviewLock.unlockDate)}: a correção só pode ser proposta a partir dessa data.`
-        : "A revisão decidiu abrir correção — edite a lei para propor a mudança. A correção passa pelos 3 poderes, um por dia, em 3 dias.", "success");
+        : "A revisão decidiu abrir correção — edite a lei para propor a mudança. A correção passa pelos 4 ministros, um por dia, em 3 dias.", "success");
     } else if (result.outcome === "empatada") {
       showToast("Empate na revisão — a lei continua como está.", "success");
     } else if (result.outcome === "reprovado") {
       showToast("A maioria reprovou — a correção cai e a lei continua como estava.", "success");
     } else if (result.outcome === "empatado") {
-      showToast("Empate entre os 3 poderes — a correção cai e a lei continua como estava.", "success");
+      showToast("Empate entre os 4 ministros — a correção cai e a lei continua como estava.", "success");
     } else {
-      showToast(`Voto registrado: ${next.label} ${tribunalLawVoteLabel(decision, kind)}. O próximo poder vota amanhã.`, "success");
+      showToast(`Voto registrado: ${next.label} ${tribunalLawVoteLabel(decision, kind)}. O próximo ministro vota amanhã.`, "success");
     }
   });
   box.append(form);
+  }
   return box;
 }
 // Fase 42 — o Tribunal em páginas separadas, sem rolar a tela: Início
 // (sincronização e resumo curto), Audiências, Leis, Casos,
 // Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
 // já existiam — nenhum dado, regra, voto ou comportamento muda.
-const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "casos", "advogado", "jogar"];
+const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "ministerio", "casos", "advogado", "jogar"];
 let activeTribunalPage = "inicio";
 
 function showTribunalPage(page) {
@@ -11953,7 +12011,7 @@ function tribunalPresidentDecreeForm(law, today) {
   box.className = "tribunal-report-box hidden";
   const note = document.createElement("p");
   note.className = "tribunal-report-note";
-  note.textContent = "👑 Presidente Maviael: a canetada altera a lei sem votação prévia e vale na hora — mesmo durante a trava de 30 dias. Depois Religião, Ciência e História revisam, um por dia: se a maioria derrubar, a lei volta à versão anterior.";
+  note.textContent = "👑 Presidente Maviael: a canetada altera a lei sem votação prévia e vale na hora — mesmo durante a trava de 30 dias. Depois os 4 ministros revisam — Religião, Ciência e História um por dia, e a Ministra Malaca a qualquer hora: se a maioria derrubar, a lei volta à versão anterior.";
   box.append(note);
   const titleLabel = document.createElement("label");
   titleLabel.textContent = "Título da lei";
@@ -12050,7 +12108,7 @@ function tribunalPresidentDecreeForm(law, today) {
         "correcao-em-andamento": "Há uma correção em votação nesta lei — a canetada espera a corte decidir.",
         "revisao-em-andamento": "Há uma revisão em votação nesta lei — a canetada espera a corte decidir.",
         "canetada-em-revisao": "Já há uma canetada aguardando revisão da corte nesta lei.",
-        "lei-nao-em-vigor": "A canetada vale para lei em vigor. Proposta continua pelos 3 poderes."
+        "lei-nao-em-vigor": "A canetada vale para lei em vigor. Proposta continua pelos 4 ministros."
       };
       showToast(messages[result.error] || "Não foi possível dar a canetada.");
       return;
@@ -12059,7 +12117,7 @@ function tribunalPresidentDecreeForm(law, today) {
     if (index >= 0) tribunalData.laws[index] = result.law;
     saveTribunalData();
     renderTribunal();
-    showToast("🖊️ Canetada do Presidente valendo na hora. Agora a corte revisa: Religião, Ciência e História votam manter ou derrubar, um por dia.", "success");
+    showToast("🖊️ Canetada do Presidente valendo na hora. Agora a corte revisa: os 4 ministros votam manter ou derrubar — três um por dia, Malaca a qualquer hora.", "success");
   });
   toggle.addEventListener("click", () => {
     const opening = box.classList.contains("hidden");
@@ -12100,7 +12158,7 @@ function tribunalLawExtinctionForm(law, today) {
   box.className = "tribunal-report-box hidden";
   const note = document.createElement("p");
   note.className = "tribunal-report-note";
-  note.textContent = "👑 Presidente Maviael: a extinção não vale na hora. Religião, Ciência e História votam extinguir ou manter, um por dia, em 3 dias, lendo o seu motivo. A lei continua em vigor durante a votação; se a maioria aprovar, ela fica extinta e some do livrinho e dos históricos; se rejeitar, continua como estava.";
+  note.textContent = "👑 Presidente Maviael: a extinção não vale na hora. os 4 ministros votam extinguir ou manter — três um por dia, Malaca a qualquer hora, lendo o seu motivo. A lei continua em vigor durante a votação; se a maioria aprovar, ela fica extinta e some do livrinho e dos históricos; se rejeitar, continua como estava.";
   const reasonLabel = document.createElement("label");
   reasonLabel.textContent = "Motivo da extinção (obrigatório — a corte lê antes de votar)";
   const reasonInput = document.createElement("textarea");
@@ -12133,7 +12191,7 @@ function tribunalLawExtinctionForm(law, today) {
     if (index >= 0) tribunalData.laws[index] = result.law;
     saveTribunalData();
     renderTribunal();
-    showToast("🖊️ Extinção pedida por canetada. A lei continua em vigor: Religião, Ciência e História votam extinguir ou manter, um por dia, em 3 dias.", "success");
+    showToast("🖊️ Extinção pedida por canetada. A lei continua em vigor: os 4 ministros votam extinguir ou manter — três um por dia, Malaca a qualquer hora.", "success");
   });
   toggle.addEventListener("click", () => {
     const opening = box.classList.contains("hidden");
@@ -12168,7 +12226,7 @@ function renderTribunalPresident() {
   if (openExtinctions.length) {
     const extinctionStatus = document.createElement("p");
     extinctionStatus.className = "tribunal-president-extinction-status";
-    extinctionStatus.textContent = `🖊️ ${openExtinctions.length} ${openExtinctions.length === 1 ? "extinção aguardando" : "extinções aguardando"} votação dos 3 poderes (a lei continua em vigor): ${openExtinctions.map((law) => `${tribunalLawNumberLabel(law.number)} — ${law.title}`).join("; ")}.`;
+    extinctionStatus.textContent = `🖊️ ${openExtinctions.length} ${openExtinctions.length === 1 ? "extinção aguardando" : "extinções aguardando"} votação dos 4 ministros (a lei continua em vigor): ${openExtinctions.map((law) => `${tribunalLawNumberLabel(law.number)} — ${law.title}`).join("; ")}.`;
     box.append(extinctionStatus);
     const goVoteExtinction = document.createElement("button");
     goVoteExtinction.className = "subtle-button tribunal-president-go-vote-extinction";
@@ -12191,6 +12249,57 @@ function renderTribunalPresident() {
     history.className = "tribunal-president-history";
     history.textContent = `Última canetada decidida: ${tribunalLawNumberLabel(last.law.number)} — ${last.law.title}, ${last.decree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte"}${last.decree.decidedAt ? ` em ${tribunalFormatDate(last.decree.decidedAt.slice(0, 10))}` : ""} — "${last.decree.reason}"`;
     box.append(history);
+  }
+}
+
+// Fase 65 — página do Ministério dos 4 Poderes: os 4 ministros
+// nomeados, o papel de cada um e quantas votações estão abertas
+// esperando voto (inclusive o 4º voto da Malaca).
+function tribunalOpenLawVotings(laws) {
+  const open = [];
+  for (const law of tribunalVisibleLaws(laws)) {
+    if (law.status === "proposta") open.push({ law, kind: "criacao", votes: law.approval && typeof law.approval === "object" ? law.approval.votes || {} : {} });
+    else if (law.pendingChange) open.push({ law, kind: "correcao", votes: law.pendingChange.votes || {} });
+    else if (tribunalLawReviewOpen(law)) open.push({ law, kind: "revisao", votes: tribunalLawReviewOpen(law).votes || {} });
+    else if (tribunalPresidentDecreeOpen(law)) open.push({ law, kind: "canetada", votes: tribunalPresidentDecreeOpen(law).votes || {} });
+    else if (tribunalLawExtinctionOpen(law)) open.push({ law, kind: "extincao", votes: tribunalLawExtinctionOpen(law).votes || {} });
+  }
+  return open;
+}
+function renderTribunalMinistry() {
+  const box = byId("tribunal-ministry-summary");
+  if (!box) return;
+  box.replaceChildren();
+  const list = document.createElement("ul");
+  list.className = "tribunal-ministry-list";
+  for (const minister of TRIBUNAL_MINISTERS) {
+    const item = document.createElement("li");
+    item.className = "tribunal-ministry-minister";
+    const name = document.createElement("strong");
+    name.textContent = `🏛️ ${minister.label}`;
+    const role = document.createElement("span");
+    role.textContent = minister.role;
+    item.append(name, role);
+    list.append(item);
+  }
+  box.append(list);
+  const open = tribunalOpenLawVotings(tribunalData.laws);
+  const status = document.createElement("p");
+  status.className = "tribunal-ministry-status";
+  if (!open.length) {
+    status.textContent = "Nenhuma votação aberta agora. Quando houver proposta, correção, revisão, canetada ou extinção, os 4 ministros votam na página da lei, no livrinho.";
+  } else {
+    const waitingMalaca = open.filter((entry) => !entry.votes.malaca).length;
+    status.textContent = `${open.length} ${open.length === 1 ? "votação aberta" : "votações abertas"}: ${open.map((entry) => `${tribunalLawNumberLabel(entry.law.number)} — ${entry.law.title}`).join("; ")}.${waitingMalaca ? ` A Ministra Malaca ainda pode dar o 4º voto em ${waitingMalaca} ${waitingMalaca === 1 ? "delas" : "delas"}, a qualquer hora.` : ""}`;
+  }
+  box.append(status);
+  if (open.length) {
+    const goVote = document.createElement("button");
+    goVote.className = "subtle-button tribunal-ministry-go-vote";
+    goVote.type = "button";
+    goVote.textContent = "Abrir a lei e votar →";
+    goVote.addEventListener("click", () => { tribunalOpenLawId = open[0].law.id; renderTribunal(); showTribunalPage("leis"); });
+    box.append(goVote);
   }
 }
 
@@ -12225,6 +12334,10 @@ function renderTribunalOverview(today) {
       text: openDecrees.length
         ? `${openDecrees.length} ${openDecrees.length === 1 ? "canetada aguardando" : "canetadas aguardando"} revisão da corte`
         : "Presidente Maviael — a canetada vale na hora, a corte revisa depois"
+    },
+    {
+      page: "ministerio", icon: "🏛️", title: "Ministério dos 4 Poderes",
+      text: "Religião, Ciência, História e a Ministra Malaca votam as leis"
     },
     {
       page: "casos", icon: "⚖️", title: "Casos",
@@ -12355,7 +12468,7 @@ function renderTribunal() {
     item.append(pageHeader);
     const lawSectionWhat = tribunalLawBookSection("📜 O que diz a lei");
     const lawSectionDetails = tribunalLawBookSection("📌 Descrição, validade e punição");
-    const lawSectionVotes = tribunalLawBookSection("🗳️ Votação dos poderes");
+    const lawSectionVotes = tribunalLawBookSection("🗳️ 🏛️ Votação do Ministério dos 4 Poderes");
     const lawSectionActions = tribunalLawBookSection("👆 Ações");
     const lawSectionHistory = tribunalLawBookSection("🗂️ Histórico desta lei");
     item.append(lawSectionWhat, lawSectionDetails, lawSectionVotes, lawSectionActions, lawSectionHistory);
@@ -12394,7 +12507,7 @@ function renderTribunal() {
       completeBox.className = "tribunal-report-box hidden";
       const completeNote = document.createElement("p");
       completeNote.className = "tribunal-report-note";
-      completeNote.textContent = "Escreva com as suas palavras — o Tribunal não preenche por você. A votação dos 3 poderes continua igual.";
+      completeNote.textContent = "Escreva com as suas palavras — o Tribunal não preenche por você. A votação dos 4 ministros continua igual.";
       completeBox.append(completeNote);
       const completeInputs = {};
       for (const [field, labelText, maxLength] of [["descricao", "Descrição (o que a lei manda)", 280], ["validade", "Validade (quanto tempo vale)", 140], ["punicao", "Punição se descumprir", 280]]) {
@@ -12426,7 +12539,7 @@ function renderTribunal() {
         tribunalData.laws[tribunalData.laws.findIndex((entry) => entry.id === law.id)] = updated;
         saveTribunalData();
         renderTribunal();
-        showToast("Descrição salva na proposta. Os 3 poderes leem o que você escreveu na votação.", "success");
+        showToast("Descrição salva na proposta. Os 4 ministros leem o que você escreveu na votação.", "success");
       });
       completeToggle.addEventListener("click", () => {
         const opening = completeBox.classList.contains("hidden");
@@ -12472,7 +12585,7 @@ function renderTribunal() {
         activeBox.className = "tribunal-report-box hidden";
         const activeNote = document.createElement("p");
         activeNote.className = "tribunal-report-note";
-        activeNote.textContent = "Escreva com as suas palavras — o Tribunal não preenche por você. Como a lei já está em vigor, completar passa pela 🖊️ canetada do Presidente: vale na hora, mesmo na trava de 30 dias, e depois Religião, Ciência e História revisam, um por dia, e podem derrubar.";
+        activeNote.textContent = "Escreva com as suas palavras — o Tribunal não preenche por você. Como a lei já está em vigor, completar passa pela 🖊️ canetada do Presidente: vale na hora, mesmo na trava de 30 dias, e depois os 4 ministros revisam — Religião, Ciência e História um por dia, e a Ministra Malaca a qualquer hora, e podem derrubar.";
         activeBox.append(activeNote);
         const activeInputs = {};
         for (const [field, labelText, maxLength] of [["descricao", "Descrição (o que a lei manda)", 280], ["validade", "Validade (quanto tempo vale)", 140], ["punicao", "Punição se descumprir", 280]]) {
@@ -12520,7 +12633,7 @@ function renderTribunal() {
           if (index >= 0) tribunalData.laws[index] = result.law;
           saveTribunalData();
           renderTribunal();
-          showToast("🖊️ Descrição salva por canetada do Presidente, valendo na hora. Agora a corte revisa: Religião, Ciência e História votam manter ou derrubar, um por dia.", "success");
+          showToast("🖊️ Descrição salva por canetada do Presidente, valendo na hora. Agora a corte revisa: os 4 ministros votam manter ou derrubar — três um por dia, Malaca a qualquer hora.", "success");
         });
         activeToggle.addEventListener("click", () => {
           const opening = activeBox.classList.contains("hidden");
@@ -12559,7 +12672,7 @@ function renderTribunal() {
       const proposalLine = document.createElement("p");
       proposalLine.className = "tribunal-law-pending";
       const proposedDate = law.approval && typeof law.approval.proposedAt === "string" ? law.approval.proposedAt.slice(0, 10) : "";
-      proposalLine.textContent = `Proposta${proposedDate ? ` em ${tribunalFormatDate(proposedDate)}` : ""} — entra em vigor só depois que a maioria dos 3 poderes aprovar, um por dia, em 3 dias.`;
+      proposalLine.textContent = `Proposta${proposedDate ? ` em ${tribunalFormatDate(proposedDate)}` : ""} — entra em vigor só depois que a maioria dos 4 ministros aprovar, um por dia, em 3 dias.`;
       lawSectionVotes.append(proposalLine);
       lawSectionVotes.append(tribunalLawVoteBox(law, "criacao", today));
     }
@@ -12598,7 +12711,7 @@ function renderTribunal() {
       const pendingLine = document.createElement("p");
       pendingLine.className = "tribunal-law-pending";
       const requestedDate = typeof law.pendingChange.requestedAt === "string" ? law.pendingChange.requestedAt.slice(0, 10) : "";
-      pendingLine.textContent = `Correção pedida${requestedDate ? ` em ${tribunalFormatDate(requestedDate)}` : ""} — a lei atual continua valendo enquanto os 3 poderes votam, um por dia, em 3 dias${law.pendingChange.reason ? `: "${law.pendingChange.reason}"` : "."}`;
+      pendingLine.textContent = `Correção pedida${requestedDate ? ` em ${tribunalFormatDate(requestedDate)}` : ""} — a lei atual continua valendo enquanto os 4 ministros votam, um por dia, em 3 dias${law.pendingChange.reason ? `: "${law.pendingChange.reason}"` : "."}`;
       lawSectionVotes.append(pendingLine);
       lawSectionVotes.append(tribunalLawVoteBox(law, "correcao", today));
     }
@@ -12611,7 +12724,7 @@ function renderTribunal() {
       const reviewLine = document.createElement("p");
       reviewLine.className = "tribunal-law-pending";
       const reviewDate = typeof openReview.requestedAt === "string" ? openReview.requestedAt.slice(0, 10) : "";
-      reviewLine.textContent = `Revisão pedida${reviewDate ? ` em ${tribunalFormatDate(reviewDate)}` : ""} — os 3 poderes decidem se mantêm a lei ou abrem uma correção, um por dia, em 3 dias${openReview.reason ? `: "${openReview.reason}"` : "."}`;
+      reviewLine.textContent = `Revisão pedida${reviewDate ? ` em ${tribunalFormatDate(reviewDate)}` : ""} — os 4 ministros decidem se mantêm a lei ou abrem uma correção, um por dia, em 3 dias${openReview.reason ? `: "${openReview.reason}"` : "."}`;
       lawSectionVotes.append(reviewLine);
       lawSectionVotes.append(tribunalLawVoteBox(law, "revisao", today));
     }
@@ -12633,7 +12746,7 @@ function renderTribunal() {
       const extinctionLine = document.createElement("p");
       extinctionLine.className = "tribunal-law-extinction-pending";
       const extinctionDate = typeof openExtinction.requestedAt === "string" ? openExtinction.requestedAt.slice(0, 10) : "";
-      extinctionLine.textContent = `🖊️ Extinção pedida por canetada do Presidente Maviael${extinctionDate ? ` em ${tribunalFormatDate(extinctionDate)}` : ""} — aguardando votação dos 3 poderes, um por dia. A lei continua em vigor até a maioria decidir. Motivo: "${openExtinction.reason}"`;
+      extinctionLine.textContent = `🖊️ Extinção pedida por canetada do Presidente Maviael${extinctionDate ? ` em ${tribunalFormatDate(extinctionDate)}` : ""} — aguardando votação dos 4 ministros, um por dia. A lei continua em vigor até a maioria decidir. Motivo: "${openExtinction.reason}"`;
       lawSectionVotes.append(extinctionLine);
       lawSectionVotes.append(tribunalLawVoteBox(law, "extincao", today));
     }
@@ -12686,7 +12799,7 @@ function renderTribunal() {
       reviewNote.className = "tribunal-report-note";
       // Fase 40 — pedir revisão pode durante a trava de 30 dias, mas
       // a correção que ela abrir só pode ser proposta depois dela.
-      reviewNote.textContent = `Os 3 poderes decidem em 3 dias, um por dia: manter a lei ou abrir uma correção. Enquanto isso, a lei é travada.${changeLock && changeLock.locked ? ` Se a revisão abrir correção, ela só pode ser proposta a partir de ${tribunalFormatDate(changeLock.unlockDate)} (trava de 30 dias).` : ""}`;
+      reviewNote.textContent = `Os 4 ministros decidem em 3 dias, um por dia: manter a lei ou abrir uma correção. Enquanto isso, a lei é travada.${changeLock && changeLock.locked ? ` Se a revisão abrir correção, ela só pode ser proposta a partir de ${tribunalFormatDate(changeLock.unlockDate)} (trava de 30 dias).` : ""}`;
       const reviewSave = document.createElement("button");
       reviewSave.className = "subtle-button";
       reviewSave.type = "submit";
@@ -12702,7 +12815,7 @@ function renderTribunal() {
         tribunalData.laws[tribunalData.laws.findIndex((entry) => entry.id === law.id)] = updated;
         saveTribunalData();
         renderTribunal();
-        showToast("Revisão pedida. Os 3 poderes decidem em 3 dias, um por dia — manter a lei ou abrir uma correção.");
+        showToast("Revisão pedida. Os 4 ministros decidem em 3 dias, um por dia — manter a lei ou abrir uma correção.");
       });
       reviewToggle.addEventListener("click", () => {
         const opening = reviewBox.classList.contains("hidden");
@@ -12981,7 +13094,7 @@ function renderTribunal() {
       editReasonInput.placeholder = "Por que esta lei precisa ser corrigida?";
       const editNote = document.createElement("p");
       editNote.className = "tribunal-report-note";
-      editNote.textContent = "A correção passa pelos 3 poderes — um por dia, em 3 dias. A lei atual continua valendo até lá.";
+      editNote.textContent = "A correção passa pelos 4 ministros — um por dia, em 3 dias. A lei atual continua valendo até lá.";
       const editSave = document.createElement("button");
       editSave.className = "subtle-button";
       editSave.type = "submit";
@@ -13020,7 +13133,7 @@ function renderTribunal() {
         tribunalData.laws[tribunalData.laws.findIndex((entry) => entry.id === law.id)] = updated;
         saveTribunalData();
         renderTribunal();
-        showToast("Pedido registrado. A correção passa pelos 3 poderes, um por dia, em 3 dias — a lei atual continua valendo até lá.");
+        showToast("Pedido registrado. A correção passa pelos 4 ministros, um por dia, em 3 dias — a lei atual continua valendo até lá.");
       });
       editToggle.addEventListener("click", () => {
         const opening = editBox.classList.contains("hidden");
@@ -13047,7 +13160,7 @@ function renderTribunal() {
     if (lawSectionVotes.children.length <= 1) {
       const noVoteLine = document.createElement("p");
       noVoteLine.className = "tribunal-law-book-novote";
-      noVoteLine.textContent = "Nenhuma votação em andamento nesta lei. Quando houver proposta, correção, revisão, canetada ou extinção, a votação dos 3 poderes aparece aqui — um por dia, maioria decide.";
+      noVoteLine.textContent = "Nenhuma votação em andamento nesta lei. Quando houver proposta, correção, revisão, canetada ou extinção, a votação dos 4 ministros aparece aqui — um por dia, maioria decide.";
       lawSectionVotes.append(noVoteLine);
     }
     if (lawSectionHistory.children.length <= 1) lawSectionHistory.classList.add("hidden");
@@ -13063,10 +13176,10 @@ function renderTribunal() {
     for (const draft of tribunalData.lawDrafts) {
       const draftBox = document.createElement("div");
       draftBox.className = "tribunal-law-draft";
-      const powerLabel = (TRIBUNAL_LAW_POWERS.find((power) => power.id === draft.rejectedPower) || {}).label || "Um poder";
+      const powerLabel = (TRIBUNAL_LAW_POWERS.find((power) => power.id === draft.rejectedPower) || {}).label || "Um ministro";
       const draftLine = document.createElement("p");
       draftLine.textContent = draft.outcome === "empatado"
-        ? `Rascunho: ${draft.title || "Lei sem título"} — empate entre os 3 poderes${draft.rejectedReason ? `: "${draft.rejectedReason}"` : "."}`
+        ? `Rascunho: ${draft.title || "Lei sem título"} — empate entre os 4 ministros${draft.rejectedReason ? `: "${draft.rejectedReason}"` : "."}`
         : `Rascunho: ${draft.title || "Lei sem título"} — reprovado por ${powerLabel}${draft.rejectedReason ? `: "${draft.rejectedReason}"` : ""}.`;
       const resumeButton = document.createElement("button");
       resumeButton.className = "subtle-button";
@@ -13167,6 +13280,7 @@ function renderTribunal() {
   // cabe na tela do iPhone sem rolar muito).
   renderTribunalOverview(today);
   renderTribunalPresident();
+  renderTribunalMinistry();
   applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 5);
   applyListPagination(byId("tribunal-history-list"), "tribunal-cases-open", 3);
   applyListPagination(byId("tribunal-archive-list"), "tribunal-cases-archive", 3);
@@ -13664,7 +13778,7 @@ function submitTribunalLawChange(event) {
   saveTribunalData();
   byId("tribunal-law-change-form").reset();
   renderTribunal();
-  showToast("Pedido registrado. A mudança passa pelos 3 poderes — um por dia, em 3 dias. A lei atual continua valendo até lá.");
+  showToast("Pedido registrado. A mudança passa pelos 4 ministros — um por dia, em 3 dias. A lei atual continua valendo até lá.");
 }
 // Fase 30 — criar lei: o formulário pede título, motivo, datas,
 // postura, cota, artigos e a lei ligada. A lei nasce como PROPOSTA:
@@ -13697,6 +13811,9 @@ function tribunalFillLawForm(draft) {
   const maintenanceInput = byId("tribunal-law-maintenance");
   if (maintenanceInput) maintenanceInput.checked = safe.emManutencao === true;
 }
+// Fase 65 — quem está propondo a lei no formulário: ele ("você") ou
+// a Ministra Malaca (botão no Ministério). Só marca a proposta.
+let tribunalLawProposer = "você";
 function submitTribunalLaw(event) {
   event.preventDefault();
   const today = studyDateValue();
@@ -13713,7 +13830,8 @@ function submitTribunalLaw(event) {
     quotaDosesPerMonth: byId("tribunal-law-quota").value.trim() === "" ? null : Number(byId("tribunal-law-quota").value),
     articles,
     linkedLawIds: byId("tribunal-law-link").value ? [byId("tribunal-law-link").value] : [],
-    emManutencao: byId("tribunal-law-maintenance")?.checked === true
+    emManutencao: byId("tribunal-law-maintenance")?.checked === true,
+    proposedBy: tribunalLawProposer === "malaca" ? "malaca" : "você"
   }, today);
   if (!result.ok) {
     const messages = {
@@ -13725,13 +13843,14 @@ function submitTribunalLaw(event) {
     return;
   }
   tribunalData.laws.push(result.law);
+  tribunalLawProposer = "você";
   saveTribunalData();
   byId("tribunal-law-form").reset();
   byId("tribunal-law-form").classList.add("hidden");
   byId("tribunal-law-create-toggle").textContent = "＋ Criar nova lei";
   byId("tribunal-law-status").textContent = `Proposta criada: ${result.law.title} — Dia 1: a Religião vota hoje.`;
   renderTribunal();
-  showToast("Proposta criada — agora os 3 poderes votam, um por dia, em 3 dias.", "success");
+  showToast("Proposta criada — agora os 4 ministros votam, um por dia, em 3 dias.", "success");
 }
 function bemestarLast7Days(today) {
   const days = [];
@@ -14888,6 +15007,7 @@ byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
 // Fase 30 — criar lei com os 3 poderes: o botão abre e fecha o
 // formulário, e o botão de artigo adiciona mais um campo (no máximo 6).
 byId("tribunal-law-create-toggle").addEventListener("click", () => {
+  tribunalLawProposer = "você";
   const form = byId("tribunal-law-form");
   const opening = form.classList.contains("hidden");
   form.classList.toggle("hidden", !opening);
@@ -14906,6 +15026,20 @@ byId("tribunal-law-add-article").addEventListener("click", () => {
   input.focus();
 });
 byId("tribunal-law-form").addEventListener("submit", submitTribunalLaw);
+// Fase 65 — "＋ Malaca propor lei" no Ministério: abre o mesmo
+// formulário de criar lei, marcando a proposta como da Ministra
+// Malaca; ela entra na mesma votação dos 4 ministros.
+byId("tribunal-malaca-propose-toggle")?.addEventListener("click", () => {
+  tribunalLawProposer = "malaca";
+  tribunalOpenLawId = null;
+  renderTribunal();
+  showTribunalPage("leis");
+  const form = byId("tribunal-law-form");
+  form.classList.remove("hidden");
+  byId("tribunal-law-create-toggle").textContent = "Fechar criação de lei";
+  byId("tribunal-law-status").textContent = "🏛️ Proposta da Ministra Malaca: preencha a lei — ela nasce como proposta e os 4 ministros votam.";
+  form.scrollIntoView({ behavior: "smooth", block: "start" });
+});
 byId("tribunal-sync-now").addEventListener("click", () => tribunalSyncNow({ manual: true }));
 byId("tribunal-veredito-daily").addEventListener("click", () => {
   const dailyCase = tribunalVereditoDailyCase(tribunalData.cases, studyDateValue(), tribunalData.hearings);

@@ -904,3 +904,11 @@
 .tribunal-law-extinction-toggle { width: 100%; min-height: 56px; }
 .tribunal-law-extinction-blocked { opacity: .55; }
 .tribunal-law-extinction-pending { font-weight: 700; }
+
+/* Fase 65 — Ministério dos 4 Poderes: ministros nomeados, papéis e
+   botão grande da Malaca propor lei. */
+.tribunal-ministry-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
+.tribunal-ministry-minister { display: grid; gap: 2px; padding: 12px; border: 1px solid #e5ede3; border-radius: 10px; font-size: 15px; line-height: 1.5; }
+.tribunal-ministry-minister strong { font-size: 17px; }
+.tribunal-ministry-status { font-size: 15px; line-height: 1.6; }
+.tribunal-ministry-card .subtle-button { width: 100%; min-height: 56px; margin: 8px 0 0; font-size: 16px; font-weight: 700; }

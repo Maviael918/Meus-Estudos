@@ -225,19 +225,21 @@ describe("Fase 42 — paginação na tela (Anterior/Próxima)", () => {
 });
 
 describe("Fase 42 — Tribunal em páginas separadas", () => {
-  it("tem as abas Início, Audiências, Leis, Casos, Advogado e Jogar o caso", () => {
+  it("tem as abas Início, Audiências, Leis, Presidente, Ministério, Casos, Advogado e Jogar o caso", () => {
     expect(tribunalSection).toContain('class="tribunal-tabs"');
-    for (const name of ["inicio", "audiencias", "leis", "casos", "advogado", "jogar"]) {
+    for (const name of ["inicio", "audiencias", "leis", "presidente", "ministerio", "casos", "advogado", "jogar"]) {
       expect(tribunalSection).toContain(`data-tribunal-page="${name}"`);
       expect(tribunalSection).toContain(`id="tribunal-page-${name}"`);
     }
     expect(tribunalSection).toContain("📅 Audiências");
+    expect(tribunalSection).toContain("🏛️ Ministério"); // Fase 65: página do Ministério dos 4 Poderes
+    expect(tribunalSection).toContain('class="tribunal-page hidden" id="tribunal-page-ministerio"');
     // Só a página Início começa visível; as outras começam escondidas.
     expect(tribunalSection).toContain('class="tribunal-page" id="tribunal-page-inicio"');
     expect(tribunalSection).toContain('class="tribunal-page hidden" id="tribunal-page-audiencias"');
     expect(tribunalSection).toContain('class="tribunal-page hidden" id="tribunal-page-leis"');
     // Continuam os mesmos 4 painéis de antes — só reorganizados.
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(5); // Fase 52: + painel do Presidente
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(6); // Fase 52: + Presidente; Fase 65: + Ministério
   });
 
   it("cada página guarda o que já existia, na mesma ordem de antes", () => {
@@ -328,6 +330,6 @@ describe("Fase 42 — paginação no resto do sistema", () => {
     expect(darkCss).toContain(".tribunal-tab.is-active");
     expect(darkCss).toContain(".tribunal-overview-row");
     expect(darkCss).toContain(".list-pagination-label");
-    expect(sw).toContain("meus-estudos-v46");
+    expect(sw).toContain("meus-estudos-v47");
   });
 });

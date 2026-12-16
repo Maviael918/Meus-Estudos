@@ -40,6 +40,7 @@ const tribunal = new Function(
   extractObjectConst(app, "TRIBUNAL_LAW_STANCE_LABELS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
   extractFunction(app, "tribunalFormatDate") + ";" +
   extractFunction(app, "tribunalLawStatus") + ";" +
@@ -152,7 +153,8 @@ describe("Fase 33 — maioria 2 a 1 na criação da lei", () => {
     const result = voteCreation(proposeLaw(), [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
       ["ciencia", "aprovado", "A psicologia confirma.", "2026-12-11"],
-      ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"]
+      ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(result.outcome).toBe("aprovado");
     expect(result.law.status).toBe("ativa");
@@ -169,7 +171,8 @@ describe("Fase 33 — maioria 2 a 1 na criação da lei", () => {
     const result = voteCreation(proposeLaw(), [
       ["religiao", "reprovado", "Contra os meus valores.", "2026-12-10"],
       ["ciencia", "aprovado", "A psicologia confirma.", "2026-12-11"],
-      ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"]
+      ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(result.outcome).toBe("reprovado");
     expect(result.law).toBeNull();
@@ -178,37 +181,43 @@ describe("Fase 33 — maioria 2 a 1 na criação da lei", () => {
     expect(result.draft.votes.religiao.decision).toBe("reprovado");
   });
 
-  it("a apuração da maioria conta os votos sem decidir antes do 3º dia", () => {
+  it("a apuração da maioria conta os votos sem decidir antes do 4º voto (Fase 65)", () => {
     expect(tribunalLawVoteTally({}).outcome).toBeNull();
     expect(tribunalLawVoteTally({ religiao: { decision: "aprovado" } }).decided).toBe(false);
+    // Fase 65: com só 3 votos ainda não decide — falta a Malaca.
     expect(tribunalLawVoteTally({
       religiao: { decision: "aprovado" }, ciencia: { decision: "aprovado" }, historia: { decision: "reprovado" }
-    })).toEqual({ aprovado: 2, reprovado: 1, abstencao: 0, total: 3, decided: true, outcome: "aprovado" });
+    })).toEqual({ aprovado: 2, reprovado: 1, abstencao: 0, total: 3, decided: false, outcome: null });
     expect(tribunalLawVoteTally({
-      religiao: { decision: "aprovado" }, ciencia: { decision: "reprovado" }, historia: { decision: "abstencao" }
+      religiao: { decision: "aprovado" }, ciencia: { decision: "aprovado" }, historia: { decision: "reprovado" }, malaca: { decision: "abstencao" }
+    })).toEqual({ aprovado: 2, reprovado: 1, abstencao: 1, total: 4, decided: true, outcome: "aprovado" });
+    expect(tribunalLawVoteTally({
+      religiao: { decision: "aprovado" }, ciencia: { decision: "reprovado" }, historia: { decision: "abstencao" }, malaca: { decision: "abstencao" }
     }).outcome).toBe("empatado");
   });
 });
 
 describe("Fase 33 — abstenção: não conta para nenhum lado, sempre com motivo", () => {
-  it("2 a 0 com uma abstenção aprova", () => {
+  it("2 a 0 com abstenções aprova (História e Malaca)", () => {
     const result = voteCreation(proposeLaw(), [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
       ["ciencia", "aprovado", "A psicologia confirma.", "2026-12-11"],
-      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"]
+      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(result.outcome).toBe("aprovado");
     expect(result.law.status).toBe("ativa");
     expect(result.law.history[0].votes.historia.decision).toBe("abstencao");
     expect(result.law.history[0].reason).toContain("2 a 0");
-    expect(result.law.history[0].reason).toContain("abstenção");
+    expect(result.law.history[0].reason).toContain("2 abstenções");
   });
 
   it("1 a 0 com duas abstenções aprova", () => {
     const result = voteCreation(proposeLaw(), [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
       ["ciencia", "abstencao", "A psicologia ainda não tem base para opinar.", "2026-12-11"],
-      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"]
+      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(result.outcome).toBe("aprovado");
     expect(result.law.status).toBe("ativa");
@@ -218,7 +227,8 @@ describe("Fase 33 — abstenção: não conta para nenhum lado, sempre com motiv
     const result = voteCreation(proposeLaw(), [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
       ["ciencia", "reprovado", "A psicologia não confirma essa regra.", "2026-12-11"],
-      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"]
+      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(result.outcome).toBe("empatado");
     expect(result.law).toBeNull();
@@ -228,11 +238,12 @@ describe("Fase 33 — abstenção: não conta para nenhum lado, sempre com motiv
     expect(result.draft.votes.historia.decision).toBe("abstencao");
   });
 
-  it("0 a 0, com os 3 poderes se abstendo, também não aprova", () => {
+  it("0 a 0, com os 4 ministros se abstendo, também não aprova", () => {
     const result = voteCreation(proposeLaw(), [
       ["religiao", "abstencao", "Não sei opinar sobre isso.", "2026-12-10"],
       ["ciencia", "abstencao", "A psicologia ainda não tem base para opinar.", "2026-12-11"],
-      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"]
+      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(result.outcome).toBe("empatado");
     expect(result.law).toBeNull();
@@ -263,7 +274,8 @@ describe("Fase 33 — maioria 2 a 1 e abstenção na correção da lei", () => {
     const result = voteChange(requestCorrection(), [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2027-01-10"],
       ["ciencia", "reprovado", "A psicologia não confirma essa cota.", "2027-01-11"],
-      ["historia", "aprovado", "Já vi que funciona.", "2027-01-12"]
+      ["historia", "aprovado", "Já vi que funciona.", "2027-01-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-12"]
     ]);
     expect(result.outcome).toBe("aprovado");
     expect(result.law.pendingChange).toBeNull();
@@ -277,7 +289,8 @@ describe("Fase 33 — maioria 2 a 1 e abstenção na correção da lei", () => {
     const result = voteChange(requestCorrection(), [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2027-01-10"],
       ["ciencia", "abstencao", "A psicologia ainda não tem base para opinar.", "2027-01-11"],
-      ["historia", "reprovado", "Meu passado mostra que a cota maior não segura.", "2027-01-12"]
+      ["historia", "reprovado", "Meu passado mostra que a cota maior não segura.", "2027-01-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-12"]
     ]);
     expect(result.outcome).toBe("empatado");
     expect(result.law.pendingChange).toBeNull();
@@ -291,7 +304,8 @@ describe("Fase 33 — maioria 2 a 1 e abstenção na correção da lei", () => {
     const result = voteChange(requestCorrection(), [
       ["religiao", "abstencao", "Não sei opinar.", "2027-01-10"],
       ["ciencia", "abstencao", "Sem base para opinar.", "2027-01-11"],
-      ["historia", "abstencao", "Meu passado não prova nada aqui.", "2027-01-12"]
+      ["historia", "abstencao", "Meu passado não prova nada aqui.", "2027-01-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-12"]
     ]);
     expect(result.outcome).toBe("empatado");
     expect(result.law.quotaDosesPerMonth).toBe(1);
@@ -306,7 +320,8 @@ describe("Fase 33 — modal Ver descrição da lei", () => {
     const approved = voteCreation(law, [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
       ["ciencia", "aprovado", "A psicologia confirma.", "2026-12-11"],
-      ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"]
+      ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     const accusations = [{ id: "acusacao-1", lawId: approved.law.id, date: "2026-12-11", what: "Bebi na festa", outcome: "cedi", measureTitle: "Ir a uma reunião do AA", dueDate: "2026-12-14", done: false, caseId: "caso-1" }];
     const data = tribunalLawModalData(approved.law, [...laws, approved.law], accusations, "2026-12-12");
@@ -379,7 +394,7 @@ describe("Fase 33 — modal Ver descrição da lei", () => {
 });
 
 describe("Fase 33 — pedir revisão da lei", () => {
-  it("o pedido registra o motivo, a data e fica aguardando os 3 poderes", () => {
+  it("o pedido registra o motivo, a data e fica aguardando os 4 ministros", () => {
     const updated = requestReview();
     expect(updated).not.toBeNull();
     expect(updated.reviewRequests).toHaveLength(1);
@@ -407,7 +422,8 @@ describe("Fase 33 — pedir revisão da lei", () => {
     const result = voteReview(requestReview(), [
       ["religiao", "manter", "A lei está funcionando para mim.", "2026-12-10"],
       ["ciencia", "manter", "A psicologia confirma a cota atual.", "2026-12-11"],
-      ["historia", "abrir-correcao", "Meu passado pede uma cota maior.", "2026-12-12"]
+      ["historia", "abrir-correcao", "Meu passado pede uma cota maior.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(result.outcome).toBe("mantida");
     const review = result.law.reviewRequests[0];
@@ -426,7 +442,8 @@ describe("Fase 33 — pedir revisão da lei", () => {
     const result = voteReview(requestReview(), [
       ["religiao", "abrir-correcao", "A fé pede uma regra mais firme.", "2026-12-10"],
       ["ciencia", "manter", "A psicologia confirma a cota atual.", "2026-12-11"],
-      ["historia", "abrir-correcao", "Meu passado pede uma cota maior.", "2026-12-12"]
+      ["historia", "abrir-correcao", "Meu passado pede uma cota maior.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(result.outcome).toBe("abrir-correcao");
     const review = result.law.reviewRequests[0];
@@ -444,7 +461,8 @@ describe("Fase 33 — pedir revisão da lei", () => {
     const tie = voteReview(requestReview(), [
       ["religiao", "manter", "A lei está funcionando para mim.", "2026-12-10"],
       ["ciencia", "abrir-correcao", "A psicologia pede uma cota maior.", "2026-12-11"],
-      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"]
+      ["historia", "abstencao", "Meu passado não prova nem desprova ainda.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(tie.outcome).toBe("empatada");
     expect(tie.law.reviewRequests[0].status).toBe("empatada");
@@ -453,7 +471,8 @@ describe("Fase 33 — pedir revisão da lei", () => {
     const allAbstain = voteReview(requestReview(), [
       ["religiao", "abstencao", "Não sei opinar.", "2026-12-10"],
       ["ciencia", "abstencao", "Sem base para opinar.", "2026-12-11"],
-      ["historia", "abstencao", "Meu passado não prova nada aqui.", "2026-12-12"]
+      ["historia", "abstencao", "Meu passado não prova nada aqui.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(allAbstain.outcome).toBe("empatada");
     expect(allAbstain.law.reviewRequests[0].status).toBe("empatada");
@@ -473,7 +492,8 @@ describe("Fase 33 — pedir revisão da lei", () => {
     const decided = voteReview(requestReview(), [
       ["religiao", "manter", "A lei está funcionando.", "2026-12-10"],
       ["ciencia", "manter", "A psicologia confirma.", "2026-12-11"],
-      ["historia", "manter", "Meu passado confirma.", "2026-12-12"]
+      ["historia", "manter", "Meu passado confirma.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     const decidedReview = decided.law.reviewRequests[0];
     expect(tribunalVoteLawReview(decided.law, decidedReview.id, "religiao", "manter", "De novo.", "2026-12-13").error).toBe("revisao-ja-decidida");
@@ -492,7 +512,8 @@ describe("Fase 33 — revisão, abstenção e empate viajam no estado normalizad
     const decided = voteReview(reviewed, [
       ["religiao", "manter", "A lei está funcionando.", "2026-12-10"],
       ["ciencia", "abrir-correcao", "A psicologia pede uma cota maior.", "2026-12-11"],
-      ["historia", "abstencao", "Meu passado não prova nada aqui.", "2026-12-12"]
+      ["historia", "abstencao", "Meu passado não prova nada aqui.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(decided.outcome).toBe("empatada");
     const data = normalizeTribunalData({
@@ -508,7 +529,8 @@ describe("Fase 33 — revisão, abstenção e empate viajam no estado normalizad
     const tied = voteCreation(proposeLaw(), [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
       ["ciencia", "reprovado", "A psicologia não confirma.", "2026-12-11"],
-      ["historia", "abstencao", "Meu passado não prova nada aqui.", "2026-12-12"]
+      ["historia", "abstencao", "Meu passado não prova nada aqui.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(tied.outcome).toBe("empatado");
     const data2 = normalizeTribunalData({
@@ -520,7 +542,8 @@ describe("Fase 33 — revisão, abstenção e empate viajam no estado normalizad
     const corrected = voteChange(requestCorrection(), [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2027-01-10"],
       ["ciencia", "abstencao", "Sem base para opinar.", "2027-01-11"],
-      ["historia", "reprovado", "Meu passado mostra que não segura.", "2027-01-12"]
+      ["historia", "reprovado", "Meu passado mostra que não segura.", "2027-01-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-12"]
     ]);
     expect(corrected.outcome).toBe("empatado");
     const data3 = normalizeTribunalData({

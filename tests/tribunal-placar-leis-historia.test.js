@@ -42,6 +42,7 @@ const tribunal = new Function(
   extractObjectConst(app, "TRIBUNAL_LAW_STANCE_LABELS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
   extractFunction(app, "tribunalLawStanceLabel") + ";" +
   extractFunction(app, "tribunalNextLawNumber") + ";" +
@@ -67,28 +68,29 @@ const tribunal = new Function(
 
 const vote = (decision, date = "2026-12-12") => ({ decision, reason: "motivo escrito", date });
 
-describe("Fase 41 — placar colorido dos votos dos 3 poderes", () => {
+describe("Fase 41 — placar colorido dos votos dos 4 ministros (Fase 65)", () => {
   it("voto favorável fica verde e os números aparecem (1 a 0)", () => {
     const board = tribunal.tribunalLawScoreboard({ religiao: vote("aprovado") }, "criacao");
     expect(board.score).toBe("1 a 0");
     expect(board.favor).toBe(1);
     expect(board.against).toBe(0);
-    expect(board.aguardando).toBe(2);
-    expect(board.detail).toContain("2 poderes ainda não votaram");
+    expect(board.aguardando).toBe(3);
+    expect(board.detail).toContain("3 ministros ainda não votaram");
     expect(board.chips.map((chip) => [chip.label, chip.state])).toEqual([
-      ["Religião", "favoravel"],
-      ["Ciência", "aguardando"],
-      ["História", "aguardando"]
+      ["Rafael — Ministro da Religião", "favoravel"],
+      ["Leon — Ministro da Ciência", "aguardando"],
+      ["Helena — Ministra da História", "aguardando"],
+      ["Malaca — Ministra do Presidente", "aguardando"]
     ]);
   });
 
   it("2 a 1: dois verdes e um vermelho", () => {
     const board = tribunal.tribunalLawScoreboard({
-      religiao: vote("aprovado"), ciencia: vote("reprovado"), historia: vote("aprovado")
+      religiao: vote("aprovado"), ciencia: vote("reprovado"), historia: vote("aprovado"), malaca: vote("abstencao")
     }, "correcao");
     expect(board.score).toBe("2 a 1");
-    expect(board.chips.map((chip) => chip.state)).toEqual(["favoravel", "contra", "favoravel"]);
-    expect(board.detail).toBe("");
+    expect(board.chips.map((chip) => chip.state)).toEqual(["favoravel", "contra", "favoravel", "abstencao"]);
+    expect(board.detail).toBe("1 abstenção");
   });
 
   it("abstenção fica cinza e entra no detalhe do placar", () => {
@@ -99,20 +101,21 @@ describe("Fase 41 — placar colorido dos votos dos 3 poderes", () => {
     expect(board.abstencao).toBe(1);
     expect(board.chips[1].state).toBe("abstencao");
     expect(board.detail).toContain("1 abstenção");
-    expect(board.detail).toContain("1 poder ainda não votou");
+    expect(board.detail).toContain("2 ministros ainda não votaram");
   });
 
   it("na revisão, manter é favorável e abrir correção é contra", () => {
     const board = tribunal.tribunalLawScoreboard({
-      religiao: vote("manter"), ciencia: vote("abrir-correcao"), historia: vote("abstencao")
+      religiao: vote("manter"), ciencia: vote("abrir-correcao"), historia: vote("abstencao"), malaca: vote("abstencao")
     }, "revisao");
     expect(board.score).toBe("1 a 1");
-    expect(board.chips.map((chip) => chip.state)).toEqual(["favoravel", "contra", "abstencao"]);
+    expect(board.chips.map((chip) => chip.state)).toEqual(["favoravel", "contra", "abstencao", "abstencao"]);
   });
 
-  it("sem nenhum voto: 0 a 0 e os três cinza aguardando", () => {
+  it("sem nenhum voto: 0 a 0 e os quatro cinza aguardando", () => {
     const board = tribunal.tribunalLawScoreboard({}, "criacao");
     expect(board.score).toBe("0 a 0");
+    expect(board.chips).toHaveLength(4);
     expect(board.chips.every((chip) => chip.state === "aguardando")).toBe(true);
     expect(tribunal.tribunalLawScoreboard(null, "criacao").score).toBe("0 a 0");
   });
@@ -168,7 +171,9 @@ describe("Fase 41 — descrição, validade e punição nas leis", () => {
     let law = created.law;
     law = tribunal.tribunalApproveLawCreation(law, "religiao", "reprovado", "Não combina com a fé.", "2026-12-12").law;
     law = tribunal.tribunalApproveLawCreation(law, "ciencia", "reprovado", "Não funciona assim.", "2026-12-13").law;
-    const decided = tribunal.tribunalApproveLawCreation(law, "historia", "aprovado", "Já funcionou antes.", "2026-12-14");
+    const third = tribunal.tribunalApproveLawCreation(law, "historia", "aprovado", "Já funcionou antes.", "2026-12-14");
+    expect(third.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const decided = tribunal.tribunalApproveLawCreation(third.law, "malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-14");
     expect(decided.outcome).toBe("reprovado");
     expect(decided.draft.descricao).toBe(input.descricao);
     expect(decided.draft.validade).toBe(input.validade);
@@ -325,7 +330,7 @@ describe("Fase 41 — História da bebida", () => {
   });
 
   it("service worker novo guarda o arquivo da história", () => {
-    expect(sw).toContain("meus-estudos-v46");
+    expect(sw).toContain("meus-estudos-v47");
     expect(sw).toContain("./tribunal-historia-bebida.js");
   });
 
