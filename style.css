@@ -83,6 +83,16 @@
 /* Fase 39 — fogos de artifício nas conquistas: canvas de tela cheia, por
 cima de tudo (inclusive do modal de selo), sem bloquear toques. */
 .celebration-fireworks-canvas{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:999}
+/* Fase 62 — emoji grande de acerto/erro por 3s (😘/😢): overlay de tela
+   cheia sem bloquear toques, emoji enorme para o iPhone, pulinho leve.
+   Com prefers-reduced-motion a animação desliga (regra global no topo)
+   e o emoji aparece parado. */
+.answer-emoji-overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;pointer-events:none;z-index:1000}
+.answer-emoji-face{font-size:clamp(110px,34vw,190px);line-height:1;filter:drop-shadow(0 12px 28px rgba(0,0,0,.45));animation:answer-emoji-pop 3s ease both}
+.answer-emoji-caption{font-size:clamp(24px,6vw,34px);font-weight:800;color:#fff;background:rgba(10,18,38,.78);border:2px solid #f0c75e;border-radius:999px;padding:6px 22px;animation:answer-emoji-pop 3s ease both}
+.answer-emoji-overlay.is-wrong .answer-emoji-caption{border-color:#8fb3e8}
+@keyframes answer-emoji-pop{0%{transform:scale(.3);opacity:0}12%{transform:scale(1.15);opacity:1}22%{transform:scale(1)}45%{transform:translateY(-14px) scale(1.04)}65%{transform:translateY(0) scale(1)}85%{opacity:1}100%{transform:scale(.92);opacity:0}}
+@media (prefers-reduced-motion: reduce){.answer-emoji-face,.answer-emoji-caption{animation:none}}
 
 /* Fase 42 — paginação das listas longas (Anterior / Página X de Y /
    Próxima), em vez de rolar a tela sem fim. Botões grandes para o dedo. */

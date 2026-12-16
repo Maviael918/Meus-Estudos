@@ -8586,6 +8586,46 @@ function startAdminPractice() {
   } catch (error) { console.error("Não foi possível carregar uma questão.", error); showToast(error.message || "Não foi possível carregar uma questão."); }
 }
 function closeStudyQuestion() { byId("study-question-modal").classList.add("hidden"); byId("study-question-modal").setAttribute("aria-hidden", "true"); activeStudyQuestion = null; activeStudyModal = null; if (studyChallenge) { window.clearInterval(studyChallengeTimer); studyChallengeTimer = undefined; studyChallenge = null; } }
+// Fase 62 — pedido dele (2026-12-16): ao responder, um emoji grande na
+// tela por 3 segundos — 😘 mandando beijo/feliz quando acerta, 😢 triste
+// quando erra. É só o emoji: não substitui gabarito, feedback nem sons,
+// e nunca são fogos por acerto (regra dele). O overlay não bloqueia
+// toques (pointer-events: none no CSS) e some sozinho; com
+// prefers-reduced-motion ele aparece parado (animação desligada no CSS).
+const ANSWER_EMOJI_DURATION_MS = 3000;
+function answerEmojiFor(correct) {
+  return correct
+    ? { emoji: "😘", label: "Acertou!", className: "answer-emoji-overlay is-correct" }
+    : { emoji: "😢", label: "Não foi dessa vez", className: "answer-emoji-overlay is-wrong" };
+}
+let answerEmojiTimer = null;
+function hideAnswerEmoji() {
+  if (answerEmojiTimer !== null && typeof window !== "undefined" && typeof window.clearTimeout === "function") window.clearTimeout(answerEmojiTimer);
+  answerEmojiTimer = null;
+  if (typeof document !== "undefined" && typeof document.querySelector === "function") document.querySelector(".answer-emoji-overlay")?.remove();
+}
+function showAnswerEmoji(correct) {
+  if (typeof document === "undefined" || !document.body || typeof document.createElement !== "function") return false;
+  hideAnswerEmoji();
+  const { emoji, label, className } = answerEmojiFor(correct);
+  const overlay = document.createElement("div");
+  overlay.className = className;
+  overlay.setAttribute("role", "status");
+  overlay.setAttribute("aria-label", label);
+  const face = document.createElement("span");
+  face.className = "answer-emoji-face";
+  face.setAttribute("aria-hidden", "true");
+  face.textContent = emoji;
+  const caption = document.createElement("span");
+  caption.className = "answer-emoji-caption";
+  caption.textContent = label;
+  overlay.append(face, caption);
+  document.body.appendChild(overlay);
+  if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
+    answerEmojiTimer = window.setTimeout(hideAnswerEmoji, ANSWER_EMOJI_DURATION_MS);
+  }
+  return true;
+}
 function submitStudyAnswer() {
   if (!requireStudyAccess() || !activeStudyQuestion || selectedAnswer === null) return;
   const { question } = activeStudyQuestion; const correct = selectedAnswer === question.correctIndex;
@@ -8611,11 +8651,13 @@ function submitStudyAnswer() {
   const feedback = byId("study-question-feedback");
   if (correct) {
     playFeedback("correct", [20]);
+    showAnswerEmoji(true);
     feedback.textContent = `Correto! +${pointsAwarded} pontos. ${question.explanation}`; feedback.className = "quiz-feedback correct";
     byId("study-question-options").querySelectorAll(".quiz-option").forEach((option, index) => { option.disabled = true; option.classList.toggle("correct", index === question.correctIndex); });
     byId("study-question-submit").disabled = true; byId("study-next-question").classList.remove("hidden"); hideStudyHint();
   } else {
     playFeedback("wrong", [30, 50, 30]);
+    showAnswerEmoji(false);
     feedback.textContent = "Essa alternativa não está correta. Reveja o enunciado e tente outra vez."; feedback.className = "quiz-feedback";
     byId("study-answer-key").classList.remove("hidden"); selectedAnswer = null; byId("study-question-submit").disabled = true;
   }
