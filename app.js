@@ -7504,6 +7504,7 @@ function setFeedbackSoundEnabled(enabled) {
   try { localStorage.setItem(FEEDBACK_SOUND_STORAGE_KEY, feedbackSoundOn ? "on" : "off"); }
   catch (error) { /* Preferência de som é opcional; o app segue sem ela. */ }
   updateFeedbackSoundToggle();
+  if (!feedbackSoundOn) stopCelebrationFireworksSound();
   return feedbackSoundOn;
 }
 function getFeedbackAudioContext() {
@@ -8594,8 +8595,11 @@ function closeStudyBadgeCelebration() {
 // Fase 39 — fogos de artifício nas conquistas: overlay de tela cheia por
 // 5 segundos, só no momento em que a conquista acontece (missão diária
 // concluída, selo desbloqueado, subida de nível, subida de patente no
-// Veredito). Nunca em resposta certa — seria repetitivo. Sem áudio novo,
-// sem biblioteca nova, sem arquivo externo: um canvas com partículas
+// Veredito). Nunca em resposta certa — seria repetitivo. Fase 58: a
+// pedido dele, os fogos ganharam áudio alto sintetizado (explosões e
+// estalos por Web Audio, sem arquivo externo), respeitando o liga/desliga
+// de sons; prefers-reduced-motion continua valendo só para o visual.
+// Sem biblioteca nova: um canvas com partículas
 // douradas nas cores do sistema. O canvas não bloqueia o app
 // (pointer-events: none) e um toque qualquer dispensa os fogos antes.
 // Com prefers-reduced-motion ativo, nada de animação.
@@ -8605,6 +8609,97 @@ const CELEBRATION_FIREWORKS_MAX_PIXEL_RATIO = 1.5;
 const CELEBRATION_FIREWORKS_ROCKET_INTERVAL_MS = 380;
 const CELEBRATION_FIREWORKS_SPARK_COUNT = 26;
 const CELEBRATION_FIREWORKS_COLORS = ["#d4af37", "#f0c75e", "#ffffff", "#e8c96a"];
+
+// Fase 58 — som alto dos fogos: explosões graves + estalos sintetizados
+// por Web Audio, acompanhando os ~5s do visual. Volume bem alto (pedido
+// dele), com compressor para não estourar/clipar feio. Respeita o
+// liga/desliga de sons; o AudioContext já é destravado no primeiro toque
+// (pointerdown) e a conclusão da missão vem de um toque em responder.
+const CELEBRATION_FIREWORKS_SOUND_VOLUME = 0.95;
+const CELEBRATION_FIREWORKS_SOUND_BURSTS = [0.05, 0.55, 1.05, 1.6, 2.15, 2.75, 3.35, 4, 4.55];
+let celebrationFireworksSoundActive = null;
+function celebrationFireworksSoundPlan() {
+  return CELEBRATION_FIREWORKS_SOUND_BURSTS.map((delay) => ({ delay, boomDuration: 0.75, crackles: 10 }));
+}
+function stopCelebrationFireworksSound() {
+  const active = celebrationFireworksSoundActive;
+  if (!active) return;
+  celebrationFireworksSoundActive = null;
+  for (const source of active.sources) {
+    try { source.stop(); } catch (error) { /* fonte já encerrada */ }
+  }
+  try { active.master.disconnect(); } catch (error) { /* já desconectado */ }
+}
+function playCelebrationFireworksSound() {
+  if (!feedbackSoundOn) return false;
+  if (celebrationFireworksSoundActive) return false;
+  const context = getFeedbackAudioContext();
+  if (!context) return false;
+  try {
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = -14;
+    compressor.knee.value = 18;
+    compressor.ratio.value = 12;
+    compressor.attack.value = 0.003;
+    compressor.release.value = 0.25;
+    const master = context.createGain();
+    master.gain.value = CELEBRATION_FIREWORKS_SOUND_VOLUME;
+    master.connect(compressor);
+    compressor.connect(context.destination);
+    const sources = [];
+    const startAt = context.currentTime + 0.02;
+    const noiseBuffer = getFeedbackNoiseBuffer(context, 1);
+    for (const burst of celebrationFireworksSoundPlan()) {
+      const at = startAt + burst.delay;
+      // Baque grave da explosão: seno caindo de ~130Hz para ~38Hz.
+      const boom = context.createOscillator();
+      const boomGain = context.createGain();
+      boom.type = "sine";
+      boom.frequency.setValueAtTime(130, at);
+      boom.frequency.exponentialRampToValueAtTime(38, at + burst.boomDuration);
+      boomGain.gain.setValueAtTime(0, at);
+      boomGain.gain.linearRampToValueAtTime(1, at + 0.015);
+      boomGain.gain.exponentialRampToValueAtTime(0.001, at + burst.boomDuration);
+      boom.connect(boomGain); boomGain.connect(master);
+      boom.start(at); boom.stop(at + burst.boomDuration + 0.05);
+      sources.push(boom);
+      // Corpo da explosão: ruído grave filtrado.
+      const body = context.createBufferSource();
+      body.buffer = noiseBuffer;
+      const bodyFilter = context.createBiquadFilter();
+      bodyFilter.type = "lowpass";
+      bodyFilter.frequency.setValueAtTime(900, at);
+      bodyFilter.frequency.exponentialRampToValueAtTime(160, at + 0.6);
+      const bodyGain = context.createGain();
+      bodyGain.gain.setValueAtTime(0, at);
+      bodyGain.gain.linearRampToValueAtTime(0.9, at + 0.02);
+      bodyGain.gain.exponentialRampToValueAtTime(0.001, at + 0.65);
+      body.connect(bodyFilter); bodyFilter.connect(bodyGain); bodyGain.connect(master);
+      body.start(at, Math.random() * 0.4); body.stop(at + 0.7);
+      sources.push(body);
+      // Estalos depois da explosão: pipocos curtos e agudos.
+      for (let i = 0; i < burst.crackles; i += 1) {
+        const popAt = at + 0.12 + Math.random() * 0.75;
+        const pop = context.createBufferSource();
+        pop.buffer = noiseBuffer;
+        const popFilter = context.createBiquadFilter();
+        popFilter.type = "highpass";
+        popFilter.frequency.value = 2400;
+        const popGain = context.createGain();
+        popGain.gain.setValueAtTime(0.32, popAt);
+        popGain.gain.exponentialRampToValueAtTime(0.001, popAt + 0.055);
+        pop.connect(popFilter); popFilter.connect(popGain); popGain.connect(master);
+        pop.start(popAt, Math.random() * 0.8); pop.stop(popAt + 0.08);
+        sources.push(pop);
+      }
+    }
+    const active = { sources, master };
+    celebrationFireworksSoundActive = active;
+    const last = sources[sources.length - 1];
+    if (last) last.onended = () => { if (celebrationFireworksSoundActive === active) celebrationFireworksSoundActive = null; };
+    return true;
+  } catch (error) { return false; }
+}
 let celebrationFireworksActive = null;
 function celebrationFireworksIsDone(elapsedMs) {
   return Number.isFinite(elapsedMs) && elapsedMs >= CELEBRATION_FIREWORKS_DURATION_MS;
@@ -8671,6 +8766,7 @@ function celebrationFireworksStep(particles, dtSeconds, random) {
   return next;
 }
 function celebrationFireworksStop() {
+  stopCelebrationFireworksSound();
   const active = celebrationFireworksActive;
   if (!active) return;
   celebrationFireworksActive = null;
@@ -8689,6 +8785,7 @@ function celebrationFireworksStop() {
 }
 function celebrationFireworks() {
   if (celebrationFireworksActive) return false;
+  playCelebrationFireworksSound();
   if (!celebrationFireworksShouldShow()) return false;
   const width = typeof window.innerWidth === "number" ? window.innerWidth : 0;
   const height = typeof window.innerHeight === "number" ? window.innerHeight : 0;
