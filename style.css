@@ -126,9 +126,9 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
   min-width: 0;
 }
 
-/* Fase 44 — botão "Pedir ajuda à Malaca" na tela da pergunta: grande,
+/* Fase 57 — botão "💡 Ajuda — ver uma dica" na tela da pergunta: grande,
    largura total, fácil de tocar no iPhone, sem apertar as alternativas. */
-.study-help-malaca-button {
+.study-hint-button {
   display: block;
   width: 100%;
   min-height: 52px;
@@ -142,31 +142,24 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
   font-weight: 800;
 }
 
-.study-help-malaca-button:disabled {
+.study-hint-button:disabled {
   opacity: 0.55;
   cursor: wait;
 }
 
-.study-help-malaca-note {
+.study-hint-note {
   margin: 0 0 8px;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.45;
-  color: #3f7049;
-}
-
-.study-help-malaca-text {
-  display: block;
-  width: 100%;
-  margin: 0 0 10px;
-  padding: 10px;
+  padding: 10px 12px;
   border: 1px solid #d9b55d;
   border-radius: 8px;
-  font-size: 14px;
+  background: #fff8e6;
+  font-size: 15px;
+  font-weight: 600;
   line-height: 1.5;
   text-align: left;
-  resize: vertical;
+  color: #5c4a12;
 }
+
 
 /* Fase 45 — botão rápido "⛽ Adicionar gasolina" no topo do Meu Carro e
    a janelinha de valores: tudo grande, para o dedo no iPhone. */

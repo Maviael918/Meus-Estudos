@@ -208,45 +208,147 @@ function studyErrorReviewRemove(queue, questionId) {
 function studyErrorReviewCount(queue) {
   return normalizeStudyErrorReview(queue).length;
 }
-// Fase 44 — botão "🆘 Pedir ajuda à Malaca" na tela da pergunta (questão
-// normal, revisão de erro e desafio relâmpago usam o mesmo modal). O site
-// não tem integração direta com o chat da Muse, então o caminho é copiar a
-// pergunta pronta para a área de transferência e o Maviael colar no chat
-// com a Malaca. O texto NUNCA revela a resposta certa nem a explicação.
-// Pedir ajuda não muda pontuação nem regras: só fica marcado no progresso
-// (studyProgress.helpRequests, sincroniza no mesmo JSONB, sem migração),
-// para saber depois quais questões foram feitas "com ajuda".
-const STUDY_HELP_MALACA_BUTTON_LABEL = "🆘 Pedir ajuda à Malaca";
-const STUDY_HELP_MALACA_COPIED_MESSAGE = "Pergunta copiada! Cole no chat com a Malaca.";
-const STUDY_HELP_MALACA_MANUAL_MESSAGE = "Não consegui copiar sozinho. Toque e segure no texto abaixo, copie e cole no chat com a Malaca.";
+// Fase 57 — botão "💡 Ajuda — ver uma dica" na tela da pergunta e nos
+// flashcards, no lugar do antigo "🆘 Pedir ajuda à Malaca" (Fases 44/54,
+// removido a pedido dele em 2026-12-16: nada de copiar a pergunta para o
+// chat). Tocar mostra, ali mesmo, uma dica de orientação sobre o assunto
+// e o caminho para resolver — NUNCA a letra certa, nunca o texto da
+// alternativa correta e nunca a explicação cadastrada (a explicação só
+// aparece depois de responder, como sempre). A dica é montada do tema/
+// matéria da questão + do tipo de pedido do enunciado, e passa por uma
+// trava (studyHintLeaksAnswer): se o texto montado contiver a alternativa
+// correta, cai para uma orientação genérica. Ver a dica não muda
+// pontuação nem regras: só fica marcado no progresso
+// (studyProgress.helpRequests, mesmo JSONB sincronizado, sem migração),
+// agora com kind "hint"; registros antigos (sem kind, da época do botão
+// da Malaca) são preservados como estão.
+const STUDY_HINT_BUTTON_LABEL = "💡 Ajuda — ver uma dica";
+const STUDY_HINT_HIDE_LABEL = "💡 Esconder a dica";
 const STUDY_HELP_REQUESTS_MAX = 100;
-function studyHelpMalacaSubjectLabel(subject) {
-  const clean = typeof subject === "string" ? subject.trim() : "";
-  if (!clean) return "estudos";
-  const lower = clean.toLocaleLowerCase("pt-BR");
-  return lower.charAt(0).toLocaleUpperCase("pt-BR") + lower.slice(1);
+function studyHintNormalizeText(value) {
+  return typeof value === "string"
+    ? value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/[^a-z0-9%]+/g, " ").trim()
+    : "";
 }
-function studyHelpMalacaText(question, selectedIndex = null) {
+// Orientação por tema (chave = tema normalizado, sem acento). Cada dica
+// ensina o caminho do assunto; nenhuma nomeia a resposta de uma questão.
+const STUDY_HINT_BY_TOPIC = {
+  "crase": "Crase é a junção da preposição “a” com o artigo “a(s)”. Teste trocar por “ao/aos” ou por uma palavra masculina: se couber “ao”, há crase; antes de verbo e de palavra masculina, não há.",
+  "concordancia verbal": "Ache primeiro o sujeito da frase e pergunte “quem faz a ação?”. O verbo concorda com esse sujeito — cuidado com palavras que ficam no meio e tentam enganar, como “a maioria de...” ou expressões entre vírgulas.",
+  "concordancia nominal": "Veja com qual palavra o adjetivo/artigo está combinando e confira gênero e número dessa palavra. Quando há mais de um substantivo, preste atenção se a concordância é com o mais próximo ou com todos.",
+  "regencia verbal": "Pergunte o que o verbo pede: quem assiste, assiste a quê? quem obedece, obedece a quê? Alguns verbos mudam de sentido conforme a preposição que pedem (ou se não pedem nenhuma).",
+  "ortografia e acentuacao": "Leia a palavra em voz alta na cabeça e marque a sílaba forte. Depois lembre: palavras terminadas em ditongo aberto (éu, éi, ói), hiatos com i/u sozinhos e proparoxítonas (todas) levam acento; x e ch, s, ss, ç e sc têm sons parecidos — pense em palavras da mesma família.",
+  "sinonimos e antonimos": "Troque a palavra destacada por cada opção dentro da frase e veja qual mantém o sentido (sinônimo) ou inverte o sentido (antônimo) sem quebrar a frase. O contexto manda mais que o dicionário.",
+  "interpretacao de texto inferencia": "Procure no texto a frase que sustenta cada alternativa. A conclusão certa é a que o texto autoriza — elimine o que exagera (“todos”, “nunca”, “sempre”), o que o texto não diz e o que contradiz o trecho.",
+  "generos textuais e finalidade": "Pergunte: para que esse texto foi feito e para quem? Informar/orientar, narrar, persuadir ou registrar são finalidades diferentes — a estrutura (título, dados, canal, linguagem) entrega a intenção.",
+  "formacao de palavras": "Separe a palavra em pedaços: prefixo (antes), radical (o coração) e sufixo (depois). Se retirar um pedaço e a palavra continuar existindo, é derivação comum; se os dois pedaços só funcionam juntos, pense em parassíntese; dois radicais juntos é composição.",
+  "conectivos e relacoes de sentido": "Identifique o que a palavra de ligação faz entre as ideias: oposição (mas, porém), causa (porque, pois), consequência (portanto), adição (e, além disso) ou condição (se, caso). Troque pelo conectivo da opção e veja se o sentido se mantém.",
+  "atalhos de teclado": "Pense na letra do atalho ligada à ação em inglês ou português: salvar, copiar, colar, desfazer e localizar têm letras clássicas. Ctrl mexe no documento; Alt costuma abrir menus; a tecla do sistema abre recursos do computador.",
+  "hardware": "Separe as peças pelo papel: as que mandam informação para dentro do computador, as que mostram o resultado para você, a que faz as contas e pensa, e as que guardam os arquivos. Classificar o papel da peça já elimina metade das opções.",
+  "hardware dispositivos de entrada": "Dispositivo de entrada é o que envia informação PARA o computador: teclado, mouse, microfone, scanner. Se a peça mostra ou imprime o resultado, ela é de saída, não de entrada.",
+  "internet e e mail": "Lembre o caminho da mensagem: escrever, anexar, enviar, receber. Campos como “para”, “cc” (cópia visível) e “cco” (cópia oculta) têm funções diferentes, e link/arquivo inesperado pede desconfiança.",
+  "planilhas e editores de texto": "Na planilha, toda fórmula começa com “=” e trabalha com células (coluna + linha). No editor de texto, pense em formatar (negrito, alinhamento), revisar e salvar — cada ferramenta tem um grupo próprio na faixa de opções.",
+  "excel busca vertical com correspondencia exata": "A busca vertical procura um valor na primeira coluna de uma tabela e devolve algo da mesma linha. Correspondência exata significa que só serve se achar o valor idêntico — sem isso, ela pode trazer o mais próximo e errar.",
+  "seguranca da informacao": "Pense nos três pilares: confidencialidade (só quem pode, vê), integridade (nada alterado sem permissão) e disponibilidade (acessível quando precisa). Senha forte, atualização e desconfiar de links protegem os três.",
+  "atualizacoes e seguranca": "Atualização corrige falhas que invasores exploram; por isso sistema e programas desatualizados são porta aberta. Antivírus ajuda, mas não substitui atualizar nem o cuidado com links e anexos.",
+  "firewall e seguranca de redes": "Pense numa portaria da rede: ela confere o que entra e o que sai e barra o tráfego que não segue as regras. Ela não limpa vírus de arquivo nem guarda cópia dos dados — cada proteção tem seu papel.",
+  "sistemas operacionais e nuvem": "O sistema operacional é o gerente do aparelho: organiza arquivos, programas e dispositivos. Nuvem é guardar/usar pela internet, acessível de vários aparelhos — diferente de guardar só no próprio computador.",
+  "armazenamento em nuvem e compartilhamento": "Na nuvem, o arquivo fica num servidor acessado pela internet. Ao compartilhar, confira QUEM recebe e com qual permissão: só ver é diferente de poder editar ou apagar.",
+  "compartilhamento de arquivos e controle de acesso": "Controle de acesso é decidir quem pode ver, editar ou excluir cada arquivo/pasta. Princípio seguro: dar só a permissão necessária para o trabalho da pessoa, nada além.",
+  "internet e intranet": "Internet é a rede pública, aberta ao mundo. Intranet usa a mesma tecnologia, mas é fechada, só para as pessoas da organização — como um site interno da prefeitura.",
+  "navegadores e privacidade": "Navegador é o programa que abre sites; aba anônima não guarda histórico NAQUELE aparelho, mas não torna ninguém invisível na rede. Cookies guardam preferências e também rastreiam navegação.",
+  "protocolos de correio eletronico": "Separe enviar de receber: um protocolo cuida da saída da mensagem, outros cuidam de baixar/ler a caixa de entrada. Um deles baixa e pode apagar do servidor; o outro mantém tudo sincronizado entre aparelhos.",
+  "principios da administracao publica": "Recite a sigla LIMPE na cabeça, princípio por princípio, e compare com a situação descrita: a administração só faz o que a lei autoriza, sem favorecer ninguém, com ética, transparência e bom uso dos recursos.",
+  "atos administrativos": "Confira os elementos do ato: quem fez (competência), para quê (finalidade), forma, motivo e objeto. Ato válido pode ser anulado se ilegal; ato inconveniente pode ser revogado — anular e revogar não são a mesma coisa.",
+  "licitacoes e contratos": "Licitação é a disputa para a administração contratar com igualdade e melhor proposta. Pense nas fases: preparar o edital, receber propostas, julgar, homologar e só depois contratar — pular etapa costuma ser o erro da alternativa.",
+  "organizacao administrativa": "Separe administração direta (órgãos do próprio ente, sem personalidade própria) de indireta (entidades criadas por lei, com personalidade própria). Desconcentrar é repartir dentro da mesma pessoa; descentralizar é passar para outra entidade.",
+  "servidores publicos": "Lembre a linha do tempo do servidor: concurso, nomeação, posse, exercício, estágio probatório e estabilidade. Direitos, deveres e punições seguem o estatuto — cada fase tem seu prazo e sua regra.",
+  "controle e etica": "Controle é conferir se o ato seguiu a lei e atingiu o objetivo: interno (dentro do órgão), externo (Tribunal de Contas, Legislativo) e social (o cidadão). Ética é agir pelo interesse público, não pelo próprio.",
+  "funcao de controle": "Controlar é comparar o que foi feito com o que foi planejado e corrigir o desvio. Não confunda com planejar (decidir antes), organizar (montar a estrutura) ou dirigir (comandar pessoas).",
+  "eficiencia eficacia e efetividade": "Eficiência é fazer com menos recurso; eficácia é atingir a meta; efetividade é o impacto real na vida das pessoas. Um serviço pode ser eficiente e mesmo assim não resolver o problema.",
+  "gestao da qualidade": "Qualidade é atender bem quem usa o serviço, com melhoria contínua: planejar, fazer, conferir e corrigir (o ciclo PDCA). Indicador mede; sem medir, não dá para saber se melhorou.",
+  "gestao do conhecimento externalizacao": "Conhecimento tácito é o que a pessoa sabe pela experiência; explícito é o que está escrito. Externalizar é transformar o saber da cabeça em documento, manual ou registro que outros possam usar.",
+  "gestao publica empreendedora": "Gestão empreendedora no setor público é inovar para entregar resultado ao cidadão: foco em resultados, uso de indicadores, parcerias e menos burocracia — sem deixar de seguir a lei.",
+  "organizacao descricao de cargo": "Descrição de cargo diz o que o cargo faz: tarefas, responsabilidades e requisitos. Não confunda com o perfil de quem ocupa nem com a avaliação de desempenho da pessoa.",
+  "planejamento politicas e diretrizes": "Planejar é decidir antes: objetivo (onde chegar), diretriz (o caminho geral) e política (a orientação que guia as decisões). Meta é o objetivo com número e prazo.",
+  "principios arquivisticos proveniencia": "Proveniência: documento de um produtor não se mistura com o de outro — cada fundo guarda a origem de quem produziu. Respeitar a ordem original também faz parte do princípio.",
+  "recursos materiais e patrimoniais": "Material de consumo se gasta no uso; bem patrimonial dura e entra no inventário. Controlar entrada, saída, estoque mínimo e inventário evita falta e desperdício.",
+  "comportamento organizacional locus de controle": "Lócus de controle é onde a pessoa acredita que está o comando da vida dela: interno (nas próprias ações) ou externo (na sorte, nos outros, no destino).",
+  "comunicacao organizacional": "Comunicação formal segue os canais oficiais (ofício, memorando, e-mail institucional); a informal é a conversa de corredor. Ruído é tudo que atrapalha a mensagem chegar como foi enviada.",
+  "diversidade estereotipos": "Estereótipo é a ideia pronta e generalizada sobre um grupo, que ignora a pessoa concreta. Preconceito é o julgamento; discriminação é a atitude que exclui.",
+  "matematica": "Anote os dados do enunciado e o que ele pede antes de calcular. Monte a conta por partes, estime o tamanho esperado do resultado e confira se a resposta faz sentido no contexto (preço, quantidade, tempo).",
+  "raciocinio logico": "Transforme o enunciado em símbolos ou numa tabelinha: quem é quem, o que é verdade e o que é mentira. Em sequências, procure o padrão (somar, multiplicar, alternar); em lógica de proposições, monte a tabela-verdade com calma.",
+  "portugues": "Leia o enunciado duas vezes: a primeira para entender, a segunda marcando a palavra-chave do pedido. Nas alternativas, elimine as que exageram, trocam o sentido ou falam de algo que o texto não disse.",
+  "informatica": "Pense para que serve cada ferramenta no dia a dia do escritório: escrever, calcular, apresentar, navegar, proteger. A alternativa certa costuma descrever a função principal, sem prometer o que a ferramenta não faz.",
+  "administracao publica": "Volte aos princípios (LIMPE) e à ideia de interesse público: a administração só faz o que a lei autoriza, tratando todos com igualdade e transparência. Alternativa que favorece alguém ou pula a lei costuma estar errada.",
+  "administracao geral": "Lembre as quatro funções: planejar, organizar, dirigir e controlar. Pergunte em qual delas a situação se encaixa e elimine as alternativas de outra função.",
+  "arquivologia": "Arquivo guarda documento pelo valor dele: corrente (uso frequente), intermediário (aguardando prazo) e permanente (valor histórico, não elimina). Proveniência e ordem original protegem o conjunto.",
+  "gestao de materiais": "Pense no caminho do material: comprar, receber, guardar, distribuir e inventariar. Estoque demais prende dinheiro; estoque de menos para o serviço — o ponto de pedido equilibra os dois.",
+  "gestao de pessoas": "Gestão de pessoas cuida de recrutar, treinar, avaliar e motivar. Separe o que é tarefa do cargo, o que é comportamento da pessoa e o que é clima da equipe."
+};
+// Caminho conforme o tipo de pedido do enunciado (sem olhar alternativas).
+function studyHintPathText(question) {
+  const prompt = studyHintNormalizeText(question?.question);
+  if (/\b(exceto|incorreta|incorreto|nao corresponde|nao faz parte|nao e funcao|nao pertence)\b/.test(prompt)) {
+    return "Cuidado: a questão pede a exceção. Julgue cada alternativa como verdadeira ou falsa — a procurada é a que destoa das outras.";
+  }
+  if (prompt.includes("qual termo corresponde a descricao") || prompt.includes("corresponde a descricao")) {
+    return "Sublinhe as palavras-chave da descrição e compare com o significado de cada termo: elimine os que pertencem a outro assunto e fique com o que combina com todas as palavras-chave.";
+  }
+  if (/^(o que e|o que significa|qual e a funcao|para que serve|qual e o conceito|como se chama)\b/.test(prompt)) {
+    return "Lembre a função principal desse conceito e para que ele serve no dia a dia; depois elimine as descrições que falam de outra ferramenta ou de outro assunto.";
+  }
+  if (/\b(porcentagem|percentual|desconto|acrescimo|juros)\b|%/.test(prompt)) {
+    return "Porcentagem é sempre “de alguma coisa”: ache primeiro qual é o valor total (o cem por cento), depois calcule a parte pedida e confira se o resultado é menor ou maior que o total, conforme o caso.";
+  }
+  if (/\b(fracao|metade|terca parte|quarta parte)\b/.test(prompt)) {
+    return "Desenhe a fração como partes de um todo: o número de baixo diz em quantas partes dividiu, o de cima quantas pegou. Igualar os denominadores ajuda a comparar e somar.";
+  }
+  if (/\b(regra de tres|proporcional|proporcao)\b/.test(prompt)) {
+    return "Monte a tabelinha com as duas grandezas e pergunte: se uma aumenta, a outra aumenta junto (direta) ou diminui (inversa)? Só depois monte a conta.";
+  }
+  if (/\b(media|mediana|moda)\b/.test(prompt)) {
+    return "Média é somar tudo e dividir pela quantidade de valores. Confira quantos valores são antes de dividir — esse é o erro mais comum.";
+  }
+  if (/\b(sequencia|proximo numero|termo seguinte)\b/.test(prompt)) {
+    return "Olhe a diferença de um número para o outro: ela fica igual, cresce, alterna ou multiplica? Ache o padrão antes de tentar adivinhar o próximo.";
+  }
+  if (prompt.startsWith("leia") || prompt.includes("segundo o texto") || prompt.includes("de acordo com o texto")) {
+    return "Volte ao texto e ache a frase que prova cada alternativa. Sem prova no texto, desconfie: interpretação não é opinião, é o que está escrito e o que dá para concluir dele.";
+  }
+  return "Elimine primeiro as alternativas que você tem certeza de que não combinam com o pedido; entre as que sobrarem, escolha a que combina com todas as palavras-chave do enunciado.";
+}
+// Trava anti-gabarito: a dica nunca pode conter o texto da alternativa
+// correta nem apontar uma letra. (A explicação nem entra na montagem.)
+function studyHintLeaksAnswer(hint, question) {
+  const cleanHint = studyHintNormalizeText(hint);
+  if (!cleanHint) return true;
+  if (/\balternativa [a-d]\b/.test(cleanHint) || /\bletra [a-d]\b/.test(cleanHint)) return true;
+  const options = Array.isArray(question?.options) ? question.options : [];
+  const correct = Number.isSafeInteger(question?.correctIndex) ? options[question.correctIndex] : "";
+  const cleanCorrect = studyHintNormalizeText(correct);
+  if (cleanCorrect.length >= 3 && cleanHint.includes(cleanCorrect)) return true;
+  return false;
+}
+function studyHintText(question) {
   if (!question || typeof question !== "object") return "";
   const prompt = typeof question.question === "string" ? question.question.trim() : "";
-  const options = Array.isArray(question.options)
-    ? question.options.map((option) => (typeof option === "string" ? option.trim() : ""))
-    : [];
-  if (!prompt || options.length < 2 || options.some((option) => !option)) return "";
-  const lines = [`Malaca, me ajuda nessa questão de ${studyHelpMalacaSubjectLabel(question.subject)}?`];
-  const topic = typeof question.topic === "string" ? question.topic.trim() : "";
-  if (topic && topic.toLocaleUpperCase("pt-BR") !== String(question.subject || "").trim().toLocaleUpperCase("pt-BR")) {
-    lines.push(`Tema: ${topic}`);
+  if (!prompt) return "";
+  const topicHint = STUDY_HINT_BY_TOPIC[studyHintNormalizeText(question.topic)]
+    || STUDY_HINT_BY_TOPIC[studyHintNormalizeText(question.subject)]
+    || "";
+  const path = studyHintPathText(question);
+  const candidates = [
+    topicHint ? `${topicHint} ${path}` : path,
+    topicHint || path,
+    path,
+    "Releia o enunciado com calma e sublinhe mentalmente o que ele pede. Elimine primeiro o que não combina com esse pedido e só então compare as alternativas que sobrarem, uma por uma.",
+    "Respire e releia a questão devagar, parte por parte. Pense no assunto dela e no que você já estudou sobre isso antes de olhar as alternativas de novo."
+  ];
+  for (const candidate of candidates) {
+    if (candidate && !studyHintLeaksAnswer(candidate, question)) return candidate;
   }
-  lines.push("", prompt, "");
-  options.forEach((option, index) => {
-    lines.push(`${String.fromCharCode(65 + index)}) ${option.trim()}`);
-  });
-  if (Number.isSafeInteger(selectedIndex) && selectedIndex >= 0 && selectedIndex < options.length) {
-    lines.push("", `Eu estava pensando na alternativa ${String.fromCharCode(65 + selectedIndex)}.`);
-  }
-  lines.push("", "Me ajuda a entender e a responder, por favor.");
-  return lines.join("\n");
+  return candidates[candidates.length - 1];
 }
 function normalizeStudyHelpRequests(value) {
   if (!Array.isArray(value)) return [];
@@ -254,10 +356,15 @@ function normalizeStudyHelpRequests(value) {
     && typeof entry.questionId === "string" && /^admin:\d+$/.test(entry.questionId)
     && typeof entry.subject === "string"
     && typeof entry.requestedAt === "string" && Number.isFinite(Date.parse(entry.requestedAt))
-  ).map((entry) => ({ questionId: entry.questionId, subject: entry.subject, requestedAt: entry.requestedAt }))
-    .slice(-STUDY_HELP_REQUESTS_MAX);
+  ).map((entry) => {
+    const clean = { questionId: entry.questionId, subject: entry.subject, requestedAt: entry.requestedAt };
+    // Fase 57: kind "hint" marca o uso da dica; registro antigo, sem kind
+    // (época do botão da Malaca), fica exatamente como estava.
+    if (entry.kind === "hint" || entry.kind === "malaca") clean.kind = entry.kind;
+    return clean;
+  }).slice(-STUDY_HELP_REQUESTS_MAX);
 }
-function studyHelpRequestAdd(list, question, now = new Date()) {
+function studyHelpRequestAdd(list, question, now = new Date(), kind = "hint") {
   const entries = normalizeStudyHelpRequests(list);
   const questionId = typeof question?.id === "string" ? question.id : "";
   if (!/^admin:\d+$/.test(questionId)) return entries;
@@ -267,7 +374,8 @@ function studyHelpRequestAdd(list, question, now = new Date()) {
   without.push({
     questionId,
     subject: typeof question?.subject === "string" ? question.subject : "",
-    requestedAt
+    requestedAt,
+    kind: kind === "malaca" ? "malaca" : "hint"
   });
   return without.slice(-STUDY_HELP_REQUESTS_MAX);
 }
@@ -1435,34 +1543,6 @@ function carVehicleSaveSignature(values) {
   ]);
 }
 // Fim do bloco puro da Fase 53.
-async function copyTextToClipboard(text, nav, doc) {
-  const value = typeof text === "string" ? text : "";
-  if (!value) return false;
-  const navigatorRef = nav || (typeof navigator !== "undefined" ? navigator : null);
-  if (navigatorRef?.clipboard?.writeText) {
-    try {
-      await navigatorRef.clipboard.writeText(value);
-      return true;
-    } catch (error) { /* cai para o fallback abaixo */ }
-  }
-  const documentRef = doc || (typeof document !== "undefined" ? document : null);
-  if (!documentRef?.createElement || !documentRef.body) return false;
-  const textarea = documentRef.createElement("textarea");
-  textarea.value = value;
-  textarea.setAttribute("readonly", "");
-  textarea.style.position = "fixed";
-  textarea.style.opacity = "0";
-  documentRef.body.appendChild(textarea);
-  try {
-    textarea.select();
-    if (typeof textarea.setSelectionRange === "function") textarea.setSelectionRange(0, value.length);
-    return typeof documentRef.execCommand === "function" && documentRef.execCommand("copy") === true;
-  } catch (error) {
-    return false;
-  } finally {
-    textarea.remove();
-  }
-}
 function normalizeStudyProgress(value) {
   if (!value || typeof value !== "object") return initialStudyProgress();
   const achievements = value.achievements && typeof value.achievements === "object" ? value.achievements : {};
@@ -8401,7 +8481,7 @@ function startAdminPractice() {
     byId("study-question-prompt").textContent = question.question;
     byId("study-question-feedback").textContent = ""; byId("study-question-feedback").className = "quiz-feedback";
     byId("study-answer-key").classList.add("hidden"); byId("study-next-question").classList.add("hidden"); byId("study-question-submit").classList.remove("hidden"); byId("study-question-submit").disabled = true;
-    resetStudyHelpMalaca();
+    resetStudyHint();
     byId("study-next-question").textContent = "Próxima questão →";
     const options = byId("study-question-options"); options.replaceChildren();
     question.options.forEach((label, index) => {
@@ -8440,7 +8520,7 @@ function submitStudyAnswer() {
     playFeedback("correct", [20]);
     feedback.textContent = `Correto! +${pointsAwarded} pontos. ${question.explanation}`; feedback.className = "quiz-feedback correct";
     byId("study-question-options").querySelectorAll(".quiz-option").forEach((option, index) => { option.disabled = true; option.classList.toggle("correct", index === question.correctIndex); });
-    byId("study-question-submit").disabled = true; byId("study-next-question").classList.remove("hidden"); hideStudyHelpMalaca();
+    byId("study-question-submit").disabled = true; byId("study-next-question").classList.remove("hidden"); hideStudyHint();
   } else {
     playFeedback("wrong", [30, 50, 30]);
     feedback.textContent = "Essa alternativa não está correta. Reveja o enunciado e tente outra vez."; feedback.className = "quiz-feedback";
@@ -8451,54 +8531,42 @@ function revealStudyAnswer() {
   if (!activeStudyQuestion) return;
   const question = activeStudyQuestion.question; const answer = question.correctIndex;
   byId("study-question-feedback").textContent = `Gabarito: ${String.fromCharCode(65 + answer)}. ${question.options[answer]} ${question.explanation}`;
-  byId("study-question-feedback").className = "quiz-feedback correct"; byId("study-answer-key").classList.add("hidden"); hideStudyHelpMalaca();
+  byId("study-question-feedback").className = "quiz-feedback correct"; byId("study-answer-key").classList.add("hidden"); hideStudyHint();
   byId("study-question-options").querySelectorAll(".quiz-option").forEach((option, index) => { option.disabled = true; option.classList.toggle("correct", index === answer); });
   byId("study-next-question").classList.remove("hidden");
 }
-// Fase 44 — tocar em "🆘 Pedir ajuda à Malaca" copia a pergunta pronta
-// (sem gabarito) para colar no chat com a Malaca. A questão em andamento
-// não é tocada: ele volta e responde normalmente, com a mesma pontuação.
-function resetStudyHelpMalaca() {
-  const button = byId("study-help-malaca");
-  if (button) { button.classList.remove("hidden"); button.disabled = false; button.textContent = STUDY_HELP_MALACA_BUTTON_LABEL; }
-  const note = byId("study-help-malaca-note");
+// Fase 57 — tocar em "💡 Ajuda — ver uma dica" mostra/esconde a dica da
+// questão ali mesmo (sem gabarito). A questão em andamento não é tocada:
+// ele lê a dica e responde normalmente, com a mesma pontuação. Mostrar a
+// dica marca o uso no progresso (kind "hint"), sem mudar pontos.
+function resetStudyHint() {
+  const button = byId("study-hint");
+  if (button) { button.classList.remove("hidden"); button.disabled = false; button.textContent = STUDY_HINT_BUTTON_LABEL; }
+  const note = byId("study-hint-note");
   if (note) { note.textContent = ""; note.classList.add("hidden"); }
-  const text = byId("study-help-malaca-text");
-  if (text) { text.value = ""; text.classList.add("hidden"); }
 }
-function hideStudyHelpMalaca() {
-  byId("study-help-malaca")?.classList.add("hidden");
-  byId("study-help-malaca-note")?.classList.add("hidden");
-  byId("study-help-malaca-text")?.classList.add("hidden");
+function hideStudyHint() {
+  byId("study-hint")?.classList.add("hidden");
+  byId("study-hint-note")?.classList.add("hidden");
 }
-async function askMalacaHelp() {
+function toggleStudyHint() {
   if (!activeStudyQuestion) return;
   const { question } = activeStudyQuestion;
-  const text = studyHelpMalacaText(question, selectedAnswer);
-  if (!text) { showToast("Não consegui montar o texto da pergunta."); return; }
-  // Marca "com ajuda" no progresso (sem mudar pontos nem regras).
-  studyProgress.helpRequests = studyHelpRequestAdd(studyProgress.helpRequests, question, new Date());
-  saveStudyProgress();
-  const button = byId("study-help-malaca");
-  if (button) button.disabled = true;
-  const copied = await copyTextToClipboard(text);
-  if (button) button.disabled = false;
-  const note = byId("study-help-malaca-note");
-  const manualText = byId("study-help-malaca-text");
-  if (copied) {
-    if (manualText) { manualText.value = ""; manualText.classList.add("hidden"); }
-    if (note) { note.textContent = `✓ ${STUDY_HELP_MALACA_COPIED_MESSAGE} Depois volte aqui e responda.`; note.classList.remove("hidden"); }
-    showToast(STUDY_HELP_MALACA_COPIED_MESSAGE, "success");
-  } else {
-    if (note) { note.textContent = STUDY_HELP_MALACA_MANUAL_MESSAGE; note.classList.remove("hidden"); }
-    if (manualText) {
-      manualText.value = text;
-      manualText.classList.remove("hidden");
-      manualText.focus();
-      manualText.select();
-    }
-    showToast("Copie o texto da pergunta e cole no chat com a Malaca.");
+  const button = byId("study-hint");
+  const note = byId("study-hint-note");
+  if (!button || !note) return;
+  if (!note.classList.contains("hidden")) {
+    note.classList.add("hidden");
+    button.textContent = STUDY_HINT_BUTTON_LABEL;
+    return;
   }
+  const hint = studyHintText(question);
+  if (!hint) { showToast("Não consegui montar uma dica para esta questão."); return; }
+  studyProgress.helpRequests = studyHelpRequestAdd(studyProgress.helpRequests, question, new Date(), "hint");
+  saveStudyProgress();
+  note.textContent = `💡 Dica: ${hint}`;
+  note.classList.remove("hidden");
+  button.textContent = STUDY_HINT_HIDE_LABEL;
 }
 function openStudyHelp() { const modal = byId("study-help-modal"); modal.classList.remove("hidden"); modal.setAttribute("aria-hidden", "false"); byId("close-study-help").focus(); }
 function closeStudyHelp() { const modal = byId("study-help-modal"); modal.classList.add("hidden"); modal.setAttribute("aria-hidden", "true"); byId("open-study-help").focus(); }
@@ -8733,7 +8801,7 @@ function endStudyChallenge(reason) {
   byId("study-question-feedback").textContent = "";
   byId("study-question-feedback").className = "quiz-feedback";
   byId("study-answer-key").classList.add("hidden");
-  hideStudyHelpMalaca();
+  hideStudyHint();
   byId("study-question-submit").classList.add("hidden");
   const nextButton = byId("study-next-question");
   nextButton.textContent = "Fechar desafio";
@@ -8766,7 +8834,7 @@ function loadNextStudyFlashcard() {
     byId("study-flashcard-answer").textContent = `${String.fromCharCode(65 + question.correctIndex)}. ${question.options[question.correctIndex]}`;
     byId("study-flashcard-explanation").textContent = question.explanation;
     byId("study-flashcard-flip").textContent = "Virar carta";
-    resetStudyFlashcardHelpMalaca();
+    resetStudyFlashcardHint();
   } catch (error) { console.error("Não foi possível carregar um flashcard.", error); showToast(error.message || "Não foi possível carregar um flashcard."); }
 }
 function flipStudyFlashcard() {
@@ -8774,46 +8842,34 @@ function flipStudyFlashcard() {
   const backHidden = byId("study-flashcard-back").classList.toggle("hidden");
   byId("study-flashcard-flip").textContent = backHidden ? "Virar carta" : "Ver pergunta";
 }
-// Fase 54 (manutenção diária 2026-12-15) — o mesmo botão
-// "🆘 Pedir ajuda à Malaca" da tela da pergunta (Fase 44), agora também
-// nos flashcards: copia a carta (matéria, tema, enunciado e alternativas,
-// NUNCA o gabarito nem a explicação, mesmo depois de virar a carta) para
-// colar no chat com a Malaca. Não muda pontos nem regras; só marca a
-// questão como "com ajuda" no progresso, igual à Fase 44.
-function resetStudyFlashcardHelpMalaca() {
-  const button = byId("study-flashcard-help-malaca");
-  if (button) { button.disabled = false; button.textContent = STUDY_HELP_MALACA_BUTTON_LABEL; }
-  const note = byId("study-flashcard-help-malaca-note");
+// Fase 57 — o mesmo botão "💡 Ajuda — ver uma dica" da tela da pergunta,
+// também nos flashcards, no lugar do antigo botão da Malaca (Fase 54):
+// mostra uma dica de orientação sobre o assunto/caminho, sem gabarito e
+// sem explicação, antes ou depois de virar a carta. Não muda pontos nem
+// regras; só marca o uso da dica no progresso (kind "hint").
+function resetStudyFlashcardHint() {
+  const button = byId("study-flashcard-hint");
+  if (button) { button.disabled = false; button.textContent = STUDY_HINT_BUTTON_LABEL; }
+  const note = byId("study-flashcard-hint-note");
   if (note) { note.textContent = ""; note.classList.add("hidden"); }
-  const text = byId("study-flashcard-help-malaca-text");
-  if (text) { text.value = ""; text.classList.add("hidden"); }
 }
-async function askMalacaHelpFlashcard() {
+function toggleStudyFlashcardHint() {
   if (!activeStudyFlashcard) return;
-  const text = studyHelpMalacaText(activeStudyFlashcard);
-  if (!text) { showToast("Não consegui montar o texto da carta."); return; }
-  studyProgress.helpRequests = studyHelpRequestAdd(studyProgress.helpRequests, activeStudyFlashcard, new Date());
-  saveStudyProgress();
-  const button = byId("study-flashcard-help-malaca");
-  if (button) button.disabled = true;
-  const copied = await copyTextToClipboard(text);
-  if (button) button.disabled = false;
-  const note = byId("study-flashcard-help-malaca-note");
-  const manualText = byId("study-flashcard-help-malaca-text");
-  if (copied) {
-    if (manualText) { manualText.value = ""; manualText.classList.add("hidden"); }
-    if (note) { note.textContent = `✓ ${STUDY_HELP_MALACA_COPIED_MESSAGE} Depois volte aqui e vire a carta.`; note.classList.remove("hidden"); }
-    showToast(STUDY_HELP_MALACA_COPIED_MESSAGE, "success");
-  } else {
-    if (note) { note.textContent = STUDY_HELP_MALACA_MANUAL_MESSAGE; note.classList.remove("hidden"); }
-    if (manualText) {
-      manualText.value = text;
-      manualText.classList.remove("hidden");
-      manualText.focus();
-      manualText.select();
-    }
-    showToast("Copie o texto da carta e cole no chat com a Malaca.");
+  const button = byId("study-flashcard-hint");
+  const note = byId("study-flashcard-hint-note");
+  if (!button || !note) return;
+  if (!note.classList.contains("hidden")) {
+    note.classList.add("hidden");
+    button.textContent = STUDY_HINT_BUTTON_LABEL;
+    return;
   }
+  const hint = studyHintText(activeStudyFlashcard);
+  if (!hint) { showToast("Não consegui montar uma dica para esta carta."); return; }
+  studyProgress.helpRequests = studyHelpRequestAdd(studyProgress.helpRequests, activeStudyFlashcard, new Date(), "hint");
+  saveStudyProgress();
+  note.textContent = `💡 Dica: ${hint}`;
+  note.classList.remove("hidden");
+  button.textContent = STUDY_HINT_HIDE_LABEL;
 }
 function closeStudyFlashcards() {
   const modal = byId("study-flashcard-modal");
@@ -14151,7 +14207,7 @@ byId("notification-rule-form").addEventListener("submit", saveNotificationRemind
 byId("notification-rule-condition").addEventListener("change", updateNotificationRuleConditionFields);
 byId("notification-rule-cancel").addEventListener("click", () => byId("notification-rule-dialog").close());
 byId("study-answer-key").addEventListener("click", revealStudyAnswer);
-byId("study-help-malaca").addEventListener("click", () => { void askMalacaHelp(); });
+byId("study-hint").addEventListener("click", toggleStudyHint);
 byId("study-next-question").addEventListener("click", advanceStudyQuestion);
 byId("start-study-challenge").addEventListener("click", startStudyChallenge);
 byId("start-study-flashcards").addEventListener("click", openStudyFlashcards);
@@ -14161,7 +14217,7 @@ byId("study-badge-modal").addEventListener("click", (event) => { if (event.targe
 byId("close-study-flashcard").addEventListener("click", closeStudyFlashcards);
 byId("study-flashcard-flip").addEventListener("click", flipStudyFlashcard);
 byId("study-flashcard-next").addEventListener("click", loadNextStudyFlashcard);
-byId("study-flashcard-help-malaca").addEventListener("click", () => { void askMalacaHelpFlashcard(); });
+byId("study-flashcard-hint").addEventListener("click", toggleStudyFlashcardHint);
 byId("open-study-lessons").addEventListener("click", openStudyLessons);
 byId("close-study-lesson").addEventListener("click", closeStudyLessons);
 byId("study-lesson-modal").addEventListener("click", (event) => { if (event.target === byId("study-lesson-modal")) closeStudyLessons(); });
