@@ -82,6 +82,6 @@ describe("painel de lembretes mostra a regra atual (Fase 60)", () => {
   });
 
   it("cache atualizado para o iPhone buscar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v44");
+    expect(sw).toContain("meus-estudos-v45");
   });
 });
