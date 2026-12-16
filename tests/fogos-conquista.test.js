@@ -118,7 +118,9 @@ function makeFakeDom({ reducedMotion = false, devicePixelRatio = 2 } = {}) {
   const fakePerformance = { now: () => nowMs };
   const fireworks = new Function(
     "window", "document", "performance",
-    "let celebrationFireworksActive = null;" +
+    "let celebrationFireworksActive = null; let fireworksSoundPlays = 0; let fireworksSoundStops = 0;" +
+    "function playCelebrationFireworksSound() { fireworksSoundPlays += 1; return true; }" +
+    "function stopCelebrationFireworksSound() { fireworksSoundStops += 1; }" +
     fireworksConsts +
     extractFunction(app, "celebrationFireworksIsDone") + ";" +
     extractFunction(app, "celebrationFireworksShouldShow") + ";" +
@@ -127,7 +129,7 @@ function makeFakeDom({ reducedMotion = false, devicePixelRatio = 2 } = {}) {
     extractFunction(app, "celebrationFireworksStep") + ";" +
     extractFunction(app, "celebrationFireworksStop") + ";" +
     extractFunction(app, "celebrationFireworks") + ";" +
-    "return { celebrationFireworks, celebrationFireworksStop };"
+    "return { celebrationFireworks, celebrationFireworksStop, get soundPlays() { return fireworksSoundPlays; }, get soundStops() { return fireworksSoundStops; } };"
   )(fakeWindow, fakeDocument, fakePerformance);
   const runFrame = (advanceMs) => {
     nowMs += advanceMs;
@@ -361,10 +363,10 @@ describe("Fogos de artifício — CSS e guardas (Fase 39)", () => {
     expect(styles).toMatch(/\.celebration-fireworks-canvas\{[^}]*z-index:\s*999[;}]/);
   });
 
-  it("o bloco novo não traz áudio, voz, anjo, diabo nem jogo", () => {
+  it("o bloco não traz voz, anjo, diabo nem jogo (o áudio dos fogos é a Fase 58)", () => {
     const block = app.slice(app.indexOf("// Fase 39"), app.indexOf("// Desafio relâmpago"));
     expect(block.length).toBeGreaterThan(1000);
-    for (const forbidden of ["speechSynthesis", "anjo", "diabo", "Audio", ".mp3", ".wav", "supabase"]) {
+    for (const forbidden of ["speechSynthesis", "anjo", "diabo", ".mp3", ".wav", "supabase"]) {
       expect(block).not.toContain(forbidden);
     }
     expect(app).not.toContain("speechSynthesis");
