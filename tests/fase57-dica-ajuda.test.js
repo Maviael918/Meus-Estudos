@@ -96,8 +96,9 @@ describe("Fase 57 — dica de orientação sem gabarito", () => {
       subject: "Matemática", topic: "Matemática",
       question: "Quanto é 15% de 200?", options: ["20", "30", "35", "40"], correctIndex: 1
     }));
-    expect(math).toContain("Anote os dados");
-    expect(math).toContain("cem por cento");
+    // Fase 61: porcentagem agora ensina a montar a regra de 3.
+    expect(math).toContain("montar a regra de 3");
+    expect(math).toContain("100% = valor total");
     const unknown = hint.studyHintText(sampleQuestion({
       subject: "Matéria Nova", topic: "Tema Novo",
       question: "Pergunta qualquer?", options: ["Um", "Dois", "Três", "Quatro"], correctIndex: 0
@@ -256,6 +257,6 @@ describe("Fase 57 — botão nas telas (questão e flashcard)", () => {
   });
 
   it("service worker sobe para v39 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v42");
+    expect(sw).toContain("meus-estudos-v43");
   });
 });

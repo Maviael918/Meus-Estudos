@@ -1,5 +1,5 @@
 // Cobertura da Fase 38 — Aprender com slides prontos e analogias.
-// 9 aulas (uma por matéria), 5 slides cada; slide 2 sempre com analogia;
+// 9 aulas (uma por matéria) + Regra de 3 em Matemática (Fase 61), 5 slides cada; slide 2 sempre com analogia;
 // navegação pura com limites; prática abre as questões da matéria; ler
 // não dá nem tira ponto; sem voz, sem anjo/diabo, sem jogo novo.
 import { readFileSync } from "node:fs";
@@ -39,16 +39,16 @@ function extractFunction(source, name) {
 }
 
 describe("Fase 38 — conteúdo das aulas", () => {
-  it("são 9 aulas, uma por matéria do sistema (mesmas do banco de questões)", () => {
+  it("são 10 aulas cobrindo as matérias do banco (Matemática tem Porcentagem e Regra de 3)", () => {
     const bankSubjects = [...new Set(bank.questions.map((q) => q.subject.toLocaleUpperCase("pt-BR")))].sort();
     const lessonSubjects = lessons.map((lesson) => lesson.subject.toLocaleUpperCase("pt-BR")).sort();
-    expect(lessons).toHaveLength(9);
-    expect(lessonSubjects).toEqual(bankSubjects);
+    expect(lessons).toHaveLength(10);
+    expect([...new Set(lessonSubjects)]).toEqual(bankSubjects);
   });
 
   it("cada aula tem título único e 5 slides", () => {
     const titles = lessons.map((lesson) => `${lesson.subject}: ${lesson.title}`);
-    expect(new Set(titles).size).toBe(9);
+    expect(new Set(titles).size).toBe(10);
     for (const lesson of lessons) {
       expect(lesson.title.trim().length).toBeGreaterThan(0);
       expect(lesson.slides).toHaveLength(5);
@@ -87,7 +87,7 @@ describe("Fase 38 — conteúdo das aulas", () => {
   it("os 9 títulos são os combinados (crase, porcentagem, sequência, segurança, arquivo, estoque, planejamento, motivação, LIMPE)", () => {
     const bySubject = Object.fromEntries(lessons.map((lesson) => [lesson.subject, lesson.title]));
     expect(bySubject["Português"]).toBe("Crase");
-    expect(bySubject["Matemática"]).toBe("Porcentagem");
+    expect(lessons.filter((l) => l.subject === "Matemática").map((l) => l.title)).toEqual(["Porcentagem", "Regra de 3"]);
     expect(bySubject["Raciocínio Lógico"]).toBe("Sequência lógica");
     expect(bySubject["Informática"]).toBe("Segurança na internet");
     expect(bySubject["Arquivologia"]).toBe("Organização de arquivos");
@@ -202,7 +202,7 @@ describe("Fase 38 — interface na tela de Estudos", () => {
 
   it("o service worker precacheia as aulas e subiu para v22", () => {
     expect(sw).toContain('"./study-lessons.js"');
-    expect(sw).toContain("meus-estudos-v42");
+    expect(sw).toContain("meus-estudos-v43");
   });
 });
 

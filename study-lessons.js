@@ -82,6 +82,17 @@
       ]
     },
     {
+      subject: "Matemática",
+      title: "Regra de 3",
+      slides: [
+        { title: "O que é regra de 3?", text: "É descobrir um valor que falta usando outros três que você já sabe. Serve quando duas grandezas andam juntas: quantidade e preço, pessoas e tempo, % e valor.", analogy: "" },
+        { title: "Pense assim", text: "É como receita de bolo: se 2 xícaras de farinha fazem 1 bolo, 6 xícaras fazem 3 bolos. A proporção se mantém — a regra de 3 só organiza essa conta.", analogy: "Receita de bolo: dobrou a farinha, dobrou o bolo. A proporção é a mesma." },
+        { title: "Exemplo passo a passo", text: "4 pacotes custam R$ 20. Quanto custam 7? Tabelinha: 4 → 20; 7 → x. Multiplique cruzado: 4 × x = 7 × 20. Isole: x = 140 ÷ 4 = 35. Custam R$ 35.", analogy: "" },
+        { title: "O erro mais comum", text: "Esquecer de inverter na regra inversa: mais pedreiros, menos dias de obra. Se uma grandeza sobe e a outra desce, inverta uma coluna antes de multiplicar.", analogy: "" },
+        { title: "Resumo", text: "Monte a tabelinha, decida direta ou inversa, multiplique cruzado e isole o x. Nas questões, o botão Ajuda monta com você. Agora pratique!", analogy: "" }
+      ]
+    },
+    {
       subject: "Português",
       title: "Crase",
       slides: [
