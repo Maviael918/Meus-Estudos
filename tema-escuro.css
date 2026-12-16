@@ -1602,29 +1602,25 @@ a {
   font-size: 13px;
 }
 
-/* Fase 44 — "Pedir ajuda à Malaca" no tema escuro navy/dourado. */
-.study-help-malaca-button {
+/* Fase 57 — "💡 Ajuda — ver uma dica" no tema escuro navy/dourado. */
+.study-hint-button {
   border-color: var(--tema-ouro);
   background: rgb(212 175 55 / 14%);
   color: var(--tema-ouro-claro);
   font-size: 17px;
 }
 
-.study-help-malaca-button:hover {
+.study-hint-button:hover {
   background: rgb(212 175 55 / 22%);
 }
 
-.study-help-malaca-note {
-  color: var(--tema-verde);
-  font-size: 15px;
+.study-hint-note {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 10%);
+  color: var(--tema-texto);
+  font-size: 16px;
 }
 
-.study-help-malaca-text {
-  border-color: var(--tema-ouro);
-  background: var(--tema-campo);
-  color: var(--tema-texto);
-  font-size: 15px;
-}
 
 /* Fase 45 — "⛽ Adicionar gasolina" no tema escuro navy/dourado. */
 .car-fuel-button {

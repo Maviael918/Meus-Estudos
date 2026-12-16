@@ -64,7 +64,7 @@ describe("Fase 47 — logomarca MVLsystem (não existia; foi criada)", () => {
   });
 
   it("a logo entra no cache do service worker v30", () => {
-    expect(sw).toContain("meus-estudos-v38");
+    expect(sw).toContain("meus-estudos-v39");
     expect(sw).toContain('"./mvlsystem-logo.svg"');
   });
 });
