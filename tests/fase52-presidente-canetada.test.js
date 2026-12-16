@@ -37,6 +37,7 @@ const tribunal = new Function(
   extractObjectConst(app, "TRIBUNAL_LAW_STANCE_LABELS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractFunction(app, "tribunalLawWrittenLines") + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
   extractFunction(app, "tribunalFormatDate") + ";" +
@@ -152,7 +153,8 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     const result = voteDecree(withDecree, [
       ["religiao", "manter", "Está de acordo com o que ele acredita.", "2026-12-16"],
       ["ciencia", "derrubar", "A ciência prefere o texto antigo.", "2026-12-17"],
-      ["historia", "manter", "O passado dele prova que clareza ajuda.", "2026-12-18"]
+      ["historia", "manter", "O passado dele prova que clareza ajuda.", "2026-12-18"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém: a maioria dos ministros já se formou.", "2026-12-18"]
     ]);
     expect(result.outcome).toBe("mantida");
     expect(result.law.descricao).toBe(patch.descricao);
@@ -173,7 +175,8 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     const result = voteDecree(withDecree, [
       ["religiao", "derrubar", "Não está de acordo.", "2026-12-16"],
       ["ciencia", "manter", "A ciência aceita.", "2026-12-17"],
-      ["historia", "derrubar", "O passado dele não prova isso.", "2026-12-18"]
+      ["historia", "derrubar", "O passado dele não prova isso.", "2026-12-18"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta revisão.", "2026-12-18"]
     ]);
     expect(result.outcome).toBe("derrubada");
     expect(result.law.descricao).toBe(original.descricao);
@@ -195,7 +198,8 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     expect(tribunalVotePresidentDecree(first.law, open.id, "ciencia", "manter", "versão da Ciência", "2026-12-16").error).toBe("mesmo-dia");
     const result = voteDecree(first.law, [
       ["ciencia", "manter", "versão da Ciência", "2026-12-17"],
-      ["historia", "abstencao", "sem prova no passado dele", "2026-12-18"]
+      ["historia", "abstencao", "sem prova no passado dele", "2026-12-18"],
+      ["malaca", "abstencao", "A Ministra Malaca também se abstém.", "2026-12-18"]
     ]);
     expect(result.outcome).toBe("mantida-empate");
     expect(result.law.descricao).toBe(patch.descricao);
@@ -210,7 +214,10 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     expect(board.score).toBe("1 a 1");
     expect(board.chips[0].state).toBe("favoravel");
     expect(board.chips[1].state).toBe("contra");
+    expect(board.chips).toHaveLength(4); // Fase 65: placar dos 4 ministros
     expect(board.chips[2].state).toBe("aguardando");
+    expect(board.chips[3].label).toBe("Malaca — Ministra do Presidente");
+    expect(board.chips[3].state).toBe("aguardando");
     expect(tribunalLawVoteLabel("manter", "canetada")).toBe("votou manter a canetada");
     expect(tribunalLawVoteLabel("derrubar", "canetada")).toBe("votou derrubar a canetada");
   });
@@ -220,7 +227,8 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     const decided = voteDecree(withDecree, [
       ["religiao", "manter", "versão da Religião", "2026-12-16"],
       ["ciencia", "manter", "versão da Ciência", "2026-12-17"],
-      ["historia", "abstencao", "sem prova", "2026-12-18"]
+      ["historia", "abstencao", "sem prova", "2026-12-18"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém.", "2026-12-18"]
     ]).law;
     const data = normalizeTribunalData({ ...initialTribunalData(), laws: [decided] });
     const law = data.laws[0];
@@ -257,6 +265,6 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     expect(app).toContain("renderTribunalPresident");
     expect(css).toContain(".tribunal-law-decree");
     expect(css).toContain(".tribunal-president-toggle");
-    expect(sw).toContain("meus-estudos-v46");
+    expect(sw).toContain("meus-estudos-v47");
   });
 });

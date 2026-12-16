@@ -43,6 +43,7 @@ const tribunal = new Function(
   extractObjectConst(app, "TRIBUNAL_LAW_STANCE_LABELS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractConst(app, "TRIBUNAL_CAUSES") + ";" +
   extractConst(app, "TRIBUNAL_BENCH") + ";" +
   extractConst(app, "TRIBUNAL_JURY") + ";" +
@@ -403,7 +404,10 @@ describe("Fase 30 — 3 poderes em 3 dias: a lei só vale depois dos 3 aprovarem
     const day2 = tribunalApproveLawCreation(day1.law, "ciencia", "aprovado", "A psicologia confirma: regra clara ajuda o controle.", "2026-12-11");
     expect(day2.outcome).toBe("aguardando");
     expect(day2.law.status).toBe("proposta");
-    const day3 = tribunalApproveLawCreation(day2.law, "historia", "aprovado", "Já vi que sem regra eu cedo na festa.", "2026-12-12");
+    const day3partial = tribunalApproveLawCreation(day2.law, "historia", "aprovado", "Já vi que sem regra eu cedo na festa.", "2026-12-12");
+    expect(day3partial.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    expect(day3partial.law.status).toBe("proposta");
+    const day3 = tribunalApproveLawCreation(day3partial.law, "malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12");
     expect(day3.outcome).toBe("aprovado");
     expect(day3.law.status).toBe("ativa");
     expect(day3.law.approval.effectiveDate).toBe("2026-12-12");
@@ -433,7 +437,8 @@ describe("Fase 30 — 3 poderes em 3 dias: a lei só vale depois dos 3 aprovarem
     const active = voteLaw(law, [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
       ["ciencia", "aprovado", "A psicologia confirma.", "2026-12-11"],
-      ["historia", "aprovado", "Já vi que funciona.", "2026-12-12"]
+      ["historia", "aprovado", "Já vi que funciona.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12"]
     ]);
     expect(active.outcome).toBe("aprovado");
     expect(tribunalApproveLawCreation(active.law, "religiao", "aprovado", "De novo.", "2026-12-13").error).toBe("lei-nao-proposta");
@@ -444,7 +449,8 @@ describe("Fase 30 — 3 poderes em 3 dias: a lei só vale depois dos 3 aprovarem
     const result = voteLaw(law, [
       ["religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10"],
       ["ciencia", "reprovado", "A psicologia não confirma essa regra.", "2026-12-11"],
-      ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"]
+      ["historia", "reprovado", "Meu passado mostra o contrário: essa regra não segurou na festa.", "2026-12-12"],
+      ["malaca", "abstencao", "A Ministra Malaca se abstém: o placar 1 a 2 se mantém.", "2026-12-12"]
     ]);
     expect(result.ok).toBe(true);
     expect(result.outcome).toBe("reprovado");
@@ -466,7 +472,9 @@ describe("Fase 30 — 3 poderes em 3 dias: a lei só vale depois dos 3 aprovarem
     expect(tribunalLawNextPower(day1.law.approval.votes)).toBe("ciencia");
     const day2 = tribunalApproveLawCreation(day1.law, "ciencia", "reprovado", "A psicologia não confirma.", "2026-12-11");
     expect(day2.outcome).toBe("aguardando");
-    const result = tribunalApproveLawCreation(day2.law, "historia", "aprovado", "Meu passado mostra que funciona.", "2026-12-12");
+    const third = tribunalApproveLawCreation(day2.law, "historia", "aprovado", "Meu passado mostra que funciona.", "2026-12-12");
+    expect(third.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const result = tribunalApproveLawCreation(third.law, "malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2026-12-12");
     expect(result.ok).toBe(true);
     expect(result.outcome).toBe("reprovado");
     expect(result.draft.rejectedPower).toBe("ciencia");
@@ -512,7 +520,9 @@ describe("Fase 30 — corrigir a lei: trava e 3 poderes em 3 dias (a regra das 2
     const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A psicologia confirma.", "2027-01-11");
     expect(day2.outcome).toBe("aguardando");
     expect(day2.law.quotaDosesPerMonth).toBe(1);
-    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vi que funciona.", "2027-01-12");
+    const day3partial = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vi que funciona.", "2027-01-12");
+    expect(day3partial.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const day3 = tribunalApproveLawChange(day3partial.law, "malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-12");
     expect(day3.outcome).toBe("aprovado");
     expect(day3.law.pendingChange).toBeNull();
     expect(day3.law.quotaDosesPerMonth).toBe(2);
@@ -537,7 +547,9 @@ describe("Fase 30 — corrigir a lei: trava e 3 poderes em 3 dias (a regra das 2
     expect(day2.ok).toBe(true);
     expect(day2.outcome).toBe("aguardando");
     expect(day2.law.pendingChange).not.toBeNull();
-    const day3 = tribunalApproveLawChange(day2.law, "historia", "reprovado", "Meu passado mostra que a cota maior não segura.", "2027-01-12");
+    const day3partial = tribunalApproveLawChange(day2.law, "historia", "reprovado", "Meu passado mostra que a cota maior não segura.", "2027-01-12");
+    expect(day3partial.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const day3 = tribunalApproveLawChange(day3partial.law, "malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-12");
     expect(day3.outcome).toBe("reprovado");
     expect(day3.law.pendingChange).toBeNull();
     expect(day3.law.quotaDosesPerMonth).toBe(1);

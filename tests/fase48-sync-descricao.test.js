@@ -99,7 +99,7 @@ describe("Fase 48 — Finanças: o que só existe num aparelho sobe sem duplicar
   });
 
   it("service worker sobe para v31 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v46");
+    expect(sw).toContain("meus-estudos-v47");
   });
 });
 
@@ -160,7 +160,7 @@ describe("Fase 48 — Tribunal: descrição da lei aguardando aprovação", () =
     expect(app).toContain("tribunal-law-descricao");
     expect(app).toContain("Descrição: sem descrição ainda.");
     expect(app).toContain("O que você escreveu nesta lei — leia antes de votar:");
-    expect(app).toContain("Versão da ${next.label} — motivo do voto (obrigatório)");
+    expect(app).toContain("Versão de ${next.label} — motivo do voto (obrigatório)");
     expect(app).toContain("✏️ Escrever descrição, validade e punição");
     expect(tribunalStyles).toContain(".tribunal-law-written");
   });

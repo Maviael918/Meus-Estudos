@@ -40,6 +40,7 @@ const tribunal = new Function(
   extractObjectConst(app, "TRIBUNAL_LAW_STANCE_LABELS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractFunction(app, "tribunalDefaultLaws") + ";" +
   extractFunction(app, "tribunalFormatDate") + ";" +
   extractFunction(app, "tribunalLawStatus") + ";" +
@@ -152,7 +153,7 @@ describe("Fase 40 — trava de 30 dias para alterar lei", () => {
     // Proposta ainda não tem trava: ela nem está em vigor.
     expect(tribunalLawChangeLock(proposed.law, "2026-12-10")).toBeNull();
     let current = proposed.law;
-    for (const [powerId, date] of [["religiao", "2026-12-18"], ["ciencia", "2026-12-19"], ["historia", "2026-12-20"]]) {
+    for (const [powerId, date] of [["religiao", "2026-12-18"], ["ciencia", "2026-12-19"], ["historia", "2026-12-20"], ["malaca", "2026-12-20"]]) { // Fase 65: 4º voto da Malaca, a qualquer hora
       const result = tribunalApproveLawCreation(current, powerId, "aprovado", "Aprovado com motivo.", date);
       expect(result.ok).toBe(true);
       current = result.law;
@@ -182,7 +183,7 @@ describe("Fase 40 — trava de 30 dias para alterar lei", () => {
     }, "2026-12-12");
     expect(proposed.ok).toBe(true);
     let current = proposed.law;
-    for (const [powerId, date] of [["religiao", "2026-12-12"], ["ciencia", "2026-12-13"], ["historia", "2026-12-14"]]) {
+    for (const [powerId, date] of [["religiao", "2026-12-12"], ["ciencia", "2026-12-13"], ["historia", "2026-12-14"], ["malaca", "2026-12-14"]]) { // Fase 65: 4º voto da Malaca
       const result = tribunalApproveLawCreation(current, powerId, "aprovado", "Aprovado com motivo.", date);
       expect(result.ok).toBe(true);
       current = result.law;
@@ -194,7 +195,7 @@ describe("Fase 40 — trava de 30 dias para alterar lei", () => {
     const withReview = tribunalRequestLawReview(leiSeca(), "A cota de 1 vinho por mês não está funcionando para mim.", new Date("2026-12-12T10:00:00.000Z"));
     expect(withReview).not.toBeNull();
     let current = withReview;
-    for (const [powerId, date] of [["religiao", "2026-12-12"], ["ciencia", "2026-12-13"], ["historia", "2026-12-14"]]) {
+    for (const [powerId, date] of [["religiao", "2026-12-12"], ["ciencia", "2026-12-13"], ["historia", "2026-12-14"], ["malaca", "2026-12-14"]]) { // Fase 65: 4º voto da Malaca
       const review = tribunalLawReviewOpen(current);
       const result = tribunalVoteLawReview(current, review.id, powerId, "abrir-correcao", "Abrir correção com motivo.", date);
       expect(result.ok).toBe(true);

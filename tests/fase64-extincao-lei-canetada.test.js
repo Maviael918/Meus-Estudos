@@ -25,6 +25,7 @@ function extractConst(source, name) {
 const tribunal = new Function(
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractFunction(app, "tribunalLawPowerLabel") + ";" +
   extractFunction(app, "tribunalLawNextPower") + ";" +
   extractFunction(app, "tribunalLawVoteLabel") + ";" +
@@ -89,7 +90,8 @@ describe("Fase 64 — extinção por canetada", () => {
     expect(tribunal.tribunalLawBookShortLine(law, "2026-12-16")).toContain("continua em vigor");
     const board = tribunal.tribunalLawScoreboard({}, "extincao");
     expect(board.score).toBe("0 a 0");
-    expect(board.chips).toHaveLength(3);
+    expect(board.chips).toHaveLength(4); // Fase 65: placar dos 4 ministros
+    expect(board.chips[3].label).toBe("Malaca — Ministra do Presidente");
   });
 
   it("um poder por dia em dias distintos, na ordem", () => {
@@ -109,7 +111,9 @@ describe("Fase 64 — extinção por canetada", () => {
     const { law, request: req } = request();
     let current = tribunal.tribunalVoteLawExtinction(law, req.id, "religiao", "extinguir", "sim", "2026-12-16").law;
     current = tribunal.tribunalVoteLawExtinction(current, req.id, "ciencia", "manter", "não", "2026-12-17").law;
-    const final = tribunal.tribunalVoteLawExtinction(current, req.id, "historia", "extinguir", "sim", "2026-12-18");
+    const third = tribunal.tribunalVoteLawExtinction(current, req.id, "historia", "extinguir", "sim", "2026-12-18");
+    expect(third.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const final = tribunal.tribunalVoteLawExtinction(third.law, req.id, "malaca", "abstencao", "a Ministra Malaca se abstém", "2026-12-18");
     expect(final.outcome).toBe("extinta");
     expect(final.law.status).toBe("extinta");
     expect(tribunal.tribunalLawStatus(final.law, "2026-12-18")).toBe("extinta");
@@ -122,7 +126,9 @@ describe("Fase 64 — extinção por canetada", () => {
     const { law, request: req } = request();
     let current = tribunal.tribunalVoteLawExtinction(law, req.id, "religiao", "manter", "não", "2026-12-16").law;
     current = tribunal.tribunalVoteLawExtinction(current, req.id, "ciencia", "manter", "não", "2026-12-17").law;
-    const final = tribunal.tribunalVoteLawExtinction(current, req.id, "historia", "extinguir", "sim", "2026-12-18");
+    const third = tribunal.tribunalVoteLawExtinction(current, req.id, "historia", "extinguir", "sim", "2026-12-18");
+    expect(third.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const final = tribunal.tribunalVoteLawExtinction(third.law, req.id, "malaca", "abstencao", "a Ministra Malaca se abstém", "2026-12-18");
     expect(final.outcome).toBe("rejeitada");
     expect(final.law.status).toBe("ativa");
     expect(tribunal.tribunalVisibleLaws([final.law])).toHaveLength(1);
@@ -130,7 +136,9 @@ describe("Fase 64 — extinção por canetada", () => {
     const second = request(baseLaw());
     let tie = tribunal.tribunalVoteLawExtinction(second.law, second.request.id, "religiao", "extinguir", "sim", "2026-12-16").law;
     tie = tribunal.tribunalVoteLawExtinction(tie, second.request.id, "ciencia", "manter", "não", "2026-12-17").law;
-    const tieFinal = tribunal.tribunalVoteLawExtinction(tie, second.request.id, "historia", "abstencao", "sem motivo no momento", "2026-12-18");
+    const tieThird = tribunal.tribunalVoteLawExtinction(tie, second.request.id, "historia", "abstencao", "sem motivo no momento", "2026-12-18");
+    expect(tieThird.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const tieFinal = tribunal.tribunalVoteLawExtinction(tieThird.law, second.request.id, "malaca", "abstencao", "a Ministra Malaca também se abstém", "2026-12-18");
     expect(tieFinal.outcome).toBe("empatada");
     expect(tieFinal.law.status).toBe("ativa");
   });
@@ -138,6 +146,6 @@ describe("Fase 64 — extinção por canetada", () => {
   it("sincroniza sem migração e cache sobe", () => {
     expect(app).toContain("extinctionRequests: Array.isArray(item.extinctionRequests)");
     expect(app).toContain('["ativa", "expirada", "proposta", "extinta"]');
-    expect(sw).toContain("meus-estudos-v46");
+    expect(sw).toContain("meus-estudos-v47");
   });
 });

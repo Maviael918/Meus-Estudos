@@ -23,6 +23,7 @@ function extractConst(source, name) {
 const tribunal = new Function(
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractFunction(app, "tribunalLawStatus") + ";" +
   extractFunction(app, "tribunalLawPowerLabel") + ";" +
   extractFunction(app, "tribunalLawNextPower") + ";" +
@@ -48,7 +49,7 @@ describe("Fase 56 — livrinho de leis: selos do índice", () => {
     expect(tribunalLawBookBadge(law(), TODAY)).toEqual({ key: "ativa", label: "✅ Em vigor" });
     expect(tribunalLawBookBadge(law({ emManutencao: true }), TODAY).key).toBe("manutencao");
     expect(tribunalLawBookBadge(law({ emManutencao: true }), TODAY).label).toContain("Em manutenção");
-    expect(tribunalLawBookBadge(law({ status: "proposta" }), TODAY).label).toContain("aguardando os 3 poderes");
+    expect(tribunalLawBookBadge(law({ status: "proposta" }), TODAY).label).toContain("aguardando os 4 ministros");
     expect(tribunalLawBookBadge(law({ endDate: "2026-12-01" }), TODAY).label).toBe("Vencida");
     expect(tribunalLawBookBadge(law({ startDate: "2027-01-01" }), TODAY).label).toBe("Ainda não começou");
   });
@@ -78,7 +79,7 @@ describe("Fase 56 — livrinho de leis: linha curta do índice", () => {
 
   it("proposta mostra o próximo poder a votar; canetada/correção/revisão têm linha própria", () => {
     const proposta = law({ status: "proposta", approval: { votes: { religiao: { decision: "aprovado", reason: "ok", date: "2026-12-14" } } } });
-    expect(tribunalLawBookShortLine(proposta, TODAY)).toContain("Próximo a votar: Ciência");
+    expect(tribunalLawBookShortLine(proposta, TODAY)).toContain("Próximo a votar: Leon — Ministro da Ciência");
     const canetada = law({ presidentDecrees: [{ id: "c1", status: "aguardando-revisao", reason: "m" }] });
     expect(tribunalLawBookShortLine(canetada, TODAY)).toContain("a corte vota manter ou derrubar");
     expect(tribunalLawBookShortLine(law({ pendingChange: { reason: "x" } }), TODAY)).toContain("Correção em votação");
@@ -125,7 +126,7 @@ describe("Fase 56 — página da lei em seções claras", () => {
     const order = [
       "📜 O que diz a lei",
       "📌 Descrição, validade e punição",
-      "🗳️ Votação dos poderes",
+      "🗳️ 🏛️ Votação do Ministério dos 4 Poderes",
       "👆 Ações",
       "🗂️ Histórico desta lei"
     ].map((heading) => app.indexOf(`tribunalLawBookSection("${heading}")`));
@@ -217,9 +218,9 @@ describe("Fase 56 — votação e regras intactas", () => {
 
   it("votação continua abrindo com 'o que você escreveu' e placar colorido", () => {
     expect(app).toContain("📜 O que você escreveu nesta lei — leia antes de votar:");
-    expect(app).toContain("Versão da ${next.label} — motivo do voto (obrigatório)");
+    expect(app).toContain("Versão de ${next.label} — motivo do voto (obrigatório)");
     expect(app).toContain("tribunalLawScoreboardElement(votes, kind)");
-    expect(app).toContain("Um poder por dia: o próximo poder só vota amanhã. Vale a maioria: 2 a 1 decide");
+    expect(app).toContain("Um ministro por dia: o próximo ministro só vota amanhã. Vale a maioria: 2 a 1 decide");
   });
 
   it("Presidente: atalho abre direto a lei da canetada para votar", () => {
@@ -251,6 +252,6 @@ describe("Fase 56 — visual do livrinho e cache", () => {
   });
 
   it("service worker atualizado para v38", () => {
-    expect(sw).toContain("meus-estudos-v46");
+    expect(sw).toContain("meus-estudos-v47");
   });
 });

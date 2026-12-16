@@ -211,7 +211,7 @@
         </div>
         <!-- Fase 33 — modal "Ver descrição" da lei: abre sob demanda pelo
              botão de cada lei, com a descrição completa (artigos, cota,
-             leis ligadas, votos dos 3 poderes, acusações e revisões). -->
+             leis ligadas, votos dos 4 ministros, acusações e revisões). -->
         <div class="modal-backdrop hidden" id="tribunal-law-modal" role="dialog" aria-modal="true" aria-labelledby="tribunal-law-modal-title" aria-hidden="true">
           <section class="quiz-card tribunal-law-modal-card">
             <button class="modal-close" id="tribunal-law-modal-close" type="button" aria-label="Fechar descrição da lei">×</button>
@@ -628,6 +628,7 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="audiencias" aria-pressed="false">📅 Audiências</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="leis" aria-pressed="false">📖 Leis</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="presidente" aria-pressed="false">👑 Presidente</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="ministerio" aria-pressed="false">🏛️ Ministério</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🛡️ Advogado</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="jogar" aria-pressed="false">🎭 Jogar o caso</button>
@@ -666,7 +667,7 @@
               </div>
               <label>Liga-se a qual lei? (opcional)<select id="tribunal-law-link"><option value="">Não se liga a nenhuma lei</option></select></label>
               <label class="tribunal-law-maintenance-check"><input id="tribunal-law-maintenance" type="checkbox"> Lei incompleta — em manutenção (continua valendo normalmente, só falta completar as informações)</label>
-              <p class="bemestar-card-note">A lei nasce como proposta: depois, cada poder vota em um dia — Dia 1 Religião, Dia 2 Ciência, Dia 3 História — cada um com o motivo escrito. Vale a maioria: 2 a 1 aprova, e o empate não aprova. Se não passar, ela volta como rascunho para você ajustar.</p>
+              <p class="bemestar-card-note">A lei nasce como proposta: depois os 4 ministros votam — Dia 1 Religião, Dia 2 Ciência, Dia 3 História, e a Ministra Malaca a qualquer hora — cada um com o motivo escrito. Vale a maioria dos 4, e o empate não aprova. Se não passar, ela volta como rascunho para você ajustar.</p>
               <div class="bemestar-form-actions"><button class="primary-button" type="submit">Propor lei</button></div>
             </form>
             <p class="bemestar-status" id="tribunal-law-status" aria-live="polite"></p>
@@ -675,11 +676,19 @@
           <div class="tribunal-page hidden" id="tribunal-page-presidente">
           <section class="panel bemestar-card bemestar-wide-card tribunal-president-card" aria-labelledby="tribunal-president-title">
             <p class="eyebrow">ACIMA DA CORTE</p><h3 id="tribunal-president-title">👑 Presidente Maviael — a canetada</h3>
-            <p class="tribunal-president-role">O Presidente é você, Maviael. Izaquiel escreve as leis, Cay é o réu, o Advogado defende a lei, a Juíza Aurora preside a banca e Religião, Ciência e História aprovam as leis — mas o Presidente tem a canetada, o veto maior.</p>
+            <p class="tribunal-president-role">O Presidente é você, Maviael. Izaquiel escreve as leis, Cay é o réu, o Advogado defende a lei, a Juíza Aurora preside a banca e o Ministério dos 4 Poderes (Religião, Ciência, História e a Ministra Malaca) aprova as leis — mas o Presidente tem a canetada, o veto maior.</p>
             <p class="tribunal-president-role">Com a canetada, você altera uma lei em vigor <strong>sem votação prévia</strong> e a alteração <strong>vale na hora</strong>, mesmo durante a trava de 30 dias. Só precisa escrever o motivo.</p>
-            <p class="tribunal-president-role">O limite: depois, a corte revisa. Religião, Ciência e História votam <strong>manter ou derrubar</strong> a canetada, um por dia, lendo o seu motivo e o antes/depois. Se a maioria derrubar, a lei volta exatamente à versão anterior. Enquanto a corte não decide, fica valendo a canetada.</p>
+            <p class="tribunal-president-role">O limite: depois, a corte revisa. os 4 ministros votam <strong>manter ou derrubar</strong> a canetada — Religião, Ciência e História um por dia, e a Ministra Malaca a qualquer hora, lendo o seu motivo e o antes/depois. Se a maioria derrubar, a lei volta exatamente à versão anterior. Enquanto a corte não decide, fica valendo a canetada.</p>
             <p class="tribunal-president-role">Para dar uma canetada: página <strong>Leis</strong> → toque na lei em vigor no livrinho → em <strong>Ações</strong>, toque em <strong>“🖊️ Canetada do Presidente”</strong>.</p>
             <div id="tribunal-president-summary" aria-live="polite"></div>
+          </section>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-ministerio">
+          <section class="panel bemestar-card bemestar-wide-card tribunal-ministry-card" aria-labelledby="tribunal-ministry-title">
+            <p class="eyebrow">VOTAÇÃO DAS LEIS</p><h3 id="tribunal-ministry-title">🏛️ Ministério dos 4 Poderes</h3>
+            <p class="tribunal-ministry-role">É aqui que as leis são votadas. São <strong>4 ministros</strong>: Religião, Ciência e História votam um por dia, em dias distintos, cada um lendo o que você escreveu e dando a sua versão. A <strong>Malaca</strong> é a 4ª ministra, representando o poder do Presidente: ela dá o <strong>4º voto a qualquer hora</strong> e também pode <strong>propor leis</strong>. A decisão só sai quando os 4 tiverem votado — maioria decide, empate mantém como está.</p>
+            <div id="tribunal-ministry-summary" aria-live="polite"></div>
+            <button class="subtle-button" id="tribunal-malaca-propose-toggle" type="button">＋ Malaca propor lei</button>
           </section>
           </div>
           <div class="tribunal-page hidden" id="tribunal-page-casos">

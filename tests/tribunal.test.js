@@ -64,6 +64,7 @@ const tribunal = new Function(
   extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
+  extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
   extractFunction(app, "normalizeTribunalData") + ";" +
   "return { tribunalDefaultLaws, tribunalFormatDate, tribunalLawStatus, tribunalAlcoholLawReminder, tribunalJudgeCase, tribunalBreachMeasure, tribunalAppeal, tribunalAddBusinessDays, tribunalHoldHearing, tribunalHearingDaysLeft, tribunalHearingTodayLine, tribunalRequestLawChange, tribunalApproveLawChange, initialTribunalData, normalizeTribunalData };"
 )();
@@ -221,7 +222,9 @@ describe("mudança de lei: 3 poderes em 3 dias (Fase 30 — a regra das 24h da F
     const day2 = tribunalApproveLawChange(day1.law, "ciencia", "aprovado", "A psicologia confirma.", "2027-01-07");
     expect(day2.outcome).toBe("aguardando");
     expect(day2.law.endDate).toBe("2027-12-07");
-    const day3 = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vi que funciona.", "2027-01-08");
+    const day3partial = tribunalApproveLawChange(day2.law, "historia", "aprovado", "Já vi que funciona.", "2027-01-08");
+    expect(day3partial.outcome).toBe("aguardando"); // Fase 65: falta o 4º voto da Malaca
+    const day3 = tribunalApproveLawChange(day3partial.law, "malaca", "abstencao", "A Ministra Malaca se abstém nesta votação.", "2027-01-08");
     expect(day3.outcome).toBe("aprovado");
     expect(day3.law.endDate).toBe("2027-06-07");
     expect(day3.law.pendingChange).toBeNull();
