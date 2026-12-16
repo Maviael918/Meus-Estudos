@@ -173,7 +173,7 @@ function makePlayer(soundOn) {
   const playSituationFn = extractFunction(app, "playSituationSound");
   const player = new Function(
     "window",
-    `${definition}; ${situationDefinition}; const FEEDBACK_SOUND_VOLUME = 0.14; let feedbackAudioContext = null; let feedbackNoiseBuffer = null; let feedbackSoundOn = ${soundOn}; ${sequenceFn}; ${noiseFn}; ${contextFn}; ${playerFn}; ${situationFn}; ${playSituationFn}; return { playFeedbackSound, playSituationSound, situationSound };`
+    `${definition}; ${situationDefinition}; const FEEDBACK_SOUND_VOLUME = 0.95; let feedbackAudioContext = null; let feedbackNoiseBuffer = null; let feedbackSoundOn = ${soundOn}; ${sequenceFn}; ${noiseFn}; ${contextFn}; ${playerFn}; ${situationFn}; ${playSituationFn}; return { playFeedbackSound, playSituationSound, situationSound };`
   )(fakeWindow);
   return { player, created };
 }

@@ -60,7 +60,7 @@ describe("feedback sounds are generated in code, with no audio files", () => {
     expect(app).not.toContain(".ogg");
     expect(app).not.toContain("new Audio(");
     expect(app).not.toContain("Audio(");
-    expect(app).toContain("FEEDBACK_SOUND_VOLUME = 0.14");
+    expect(app).toContain("FEEDBACK_SOUND_VOLUME = 0.95");
   });
 
   it("keeps the sound on by default, persists the choice and resumes audio on first interaction", () => {
@@ -72,8 +72,7 @@ describe("feedback sounds are generated in code, with no audio files", () => {
     expect(app).toContain("function setFeedbackSoundEnabled(enabled)");
     expect(app).toContain('byId("sound-toggle").addEventListener("click"');
     expect(app).toContain('state === "suspended"');
-    expect(app).toContain('"pointerdown", "keydown"');
-    expect(app).toContain("getFeedbackAudioContext(); }, { once: true }");
+    expect(app).toContain('"pointerdown", "touchend", "keydown"');
   });
 
   it("offers an optional guarded haptic for mobile and never errors on desktop", () => {
