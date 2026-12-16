@@ -629,6 +629,7 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="leis" aria-pressed="false">📖 Leis</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="presidente" aria-pressed="false">👑 Presidente</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="ministerio" aria-pressed="false">🏛️ Ministério</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="precedentes" aria-pressed="false">📚 Precedentes</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🛡️ Advogado</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="jogar" aria-pressed="false">🎭 Jogar o caso</button>
@@ -638,7 +639,18 @@
             <p class="tribunal-sync-status" id="tribunal-sync-status" aria-live="polite">Só neste aparelho — entre na conta para sincronizar</p>
             <button class="subtle-button" id="tribunal-sync-now" type="button">Sincronizar agora</button>
           </div>
+          <section class="panel bemestar-card bemestar-wide-card tribunal-agenda-card" aria-labelledby="tribunal-agenda-title">
+            <p class="eyebrow">O QUE ESPERA DECISÃO</p><h3 id="tribunal-agenda-title">📋 Pauta do dia</h3>
+            <div id="tribunal-agenda" aria-live="polite"></div>
+          </section>
           <div class="tribunal-overview" id="tribunal-overview" aria-live="polite"></div>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-precedentes">
+          <section class="panel bemestar-card bemestar-wide-card tribunal-precedents-card" aria-labelledby="tribunal-precedents-title">
+            <p class="eyebrow">A MEMÓRIA DO TRIBUNAL</p><h3 id="tribunal-precedents-title">📚 Livro de precedentes</h3>
+            <p class="tribunal-precedents-intro">Decisões já julgadas que ensinam o Tribunal: audiências realizadas, condenações, canetadas mantidas ou derrubadas, extinções e revisões decididas. Toque num precedente para abrir a lei ou o caso.</p>
+            <ul class="tribunal-precedents-list" id="tribunal-precedents-list"></ul>
+          </section>
           </div>
           <div class="tribunal-page hidden" id="tribunal-page-leis">
           <section class="panel bemestar-card bemestar-wide-card tribunal-law-book" aria-labelledby="tribunal-laws-title">
@@ -688,6 +700,7 @@
             <p class="eyebrow">VOTAÇÃO DAS LEIS</p><h3 id="tribunal-ministry-title">🏛️ Ministério dos 4 Poderes</h3>
             <p class="tribunal-ministry-role">É aqui que as leis são votadas. São <strong>4 ministros</strong>: Religião, Ciência e História votam um por dia, em dias distintos, cada um lendo o que você escreveu e dando a sua versão. A <strong>Malaca</strong> é a 4ª ministra, representando o poder do Presidente: ela dá o <strong>4º voto a qualquer hora</strong> e também pode <strong>propor leis</strong>. A decisão só sai quando os 4 tiverem votado — maioria decide, empate mantém como está.</p>
             <div id="tribunal-ministry-summary" aria-live="polite"></div>
+            <div id="tribunal-minister-detail" aria-live="polite"></div>
             <button class="subtle-button" id="tribunal-malaca-propose-toggle" type="button">＋ Malaca propor lei</button>
           </section>
           </div>
