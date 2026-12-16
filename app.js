@@ -5528,6 +5528,191 @@ function tribunalVoteLawExtinction(law, requestId, powerId, decision, reason, da
   history.push({ kind: "extincao", requestedAt: request.requestedAt, requestedBy: "Presidente Maviael", reason: outcome === "empatada" ? `Extinção empatada (${score}) — a lei continua em vigor. Motivo da extinção: "${request.reason}"` : `Extinção rejeitada pela corte (${score}) — a lei continua em vigor. Motivo da extinção: "${request.reason}"`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: outcome === "empatada" ? "empatado" : "reprovado", decidedAt });
   return { ok: true, outcome, law: { ...law, extinctionRequests: next, history } };
 }
+// Fase 66 — organização do Tribunal (aprovado por ele em 2026-12-16:
+// "Faça tudo que vc pensou gostei"): pauta do dia, livro de
+// precedentes e ficha de cada ministro. Só leitura dos dados que já
+// existem — nenhuma regra de votação, lei, canetada ou extinção muda,
+// nada é apagado e lei extinta continua fora de todas as telas
+// (Fase 64). Funções puras para os testes; a tela é montada pelos
+// renderTribunalAgenda/Precedents/Ministry.
+const TRIBUNAL_VOTING_KIND_LABELS = {
+  criacao: "criação da lei",
+  correcao: "correção da lei",
+  revisao: "revisão da lei",
+  canetada: "revisão da canetada do Presidente",
+  extincao: "extinção da lei por canetada"
+};
+function tribunalVotingKindLabel(kind) {
+  return TRIBUNAL_VOTING_KIND_LABELS[kind] || kind;
+}
+// Pauta do dia: tudo que espera decisão, num olhar só — quem vota
+// hoje (ou amanhã, se o ministro anterior votou hoje), o 4º voto da
+// Malaca pendente, audiências marcadas e condenações ativas. Cada
+// item leva direto à lei/caso. Sem pendência: Tribunal em dia.
+function tribunalDayAgenda(data, today) {
+  const safe = data && typeof data === "object" ? data : {};
+  const items = [];
+  for (const entry of tribunalOpenLawVotings(safe.laws)) {
+    const lawLabel = `${tribunalLawNumberLabel(entry.law.number)} — ${entry.law.title}`;
+    const kindLabel = tribunalVotingKindLabel(entry.kind);
+    const board = tribunalLawScoreboard(entry.votes, entry.kind);
+    const next = tribunalLawNextPower(entry.votes);
+    if (next) {
+      const previousDates = TRIBUNAL_LAW_POWER_ORDER.map((id) => entry.votes[id] && entry.votes[id].date).filter((value) => tribunalIsValidDate(value)).sort();
+      const canVoteToday = !previousDates.length || previousDates[previousDates.length - 1] < today;
+      items.push({
+        kind: "votacao", icon: "🗳️", lawId: entry.law.id, page: "leis",
+        title: `${canVoteToday ? "Hoje vota" : "Amanhã vota"} ${tribunalLawPowerLabel(next)}`,
+        text: `${lawLabel} · ${kindLabel} · placar ${board.score}${board.detail ? ` · ${board.detail}` : ""}`
+      });
+    }
+    if (!entry.votes.malaca) {
+      items.push({
+        kind: "voto-malaca", icon: "🏛️", lawId: entry.law.id, page: "leis",
+        title: "Falta o 4º voto da Malaca — Ministra do Presidente",
+        text: `${lawLabel} · ${kindLabel} · ela pode votar a qualquer hora`
+      });
+    }
+  }
+  const hearings = (Array.isArray(safe.hearings) ? safe.hearings : [])
+    .filter((item) => item && item.status !== "realizada")
+    .sort((a, b) => String(a.hearingDate || "").localeCompare(String(b.hearingDate || "")));
+  for (const hearing of hearings) {
+    const caseRecord = (Array.isArray(safe.cases) ? safe.cases : []).find((entry) => entry && entry.id === hearing.caseId);
+    items.push({
+      kind: "audiencia", icon: "📅", page: "audiencias",
+      title: `Audiência ${tribunalIsValidDate(hearing.hearingDate) ? `em ${tribunalFormatDate(hearing.hearingDate)}` : "marcada"}${hearing.hearingDate < today ? " — atrasada" : hearing.hearingDate === today ? " — é hoje" : ""}`,
+      text: caseRecord && caseRecord.description ? caseRecord.description : "Caso aguardando o júri de 5."
+    });
+  }
+  for (const entry of tribunalActiveCondenacoes(safe.cases, today)) {
+    items.push({
+      kind: "condenacao", icon: "🔨", page: "casos",
+      title: `Condenação ativa — ${tribunalLawNumberLabel(entry.condenacao.lawNumber)} ${entry.condenacao.lawTitle}`,
+      text: `${entry.condenacao.penaTexto || entry.condenacao.punicao || ""}${entry.condenacao.fimPrevisto ? ` Pena até ${tribunalFormatDate(entry.condenacao.fimPrevisto)}.` : ""}`.trim()
+    });
+  }
+  return { emDia: items.length === 0, items };
+}
+// Livro de precedentes: decisões já julgadas que ensinam o Tribunal,
+// só a partir dos dados reais — audiências realizadas, condenações
+// pronunciadas, canetadas mantidas/derrubadas, extinções
+// rejeitadas/empatadas e revisões decididas. Lei extinta aprovada
+// não aparece (nem decisão ligada a ela), como ele mandou.
+function tribunalPrecedents(data) {
+  const safe = data && typeof data === "object" ? data : {};
+  const extinctLawIds = new Set((Array.isArray(safe.laws) ? safe.laws : []).filter((law) => law && law.status === "extinta").map((law) => law.id));
+  const cases = Array.isArray(safe.cases) ? safe.cases : [];
+  const items = [];
+  for (const hearing of Array.isArray(safe.hearings) ? safe.hearings : []) {
+    if (!hearing || hearing.status !== "realizada" || !hearing.decision) continue;
+    const caseRecord = cases.find((entry) => entry && entry.id === hearing.caseId);
+    if (caseRecord && caseRecord.lawId && extinctLawIds.has(caseRecord.lawId)) continue;
+    const decisionLabel = hearing.decision === "mantido" ? "Veredito mantido" : hearing.decision === "condicoes" ? "Permitido com condições" : "Permitido";
+    items.push({
+      kind: "audiencia", icon: "📅", page: "audiencias",
+      date: typeof hearing.decidedAt === "string" ? hearing.decidedAt.slice(0, 10) : "",
+      title: caseRecord && caseRecord.description ? caseRecord.description : "Audiência julgada",
+      decision: decisionLabel,
+      summary: typeof hearing.reason === "string" ? hearing.reason : ""
+    });
+  }
+  for (const caseRecord of cases) {
+    const condenacao = caseRecord && caseRecord.condenacao;
+    if (!condenacao || typeof condenacao !== "object") continue;
+    if (condenacao.lawId && extinctLawIds.has(condenacao.lawId)) continue;
+    items.push({
+      kind: "condenacao", icon: "🔨", page: "casos", lawId: condenacao.lawId || "",
+      date: typeof condenacao.pronunciadaEm === "string" ? condenacao.pronunciadaEm.slice(0, 10) : "",
+      title: `${tribunalLawNumberLabel(condenacao.lawNumber)} — ${condenacao.lawTitle}`,
+      decision: "Condenação pronunciada com base na lei",
+      summary: condenacao.fundamentacao || condenacao.penaTexto || ""
+    });
+  }
+  for (const law of tribunalVisibleLaws(safe.laws)) {
+    const lawLabel = `${tribunalLawNumberLabel(law.number)} — ${law.title}`;
+    for (const decree of Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []) {
+      if (!decree || (decree.status !== "mantida" && decree.status !== "derrubada")) continue;
+      items.push({
+        kind: "canetada", icon: "👑", page: "leis", lawId: law.id,
+        date: typeof decree.decidedAt === "string" ? decree.decidedAt.slice(0, 10) : "",
+        title: lawLabel,
+        decision: decree.status === "mantida" ? "Canetada do Presidente mantida pela corte" : "Canetada do Presidente derrubada pela corte",
+        summary: decree.reason ? `Motivo da canetada: "${decree.reason}"` : ""
+      });
+    }
+    for (const request of Array.isArray(law.extinctionRequests) ? law.extinctionRequests : []) {
+      if (!request || (request.status !== "rejeitada" && request.status !== "empatada")) continue;
+      items.push({
+        kind: "extincao", icon: "🖊️", page: "leis", lawId: law.id,
+        date: typeof request.decidedAt === "string" ? request.decidedAt.slice(0, 10) : "",
+        title: lawLabel,
+        decision: request.status === "rejeitada" ? "Extinção rejeitada — a lei continua em vigor" : "Extinção empatada — a lei continua em vigor",
+        summary: request.reason ? `Motivo da extinção pedida: "${request.reason}"` : ""
+      });
+    }
+    for (const review of Array.isArray(law.reviewRequests) ? law.reviewRequests : []) {
+      if (!review || !["mantida", "abrir-correcao", "empatada"].includes(review.status)) continue;
+      items.push({
+        kind: "revisao", icon: "🔍", page: "leis", lawId: law.id,
+        date: typeof review.decidedAt === "string" ? review.decidedAt.slice(0, 10) : "",
+        title: lawLabel,
+        decision: review.status === "abrir-correcao" ? "Revisão decidiu abrir correção" : review.status === "empatada" ? "Revisão empatada — a lei continua como está" : "Revisão decidiu manter a lei",
+        summary: review.reason ? `Motivo da revisão pedida: "${review.reason}"` : ""
+      });
+    }
+  }
+  return items.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+}
+// Ficha de cada ministro: cargo, papel, placar pessoal e histórico
+// de votos (lei, data, voto e a versão escrita), lidos de todas as
+// votações reais guardadas — criação, correção, revisão, canetada,
+// extinção e rascunhos reprovados. Sem duplicar o mesmo voto quando
+// ele aparece em dois lugares (ex.: aprovação e histórico).
+function tribunalMinisterRecord(data, ministerId) {
+  const minister = TRIBUNAL_MINISTERS.find((entry) => entry.id === ministerId) || null;
+  if (!minister) return null;
+  const safe = data && typeof data === "object" ? data : {};
+  const votes = [];
+  const seen = new Set();
+  const addVotes = (lawLabel, lawId, kind, cast) => {
+    const vote = cast && typeof cast === "object" ? cast[ministerId] : null;
+    if (!vote || typeof vote !== "object" || typeof vote.decision !== "string") return;
+    const key = `${lawId}|${kind}|${vote.date || ""}|${vote.decision}|${vote.reason || ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const favorDecision = kind === "extincao" ? "extinguir" : kind === "revisao" || kind === "canetada" ? "manter" : "aprovado";
+    votes.push({
+      lawLabel, lawId, kind, kindLabel: tribunalVotingKindLabel(kind),
+      decision: vote.decision,
+      decisionLabel: tribunalLawVoteLabel(vote.decision, kind),
+      stance: vote.decision === "abstencao" ? "abstencao" : vote.decision === favorDecision ? "favor" : "contra",
+      reason: typeof vote.reason === "string" ? vote.reason : "",
+      date: typeof vote.date === "string" ? vote.date : ""
+    });
+  };
+  for (const law of tribunalVisibleLaws(safe.laws)) {
+    const lawLabel = `${tribunalLawNumberLabel(law.number)} — ${law.title}`;
+    if (law.approval && typeof law.approval === "object") addVotes(lawLabel, law.id, "criacao", law.approval.votes);
+    if (law.pendingChange && typeof law.pendingChange === "object") addVotes(lawLabel, law.id, "correcao", law.pendingChange.votes);
+    for (const review of Array.isArray(law.reviewRequests) ? law.reviewRequests : []) addVotes(lawLabel, law.id, "revisao", review && review.votes);
+    for (const decree of Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []) addVotes(lawLabel, law.id, "canetada", decree && decree.votes);
+    for (const request of Array.isArray(law.extinctionRequests) ? law.extinctionRequests : []) addVotes(lawLabel, law.id, "extincao", request && request.votes);
+    for (const entry of Array.isArray(law.history) ? law.history : []) {
+      if (!entry || entry.kind === "canetada" || entry.kind === "extincao") continue;
+      addVotes(lawLabel, law.id, entry.outcome === "aprovado" && entry.reason && entry.reason.startsWith("Lei criada") ? "criacao" : "correcao", entry.votes);
+    }
+  }
+  for (const draft of Array.isArray(safe.lawDrafts) ? safe.lawDrafts : []) {
+    if (!draft || typeof draft !== "object") continue;
+    addVotes(`${draft.title || "Lei proposta"} (rascunho)`, draft.id || "", "criacao", draft.votes);
+  }
+  votes.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  const tally = { favor: 0, contra: 0, abstencao: 0, total: votes.length };
+  for (const vote of votes) tally[vote.stance] += 1;
+  return { minister, votes, tally };
+}
+
 // Fase 56 — livrinho de leis (pedido dele em 2026-12-15: "lei abaixo
 // de lei, está muito poluído — queria que organizasse isso tipo um
 // livrinho, menos bagunça, mais intuitivo"). O índice mostra só o
@@ -11919,7 +12104,7 @@ function tribunalLawVoteBox(law, kind, today) {
 // (sincronização e resumo curto), Audiências, Leis, Casos,
 // Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
 // já existiam — nenhum dado, regra, voto ou comportamento muda.
-const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "ministerio", "casos", "advogado", "jogar"];
+const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "ministerio", "precedentes", "casos", "advogado", "jogar"];
 let activeTribunalPage = "inicio";
 
 function showTribunalPage(page) {
@@ -12266,6 +12451,139 @@ function tribunalOpenLawVotings(laws) {
   }
   return open;
 }
+// Fase 66 — ficha do ministro aberto no Ministério (só memória da
+// tela, não sincroniza): tocar num ministro mostra cargo, papel,
+// placar pessoal e histórico de votos com a versão escrita.
+let tribunalOpenMinisterId = null;
+function renderTribunalMinisterDetail() {
+  const box = byId("tribunal-minister-detail");
+  if (!box) return;
+  box.replaceChildren();
+  if (!tribunalOpenMinisterId) return;
+  const record = tribunalMinisterRecord(tribunalData, tribunalOpenMinisterId);
+  if (!record) { tribunalOpenMinisterId = null; return; }
+  const back = document.createElement("button");
+  back.className = "subtle-button tribunal-minister-back";
+  back.type = "button";
+  back.textContent = "← Voltar aos ministros";
+  back.addEventListener("click", () => { tribunalOpenMinisterId = null; renderTribunal(); });
+  const title = document.createElement("h4");
+  title.className = "tribunal-minister-title";
+  title.textContent = `🏛️ ${record.minister.label}`;
+  const role = document.createElement("p");
+  role.className = "tribunal-minister-role";
+  role.textContent = record.minister.role;
+  const tally = document.createElement("p");
+  tally.className = "tribunal-minister-tally";
+  tally.textContent = record.tally.total
+    ? `Placar pessoal: ${record.tally.total} ${record.tally.total === 1 ? "voto" : "votos"} — ${record.tally.favor} a favor · ${record.tally.contra} contra · ${record.tally.abstencao} ${record.tally.abstencao === 1 ? "abstenção" : "abstenções"}.`
+    : "Ainda não votou em nenhuma lei. Quando votar, o voto e a versão escrita aparecem aqui.";
+  box.append(back, title, role, tally);
+  if (record.votes.length) {
+    const list = document.createElement("ul");
+    list.className = "tribunal-minister-votes";
+    list.id = "tribunal-minister-votes-list";
+    for (const vote of record.votes) {
+      const item = document.createElement("li");
+      item.className = `tribunal-minister-vote is-${vote.stance}`;
+      const head = document.createElement("strong");
+      head.textContent = `${vote.lawLabel} — ${vote.decisionLabel}${vote.date ? ` em ${tribunalFormatDate(vote.date)}` : ""}`;
+      const detail = document.createElement("span");
+      detail.textContent = `${vote.kindLabel}${vote.reason ? ` · Versão: "${vote.reason}"` : ""}`;
+      item.append(head, detail);
+      list.append(item);
+    }
+    box.append(list);
+  }
+}
+// Fase 66 — pauta do dia no topo do Início: quem vota hoje, o 4º
+// voto da Malaca pendente, audiências e condenações ativas, cada
+// item tocável. Sem pendência, "Tribunal em dia" bem claro.
+function renderTribunalAgenda(today) {
+  const box = byId("tribunal-agenda");
+  if (!box) return;
+  box.replaceChildren();
+  const agenda = tribunalDayAgenda(tribunalData, today);
+  if (agenda.emDia) {
+    const done = document.createElement("p");
+    done.className = "tribunal-agenda-done";
+    done.textContent = "✅ Tribunal em dia — nenhuma votação, audiência ou condenação esperando decisão hoje.";
+    box.append(done);
+    return;
+  }
+  const list = document.createElement("ul");
+  list.className = "tribunal-agenda-list";
+  list.id = "tribunal-agenda-list";
+  for (const item of agenda.items) {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tribunal-agenda-item";
+    const icon = document.createElement("span");
+    icon.className = "tribunal-agenda-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = item.icon;
+    const copy = document.createElement("span");
+    copy.className = "tribunal-agenda-copy";
+    const title = document.createElement("strong");
+    title.textContent = item.title;
+    const text = document.createElement("small");
+    text.textContent = item.text;
+    copy.append(title, text);
+    const arrow = document.createElement("span");
+    arrow.className = "tribunal-agenda-arrow";
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = "→";
+    button.append(icon, copy, arrow);
+    button.addEventListener("click", () => {
+      if (item.lawId) tribunalOpenLawId = item.lawId;
+      renderTribunal();
+      showTribunalPage(item.page || "inicio");
+    });
+    li.append(button);
+    list.append(li);
+  }
+  box.append(list);
+}
+// Fase 66 — livro de precedentes, paginado como o livrinho de leis.
+function renderTribunalPrecedents() {
+  const list = byId("tribunal-precedents-list");
+  if (!list) return;
+  list.replaceChildren();
+  const precedents = tribunalPrecedents(tribunalData);
+  if (!precedents.length) {
+    const empty = document.createElement("li");
+    empty.className = "tribunal-precedent-empty";
+    empty.textContent = "Nenhum precedente ainda. Quando uma audiência for julgada, uma condenação for pronunciada ou a corte decidir uma canetada, extinção ou revisão, a decisão fica guardada aqui.";
+    list.append(empty);
+    return;
+  }
+  for (const precedent of precedents) {
+    const li = document.createElement("li");
+    li.className = "tribunal-precedent-entry";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tribunal-precedent-open";
+    const head = document.createElement("strong");
+    head.textContent = `${precedent.icon} ${precedent.decision}${precedent.date ? ` · ${tribunalFormatDate(precedent.date)}` : ""}`;
+    const title = document.createElement("span");
+    title.className = "tribunal-precedent-title";
+    title.textContent = precedent.title;
+    button.append(head, title);
+    if (precedent.summary) {
+      const summary = document.createElement("small");
+      summary.textContent = precedent.summary.length > 180 ? `${precedent.summary.slice(0, 179)}…` : precedent.summary;
+      button.append(summary);
+    }
+    button.addEventListener("click", () => {
+      if (precedent.lawId) tribunalOpenLawId = precedent.lawId;
+      renderTribunal();
+      showTribunalPage(precedent.page || "precedentes");
+    });
+    li.append(button);
+    list.append(li);
+  }
+}
 function renderTribunalMinistry() {
   const box = byId("tribunal-ministry-summary");
   if (!box) return;
@@ -12274,15 +12592,24 @@ function renderTribunalMinistry() {
   list.className = "tribunal-ministry-list";
   for (const minister of TRIBUNAL_MINISTERS) {
     const item = document.createElement("li");
-    item.className = "tribunal-ministry-minister";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tribunal-ministry-minister";
+    button.dataset.ministerId = minister.id;
     const name = document.createElement("strong");
     name.textContent = `🏛️ ${minister.label}`;
     const role = document.createElement("span");
-    role.textContent = minister.role;
-    item.append(name, role);
+    role.textContent = `${minister.role} Toque para ver a ficha e os votos →`;
+    button.append(name, role);
+    button.addEventListener("click", () => {
+      tribunalOpenMinisterId = tribunalOpenMinisterId === minister.id ? null : minister.id;
+      renderTribunal();
+    });
+    item.append(button);
     list.append(item);
   }
   box.append(list);
+  renderTribunalMinisterDetail();
   const open = tribunalOpenLawVotings(tribunalData.laws);
   const status = document.createElement("p");
   status.className = "tribunal-ministry-status";
@@ -12338,6 +12665,10 @@ function renderTribunalOverview(today) {
     {
       page: "ministerio", icon: "🏛️", title: "Ministério dos 4 Poderes",
       text: "Religião, Ciência, História e a Ministra Malaca votam as leis"
+    },
+    {
+      page: "precedentes", icon: "📚", title: "Livro de precedentes",
+      text: "Decisões já julgadas que ensinam o Tribunal"
     },
     {
       page: "casos", icon: "⚖️", title: "Casos",
@@ -13278,9 +13609,14 @@ function renderTribunal() {
   // Fase 42 — resumo da página Início e paginação das listas do
   // Tribunal (3 cartões por página: são cartões altos, assim a página
   // cabe na tela do iPhone sem rolar muito).
+  renderTribunalAgenda(today);
   renderTribunalOverview(today);
   renderTribunalPresident();
   renderTribunalMinistry();
+  renderTribunalPrecedents();
+  applyListPagination(byId("tribunal-agenda-list"), "tribunal-agenda", 5);
+  applyListPagination(byId("tribunal-precedents-list"), "tribunal-precedents", 5);
+  applyListPagination(byId("tribunal-minister-votes-list"), "tribunal-minister-votes", 5);
   applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 5);
   applyListPagination(byId("tribunal-history-list"), "tribunal-cases-open", 3);
   applyListPagination(byId("tribunal-archive-list"), "tribunal-cases-archive", 3);

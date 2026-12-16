@@ -1826,3 +1826,11 @@ a {
 .tribunal-law-book-section p { color: var(--tema-texto-suave); font-size: 15px; }
 .tribunal-law-book-section .tribunal-law-descricao,
 .tribunal-law-book-section .tribunal-law-articles { color: var(--tema-texto); }
+
+/* Fase 66 — pauta, precedentes e ficha do ministro no navy/ouro. */
+.tribunal-agenda-done { color: var(--tema-ouro-claro); }
+.tribunal-agenda-item, .tribunal-precedent-open, .tribunal-ministry-minister { border-color: var(--tema-linha); background: var(--tema-cartao-2); color: var(--tema-texto); }
+.tribunal-agenda-copy strong, .tribunal-precedent-open strong, .tribunal-minister-title { color: var(--tema-ouro-claro); }
+.tribunal-agenda-copy small, .tribunal-precedent-open small, .tribunal-precedents-intro, .tribunal-minister-role { color: var(--tema-texto-suave); }
+.tribunal-agenda-arrow { color: var(--tema-ouro); }
+.tribunal-minister-vote { border-color: var(--tema-linha); background: var(--tema-cartao); color: var(--tema-texto); }
