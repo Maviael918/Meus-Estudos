@@ -52,8 +52,8 @@ describe("shouldNudge (Fase 8)", () => {
     expect(shouldNudge("2026-12-07T10:00:00-03:00", at("2026-12-07T13:00:00-03:00"), "2026-12-07T12:30:00-03:00")).toBe(false);
   });
 
-  it("volta a mandar depois que o usuário abre de novo e some por mais de 2h", () => {
-    expect(shouldNudge("2026-12-07T13:00:00-03:00", at("2026-12-07T16:00:00-03:00"), "2026-12-07T12:30:00-03:00")).toBe(true);
+  it("volta a mandar depois que o usuário abre de novo, some por mais de 2h e já passaram 4h do toque anterior", () => {
+    expect(shouldNudge("2026-12-07T13:00:00-03:00", at("2026-12-07T17:00:00-03:00"), "2026-12-07T12:30:00-03:00", 1)).toBe(true);
   });
 
   it("não quebra com valores inválidos ou ausentes", () => {
