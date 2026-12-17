@@ -8460,9 +8460,9 @@ function openTribunalLawModal(law) {
     title.className = "tribunal-law-modal-heading";
     title.textContent = "👑 Canetadas do Presidente Maviael";
     body.append(title);
-    const openDecree = data.presidentDecrees.find((entry) => entry.status === "aguardando-revisao");
-    if (openDecree) body.append(tribunalLawScoreboardElement(openDecree.votes, "canetada"));
     for (const entry of data.presidentDecrees) {
+      // Fase 78 — placar colorido sempre: aberta ou já decidida.
+      if (entry.votes && Object.keys(entry.votes).length) body.append(tribunalLawScoreboardElement(entry.votes, "canetada"));
       const status = entry.status === "valendo-sem-votacao" ? `valendo sem votação — recurso dos ministros a partir de ${entry.appealAvailableDate ? tribunalFormatDate(entry.appealAvailableDate) : "—"}` : entry.status === "aguardando-revisao" ? (entry.appeal ? `recurso de ${entry.appeal.byLabel || "um ministro"} em votação — manter ou derrubar` : "valendo, aguardando votação dos 4 ministros") : entry.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — lei voltou à versão anterior";
       const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : tribunalFormatDate(entry.effectiveDate);
       const votes = voteLines(entry.votes, "canetada");
@@ -8493,8 +8493,9 @@ function openTribunalLawModal(law) {
     title.className = "tribunal-law-modal-heading";
     title.textContent = "Revisões pedidas";
     body.append(title);
-    const openReview = data.reviewRequests.find((entry) => entry.status === "aguardando");
-    if (openReview) body.append(tribunalLawScoreboardElement(openReview.votes, "revisao"));
+    for (const entry of data.reviewRequests) {
+      if (entry.votes && Object.keys(entry.votes).length) body.append(tribunalLawScoreboardElement(entry.votes, "revisao"));
+    }
     for (const line of reviewLines) {
       const item = document.createElement("p");
       item.className = "tribunal-law-modal-line";
@@ -14733,6 +14734,13 @@ function renderTribunal() {
     const decidedExtinctions = (Array.isArray(law.extinctionRequests) ? law.extinctionRequests : []).filter((entry) => entry && entry.status !== "aguardando" && entry.status !== "extinta");
     if (decidedExtinctions.length) {
       const lastExtinction = decidedExtinctions[decidedExtinctions.length - 1];
+      if (!openExtinction && lastExtinction.votes && Object.keys(lastExtinction.votes).length) {
+        const decidedTitle = document.createElement("p");
+        decidedTitle.className = "tribunal-law-pending";
+        decidedTitle.textContent = "🗳️ Resultado da votação da extinção:";
+        lawSectionVotes.append(decidedTitle);
+        lawSectionVotes.append(tribunalLawScoreboardElement(lastExtinction.votes, "extincao"));
+      }
       const extinctionHistoryLine = document.createElement("p");
       extinctionHistoryLine.className = "tribunal-law-history";
       extinctionHistoryLine.textContent = `Última extinção: ${lastExtinction.status === "empatada" ? "empatada — lei mantida" : "rejeitada pela corte — lei mantida"}${lastExtinction.decidedAt ? ` em ${tribunalFormatDate(lastExtinction.decidedAt.slice(0, 10))}` : ""} — "${lastExtinction.reason}"`;
@@ -14741,6 +14749,16 @@ function renderTribunal() {
     const decidedDecrees = (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && (entry.status === "mantida" || entry.status === "derrubada"));
     if (decidedDecrees.length) {
       const lastDecree = decidedDecrees[decidedDecrees.length - 1];
+      // Fase 78 — placar colorido sempre visível: mesmo com a
+      // votação encerrada, o verde/vermelho dos 4 ministros fica na
+      // página da lei mostrando o resultado (ele sentiu falta).
+      if (!openDecree && lastDecree.votes && Object.keys(lastDecree.votes).length) {
+        const decidedTitle = document.createElement("p");
+        decidedTitle.className = "tribunal-law-pending";
+        decidedTitle.textContent = `🗳️ Resultado da votação da canetada — ${lastDecree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte"}:`;
+        lawSectionVotes.append(decidedTitle);
+        lawSectionVotes.append(tribunalLawScoreboardElement(lastDecree.votes, "canetada"));
+      }
       const decreeHistoryLine = document.createElement("p");
       decreeHistoryLine.className = "tribunal-law-history";
       decreeHistoryLine.textContent = `Última canetada do Presidente: ${tribunalDecreeCategoryLabel(lastDecree)} ${lastDecree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — a lei voltou à versão anterior"}${lastDecree.decidedAt ? ` em ${tribunalFormatDate(lastDecree.decidedAt.slice(0, 10))}` : ""} — "${lastDecree.reason}"`;
