@@ -625,6 +625,7 @@
                regra ou comportamento muda. -->
           <nav class="tribunal-tabs" aria-label="Páginas do Tribunal">
             <button class="tribunal-tab is-active" type="button" data-tribunal-page="inicio" aria-pressed="true">🏠 Início</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🧑‍⚖️ Consultar advogado</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="audiencias" aria-pressed="false">📅 Audiências</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="leis" aria-pressed="false">📖 Leis</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="presidente" aria-pressed="false">👑 Presidente</button>
@@ -633,7 +634,6 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="precedentes" aria-pressed="false">📚 Precedentes</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="historia" aria-pressed="false">📖 Minha história</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
-            <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🧑‍⚖️ Consultar advogado</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="jogar" aria-pressed="false">🎭 Jogar o caso</button>
           </nav>
           <div class="tribunal-page" id="tribunal-page-inicio">
@@ -641,6 +641,7 @@
             <p class="tribunal-sync-status" id="tribunal-sync-status" aria-live="polite">Só neste aparelho — entre na conta para sincronizar</p>
             <button class="subtle-button" id="tribunal-sync-now" type="button">Sincronizar agora</button>
           </div>
+          <button class="tribunal-lawyer-big-button" id="tribunal-lawyer-open" type="button">🧑‍⚖️ Consultar meu advogado<small>Pergunte se pode beber uma taça, se está liberado da limpeza… ele explica pela lei</small></button>
           <section class="panel bemestar-card bemestar-wide-card tribunal-agenda-card" aria-labelledby="tribunal-agenda-title">
             <p class="eyebrow">O QUE ESPERA DECISÃO</p><h3 id="tribunal-agenda-title">📋 Pauta do dia</h3>
             <div id="tribunal-agenda" aria-live="polite"></div>

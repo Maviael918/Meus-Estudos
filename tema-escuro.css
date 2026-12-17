@@ -1841,3 +1841,10 @@ a {
 .tribunal-sentences-intro, .tribunal-sentence-detail, .tribunal-sentence-fundamentacao, .tribunal-sentence-payments { color: var(--tema-texto-suave); }
 .tribunal-sentence-bar { background: var(--tema-cartao); }
 .tribunal-sentence-bar span { background: var(--tema-ouro); }
+
+/* Fase 73 — botão grande consultar advogado, navy/dourado. */
+.tribunal-lawyer-big-button {
+  border-color: var(--tema-ouro);
+  background: var(--tema-navy-3);
+  color: var(--tema-ouro-claro);
+}
