@@ -16319,6 +16319,8 @@ byId("tribunal-back-to-central").addEventListener("click", () => showSection("ce
 document.querySelectorAll(".tribunal-tab[data-tribunal-page]").forEach((tab) => {
   tab.addEventListener("click", () => showTribunalPage(tab.dataset.tribunalPage));
 });
+// Fase 73 — botão grande no Início: consultar o advogado sem caçar aba.
+byId("tribunal-lawyer-open")?.addEventListener("click", () => showTribunalPage("advogado"));
 // Fase 55 — abas das páginas da Saúde (Hoje, Pausa agora, Registros, Semana).
 document.querySelectorAll(".saude-tab[data-saude-page]").forEach((tab) => {
   tab.addEventListener("click", () => showSaudePage(tab.dataset.saudePage));
