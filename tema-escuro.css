@@ -1864,3 +1864,7 @@ a {
 /* Fase 76 — exceção de votação no navy/ouro. */
 .tribunal-voting-exception { border-color: var(--tema-ouro); background: rgb(212 175 55 / 12%); }
 .tribunal-voting-exception-confirm { border-color: var(--tema-ouro); background: rgb(212 175 55 / 10%); }
+
+/* Fase 79 — selo de vigência no navy/ouro: verde bem visível. */
+.tribunal-decree-vigor-badge.is-em-vigor { background: #2e7d32; border-color: #66bb6a; color: #ffffff; }
+.tribunal-decree-vigor-badge.is-derrubada { background: rgb(179 38 30 / 30%); border-color: #e57373; color: #ffcdd2; }

@@ -5481,6 +5481,20 @@ function tribunalDecreeCategory(decree) {
 function tribunalDecreeCategoryLabel(decree) {
   return TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(decree)].label;
 }
+// Fase 79 — selo de vigência logo abaixo do selo da categoria
+// (pedido dele em 2026-12-17: "faltou colocar lá um selo verde
+// também em vigor abaixo da canetada de ouro"). Canetada valendo
+// (ouro/prata sem votação, bronze aguardando votação ou mantida)
+// ganha selo verde "✅ EM VIGOR"; derrubada ganha selo vermelho
+// "derrubada — não está em vigor". Só visual: nenhuma regra muda.
+function tribunalDecreeVigorBadge(decree) {
+  if (!decree || typeof decree !== "object") return null;
+  if (decree.status === "derrubada") return { key: "derrubada", label: "🔴 Derrubada — não está em vigor" };
+  if (["valendo-sem-votacao", "aguardando-revisao", "mantida"].includes(decree.status)) {
+    return { key: "em-vigor", label: "✅ EM VIGOR" };
+  }
+  return null;
+}
 function tribunalDecreeAppealDate(decree) {
   if (!decree || typeof decree !== "object") return "";
   if (typeof decree.appealAvailableDate === "string" && tribunalIsValidDate(decree.appealAvailableDate)) return decree.appealAvailableDate;
@@ -6137,6 +6151,7 @@ function tribunalDayAgenda(data, today) {
     const available = tribunalDecreeAppealAvailable(waiting, today);
     items.push({
       kind: "canetada-recurso", icon: TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(waiting)].icon, lawId: law.id, page: "leis",
+      vigorBadge: tribunalDecreeVigorBadge(waiting),
       title: available
         ? `${tribunalDecreeCategoryLabel(waiting)} — recurso dos ministros liberado`
         : `${tribunalDecreeCategoryLabel(waiting)} valendo sem votação`,
@@ -6381,7 +6396,7 @@ function tribunalLawModalData(law, laws, accusations, today, cases) {
     history: (Array.isArray(law.history) ? law.history : []).map((entry) => ({ kind: typeof entry.kind === "string" ? entry.kind : "", requestedAt: entry.requestedAt, reason: entry.reason, outcome: entry.outcome, effectiveDate: entry.effectiveDate, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     // Fase 52 — canetadas do Presidente: motivo, antes/depois, votos
     // da revisão da corte e resultado, para o modal e o histórico.
-    presidentDecrees: (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, effectiveDate: entry.effectiveDate, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {}, category: typeof tribunalDecreeCategory === "function" ? tribunalDecreeCategory(entry) : "bronze", categoryLabel: typeof tribunalDecreeCategoryLabel === "function" ? tribunalDecreeCategoryLabel(entry) : "🥉 Canetada de bronze", appealAvailableDate: typeof tribunalDecreeAppealDate === "function" ? tribunalDecreeAppealDate(entry) : "", appeal: entry.appeal && typeof entry.appeal === "object" ? entry.appeal : null, lines: typeof tribunalPresidentDecreeLines === "function" ? tribunalPresidentDecreeLines(entry) : [] })),
+    presidentDecrees: (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, effectiveDate: entry.effectiveDate, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {}, category: typeof tribunalDecreeCategory === "function" ? tribunalDecreeCategory(entry) : "bronze", categoryLabel: typeof tribunalDecreeCategoryLabel === "function" ? tribunalDecreeCategoryLabel(entry) : "🥉 Canetada de bronze", appealAvailableDate: typeof tribunalDecreeAppealDate === "function" ? tribunalDecreeAppealDate(entry) : "", appeal: entry.appeal && typeof entry.appeal === "object" ? entry.appeal : null, vigorBadge: typeof tribunalDecreeVigorBadge === "function" ? tribunalDecreeVigorBadge(entry) : null, lines: typeof tribunalPresidentDecreeLines === "function" ? tribunalPresidentDecreeLines(entry) : [] })),
     accusations: (Array.isArray(accusations) ? accusations : []).filter((entry) => entry && entry.lawId === law.id).map((entry) => ({ id: entry.id, date: entry.date, what: entry.what, outcome: entry.outcome, measureTitle: entry.measureTitle, dueDate: entry.dueDate })),
     reviewRequests: (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     extinctionRequests: (Array.isArray(law.extinctionRequests) ? law.extinctionRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
@@ -8467,12 +8482,18 @@ function openTribunalLawModal(law) {
       const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : tribunalFormatDate(entry.effectiveDate);
       const votes = voteLines(entry.votes, "canetada");
       const lines = [`${entry.categoryLabel || "🥉 Canetada de bronze"} · ${when}: "${entry.reason}" — ${status}${entry.appeal ? ` Recurso: "${entry.appeal.reason}"` : ""}${votes.length ? ` — ${votes.join("; ")}` : ""}.`, ...entry.lines];
-      for (const line of lines) {
+      lines.forEach((line, lineIndex) => {
         const item = document.createElement("p");
         item.className = "tribunal-law-modal-line";
         item.textContent = line;
         body.append(item);
-      }
+        // Fase 79 — selo de vigência logo abaixo da linha da
+        // categoria: verde valendo, vermelho se derrubada.
+        if (lineIndex === 0) {
+          const vigorBadge = tribunalDecreeVigorBadgeElement(entry);
+          if (vigorBadge) body.append(vigorBadge);
+        }
+      });
     }
   }
   // Fase 43 — condenações pronunciadas com base nesta lei.
@@ -13142,12 +13163,32 @@ function showTribunalPage(page) {
 // continua aberta mostrando o resultado; se a lei sair da lista (ex.:
 // proposta reprovada vira rascunho), volta sozinho para o índice.
 let tribunalOpenLawId = null;
+// Fase 79 — selo verde "✅ EM VIGOR" logo abaixo do selo da
+// categoria da canetada (ouro/prata/bronze valendo); derrubada
+// mostra selo vermelho em vez do verde.
+function tribunalDecreeVigorBadgeElement(decree) {
+  const badge = tribunalDecreeVigorBadge(decree);
+  if (!badge) return null;
+  const el = document.createElement("span");
+  el.className = `tribunal-decree-vigor-badge is-${badge.key}`;
+  el.textContent = badge.label;
+  return el;
+}
 function tribunalLawBookBadgeElement(law, today) {
   const badge = tribunalLawBookBadge(law, today);
   const el = document.createElement("span");
   el.className = `tribunal-law-book-badge is-${badge.key}`;
   el.textContent = badge.label;
-  return el;
+  // Só quando o selo principal é o da categoria da canetada: o selo
+  // verde de vigência entra logo abaixo dele, empilhado.
+  if (!String(badge.key).startsWith("canetada")) return el;
+  const decree = tribunalPresidentDecreeWaitingAppeal(law) || tribunalPresidentDecreeOpen(law);
+  const vigor = tribunalDecreeVigorBadgeElement(decree);
+  if (!vigor) return el;
+  const wrap = document.createElement("span");
+  wrap.className = "tribunal-law-book-badges";
+  wrap.append(el, vigor);
+  return wrap;
 }
 function tribunalLawBookSection(headingText) {
   const section = document.createElement("section");
@@ -13244,6 +13285,8 @@ function tribunalDecreeAppealForm(law, decree, today) {
   line.className = "tribunal-law-decree";
   line.textContent = `👑 ${tribunalDecreeStatusLine(decree, today)} Motivo do Presidente: "${decree.reason}"`;
   wrap.append(line);
+  const vigorBadge = tribunalDecreeVigorBadgeElement(decree);
+  if (vigorBadge) wrap.append(vigorBadge);
   if (!tribunalDecreeAppealAvailable(decree, today)) return wrap;
   const form = document.createElement("form");
   form.className = "tribunal-report-box tribunal-decree-appeal-form";
@@ -13669,7 +13712,14 @@ function renderTribunalAgenda(today) {
     title.textContent = item.title;
     const text = document.createElement("small");
     text.textContent = item.text;
-    copy.append(title, text);
+    copy.append(title);
+    if (item.vigorBadge) {
+      const vigor = document.createElement("span");
+      vigor.className = `tribunal-decree-vigor-badge is-${item.vigorBadge.key}`;
+      vigor.textContent = item.vigorBadge.label;
+      copy.append(vigor);
+    }
+    copy.append(text);
     const arrow = document.createElement("span");
     arrow.className = "tribunal-agenda-arrow";
     arrow.setAttribute("aria-hidden", "true");
@@ -14712,6 +14762,8 @@ function renderTribunal() {
       decreeLine.className = "tribunal-law-decree";
       decreeLine.textContent = `👑 ${tribunalDecreeStatusLine(openDecree, today)} Motivo: "${openDecree.reason}"`;
       lawSectionVotes.append(decreeLine);
+      const openVigorBadge = tribunalDecreeVigorBadgeElement(openDecree);
+      if (openVigorBadge) lawSectionVotes.append(openVigorBadge);
       lawSectionVotes.append(tribunalLawVoteBox(law, "canetada", today));
     }
     // Fase 74 — ouro/prata valendo sem votação: selo, data do
@@ -14757,6 +14809,8 @@ function renderTribunal() {
         decidedTitle.className = "tribunal-law-pending";
         decidedTitle.textContent = `🗳️ Resultado da votação da canetada — ${lastDecree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte"}:`;
         lawSectionVotes.append(decidedTitle);
+        const decidedVigorBadge = tribunalDecreeVigorBadgeElement(lastDecree);
+        if (decidedVigorBadge) lawSectionVotes.append(decidedVigorBadge);
         lawSectionVotes.append(tribunalLawScoreboardElement(lastDecree.votes, "canetada"));
       }
       const decreeHistoryLine = document.createElement("p");
