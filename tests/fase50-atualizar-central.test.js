@@ -150,6 +150,6 @@ describe("Fase 50 — um só caminho, estado compartilhado", () => {
   });
 
   it("cache novo para o aparelho pegar o cartão", () => {
-    expect(sw).toContain("meus-estudos-v58");
+    expect(sw).toContain("meus-estudos-v59");
   });
 });
