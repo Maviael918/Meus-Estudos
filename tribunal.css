@@ -1009,3 +1009,20 @@
   font-size: 14px;
   font-weight: 600;
 }
+
+/* Fase 74 — categorias de canetada: cartões grandes e tocáveis
+   (ouro/prata/bronze) e selos no livrinho. */
+.tribunal-decree-categories { display: grid; gap: 8px; margin: 12px 0; }
+.tribunal-decree-category {
+  display: flex; gap: 10px; align-items: flex-start;
+  min-height: 56px; padding: 12px; border: 2px solid #c9a227;
+  border-radius: 12px; font-size: 15px; font-weight: 700; line-height: 1.5;
+  cursor: pointer;
+}
+.tribunal-decree-category.is-ouro { background: #fdf6dd; }
+.tribunal-decree-category.is-prata { background: #f2f4f7; border-color: #9aa5b1; }
+.tribunal-decree-category.is-bronze { background: #fbf0e6; border-color: #b0793f; }
+.tribunal-decree-category-input { width: 24px; height: 24px; margin-top: 2px; flex: none; }
+.tribunal-decree-appeal-save { min-height: 56px; width: 100%; font-size: 16px; font-weight: 800; }
+.tribunal-law-book-badge.is-canetada-ouro { background: #f7e8b0; border-color: #a8841a; color: #5c4a08; }
+.tribunal-law-book-badge.is-canetada-prata { background: #e8edf2; border-color: #7d8a99; color: #33404d; }

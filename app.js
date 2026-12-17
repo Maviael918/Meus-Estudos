@@ -1309,7 +1309,10 @@ function tribunalLawWrittenLines(law, kind) {
   if (kind === "canetada") {
     const decree = typeof tribunalPresidentDecreeOpen === "function" ? tribunalPresidentDecreeOpen(law) : null;
     if (decree) {
-      lines.push(`Motivo da canetada que o Presidente Maviael escreveu: "${clean(decree.reason) || "sem motivo escrito"}"`);
+      lines.push(`${typeof tribunalDecreeCategoryLabel === "function" ? tribunalDecreeCategoryLabel(decree) : "Canetada"} — motivo que o Presidente Maviael escreveu: "${clean(decree.reason) || "sem motivo escrito"}"`);
+      if (decree.appeal && typeof decree.appeal === "object") {
+        lines.push(`Recurso de ${clean(decree.appeal.byLabel) || "um ministro"}: "${clean(decree.appeal.reason) || "sem motivo escrito"}" — foi esse recurso que abriu esta votação.`);
+      }
       lines.push("A canetada já está valendo. A corte vota manter ou derrubar — se derrubar, a lei volta à versão anterior.");
       if (typeof tribunalPresidentDecreeLines === "function") lines.push(...tribunalPresidentDecreeLines(decree));
     }
@@ -5340,9 +5343,75 @@ function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date) {
 // a contar da manutenção. Enquanto a revisão não termina, vale a
 // canetada. Os caminhos normais não mudam: criação e correção
 // continuam pelos 3 poderes em 3 dias, com a trava.
+// Fase 74 — categorias de canetada (regra dele em 2026-12-17):
+// nem tudo deve passar pelos poderes. 🥇 OURO vale na hora, NÃO
+// passa por votação; só cabe recurso dos poderes depois de 30 dias
+// (a partir do dia 31) se acharem brecha na lei. 🥈 PRATA é igual,
+// com recurso depois de 15 dias. 🥉 BRONZE vale na hora E passa
+// pela votação dos 4 poderes, como a canetada de antes. Recurso de
+// ouro/prata abre a votação de derrubada: Rafael/Leon/Helena um por
+// dia, Malaca a qualquer hora, maioria derruba e restaura o texto
+// anterior; sem recurso, a canetada fica definitiva. Canetada
+// antiga, sem categoria, é bronze — a história não muda.
+const TRIBUNAL_DECREE_CATEGORIES = {
+  ouro: { id: "ouro", icon: "🥇", label: "🥇 Canetada de ouro", appealDays: 30, description: "Vale na hora e NÃO passa por votação. Só cabe recurso dos ministros depois de 30 dias, se acharem brecha na lei. Ideal para correção/esclarecimento." },
+  prata: { id: "prata", icon: "🥈", label: "🥈 Canetada de prata", appealDays: 15, description: "Vale na hora e NÃO passa por votação imediata. Só cabe recurso dos ministros depois de 15 dias, se acharem brecha na lei." },
+  bronze: { id: "bronze", icon: "🥉", label: "🥉 Canetada de bronze", appealDays: 0, description: "Vale na hora E passa pela votação dos 4 ministros nos dias seguintes — manter ou derrubar, como antes." }
+};
+function tribunalDecreeCategory(decree) {
+  const category = decree && typeof decree === "object" ? decree.category : decree;
+  return TRIBUNAL_DECREE_CATEGORIES[category] ? category : "bronze";
+}
+function tribunalDecreeCategoryLabel(decree) {
+  return TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(decree)].label;
+}
+function tribunalDecreeAppealDate(decree) {
+  if (!decree || typeof decree !== "object") return "";
+  if (typeof decree.appealAvailableDate === "string" && tribunalIsValidDate(decree.appealAvailableDate)) return decree.appealAvailableDate;
+  const days = TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(decree)].appealDays;
+  const base = typeof decree.effectiveDate === "string" && tribunalIsValidDate(decree.effectiveDate)
+    ? decree.effectiveDate
+    : (typeof decree.requestedAt === "string" ? decree.requestedAt.slice(0, 10) : "");
+  if (!days || !tribunalIsValidDate(base)) return "";
+  const date = new Date(`${base}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 function tribunalPresidentDecreeOpen(law) {
   const list = law && Array.isArray(law.presidentDecrees) ? law.presidentDecrees : [];
   return list.find((entry) => entry && entry.status === "aguardando-revisao") || null;
+}
+// Ouro/prata valendo sem votação, ainda dentro do prazo de recurso
+// (ou já liberado, esperando um ministro recorrer). Não é processo
+// em aberto: não trava a criação de lei nova (Fase 68).
+function tribunalPresidentDecreeWaitingAppeal(law) {
+  const list = law && Array.isArray(law.presidentDecrees) ? law.presidentDecrees : [];
+  return list.find((entry) => entry && entry.status === "valendo-sem-votacao") || null;
+}
+function tribunalDecreeAppealAvailable(decree, today) {
+  const appealDate = tribunalDecreeAppealDate(decree);
+  return Boolean(decree && decree.status === "valendo-sem-votacao" && appealDate && tribunalIsValidDate(today) && today >= appealDate);
+}
+function tribunalDecreeStatusLine(decree, today) {
+  if (!decree || typeof decree !== "object") return "";
+  const label = tribunalDecreeCategoryLabel(decree);
+  const since = decree.effectiveDate ? ` desde ${tribunalFormatDate(decree.effectiveDate)}` : "";
+  if (decree.status === "valendo-sem-votacao") {
+    const appealDate = tribunalDecreeAppealDate(decree);
+    const days = TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(decree)].appealDays;
+    return tribunalDecreeAppealAvailable(decree, today)
+      ? `${label} valendo${since}, sem votação — o prazo de ${days} dias passou: recurso dos ministros liberado${appealDate ? ` desde ${tribunalFormatDate(appealDate)}` : ""}. Se um ministro recorrer com motivo, abre a votação de derrubada; se ninguém recorrer, fica definitiva.`
+      : `${label} valendo${since}, sem votação — recurso dos ministros só depois de ${days} dias${appealDate ? `, liberado a partir de ${tribunalFormatDate(appealDate)}` : ""}. Se ninguém recorrer, fica definitiva.`;
+  }
+  if (decree.status === "aguardando-revisao") {
+    const appeal = decree.appeal && typeof decree.appeal === "object" ? decree.appeal : null;
+    return appeal
+      ? `${label} valendo${since} — recurso de ${appeal.byLabel || "um ministro"} abriu a votação de derrubada: os 4 ministros votam manter ou derrubar.`
+      : `${label} valendo${since} — aguardando a votação dos 4 ministros: manter ou derrubar.`;
+  }
+  if (decree.status === "mantida") return `${label} mantida pela corte${decree.decidedAt ? ` em ${tribunalFormatDate(decree.decidedAt.slice(0, 10))}` : ""}.`;
+  if (decree.status === "derrubada") return `${label} derrubada pela corte${decree.decidedAt ? ` em ${tribunalFormatDate(decree.decidedAt.slice(0, 10))}` : ""} — a lei voltou à versão anterior.`;
+  return label;
 }
 function tribunalLawSnapshot(law) {
   const safe = law && typeof law === "object" ? law : {};
@@ -5396,13 +5465,16 @@ function tribunalPresidentDecreeLines(decree) {
 // para proposta (lei que ainda não entrou em vigor continua pelos 3
 // poderes; completar descrição/validade/punição da proposta já tem
 // caminho próprio). A trava de 30 dias NÃO barra: é o veto maior.
-function tribunalPresidentDecree(law, patch, reason, now, today) {
+function tribunalPresidentDecree(law, patch, reason, now, today, category) {
   if (!law || typeof law !== "object") return { ok: false, error: "lei-invalida" };
   if (law.status !== "ativa") return { ok: false, error: "lei-nao-em-vigor" };
   if (law.pendingChange) return { ok: false, error: "correcao-em-andamento" };
   if (tribunalLawReviewOpen(law)) return { ok: false, error: "revisao-em-andamento" };
   if (tribunalPresidentDecreeOpen(law)) return { ok: false, error: "canetada-em-revisao" };
+  if (tribunalPresidentDecreeWaitingAppeal(law)) return { ok: false, error: "canetada-aguardando-recurso" };
   if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) return { ok: false, error: "extincao-em-andamento" };
+  const decreeCategory = category === undefined || category === null || category === "" ? "bronze" : category;
+  if (!TRIBUNAL_DECREE_CATEGORIES[decreeCategory]) return { ok: false, error: "categoria-invalida" };
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
   if (!cleanReason) return { ok: false, error: "motivo-vazio" };
   const cleanPatch = tribunalPresidentCleanPatch(patch);
@@ -5416,13 +5488,42 @@ function tribunalPresidentDecree(law, patch, reason, now, today) {
   if (JSON.stringify(before) === JSON.stringify(after)) return { ok: false, error: "sem-mudanca" };
   const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
   const effectiveDate = tribunalIsValidDate(today) ? today : requestedAt.slice(0, 10);
+  const appealDays = TRIBUNAL_DECREE_CATEGORIES[decreeCategory].appealDays;
+  const appealAvailableDate = appealDays ? tribunalDecreeAppealDate({ category: decreeCategory, effectiveDate }) : "";
   const decree = {
     id: `canetada-${tribunalUid()}`, reason: cleanReason, requestedAt, requestedBy: "Presidente Maviael",
-    effectiveDate, status: "aguardando-revisao", patch: cleanPatch, before, after,
-    votes: {}, decidedAt: "", outcome: ""
+    category: decreeCategory, appealDays, appealAvailableDate, appeal: null,
+    effectiveDate, status: decreeCategory === "bronze" ? "aguardando-revisao" : "valendo-sem-votacao",
+    patch: cleanPatch, before, after,
+    votes: {}, decidedAt: "", outcome: decreeCategory === "bronze" ? "" : "valendo-sem-votacao"
   };
   const list = Array.isArray(law.presidentDecrees) ? [...law.presidentDecrees, decree] : [decree];
-  return { ok: true, outcome: "aguardando-revisao", decree, law: { ...updated, presidentDecrees: list } };
+  return { ok: true, outcome: decree.status, decree, law: { ...updated, presidentDecrees: list } };
+}
+// Fase 74 — recurso dos poderes contra canetada de ouro/prata:
+// só depois do prazo (30/15 dias), com ministro identificado e
+// motivo escrito. Recorrer abre a votação de derrubada dos 4
+// ministros; a canetada continua valendo durante a votação.
+function tribunalAppealPresidentDecree(law, decreeId, ministerId, reason, date, now) {
+  if (!law || typeof law !== "object" || typeof decreeId !== "string") return { ok: false, error: "canetada-invalida" };
+  const list = Array.isArray(law.presidentDecrees) ? law.presidentDecrees : [];
+  const index = list.findIndex((entry) => entry && entry.id === decreeId);
+  if (index < 0) return { ok: false, error: "canetada-invalida" };
+  const decree = list[index];
+  if (decree.status !== "valendo-sem-votacao") return { ok: false, error: "recurso-invalido" };
+  if (!TRIBUNAL_MINISTER_ORDER.includes(ministerId)) return { ok: false, error: "ministro-invalido" };
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  if (!cleanReason) return { ok: false, error: "motivo-vazio" };
+  if (!tribunalIsValidDate(date)) return { ok: false, error: "data-invalida" };
+  const appealAvailableDate = tribunalDecreeAppealDate(decree);
+  if (!appealAvailableDate || date < appealAvailableDate) {
+    return { ok: false, error: "recurso-antes-do-prazo", appealAvailableDate };
+  }
+  const requestedAt = now instanceof Date ? now.toISOString() : new Date(`${date}T12:00:00Z`).toISOString();
+  const appeal = { by: ministerId, byLabel: tribunalLawPowerLabel(ministerId), reason: cleanReason, requestedAt, date };
+  const next = [...list];
+  next[index] = { ...decree, appeal, appealAvailableDate, status: "aguardando-revisao", outcome: "" };
+  return { ok: true, outcome: "recurso-aberto", decree: next[index], law: { ...law, presidentDecrees: next } };
 }
 // A revisão da corte: os 3 poderes votam manter ou derrubar a
 // canetada, um por dia em dias distintos, com motivo escrito e
@@ -5433,8 +5534,11 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
   const index = list.findIndex((entry) => entry && entry.id === decreeId);
   if (index < 0) return { ok: false, error: "canetada-invalida" };
   const decree = list[index];
+  if (decree.status === "valendo-sem-votacao") return { ok: false, error: "canetada-sem-votacao", appealAvailableDate: tribunalDecreeAppealDate(decree) };
   if (decree.status !== "aguardando-revisao") return { ok: false, error: "canetada-ja-decidida" };
-  const proposalDate = typeof decree.requestedAt === "string" ? decree.requestedAt.slice(0, 10) : "";
+  const proposalDate = decree.appeal && tribunalIsValidDate(decree.appeal.date)
+    ? decree.appeal.date
+    : (typeof decree.requestedAt === "string" ? decree.requestedAt.slice(0, 10) : "");
   const voted = tribunalLawVote(decree.votes, powerId, decision, reason, date, proposalDate, ["manter", "derrubar", "abstencao"]);
   if (!voted.ok) return voted;
   const votes = voted.votes;
@@ -5459,14 +5563,24 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
     // A corte derrubou: a lei volta exatamente à versão anterior à
     // canetada. A trava não reinicia, porque a lei não mudou de vez.
     next[index] = { ...decree, votes, status: "derrubada", outcome: "derrubada", decidedAt };
-    history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `Canetada do Presidente derrubada pela corte (${score}) — a lei voltou à versão anterior. Motivo da canetada: "${decree.reason}"`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: "reprovado", decidedAt });
-    return { ok: true, outcome: "derrubada", law: { ...law, ...decree.before, presidentDecrees: next, history } };
+    history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `${tribunalDecreeCategoryLabel(decree)} do Presidente derrubada pela corte (${score}) — a lei voltou à versão anterior. Motivo da canetada: "${decree.reason}"${decree.appeal ? ` Recurso de ${decree.appeal.byLabel || "um ministro"}: "${decree.appeal.reason}"` : ""}`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: "reprovado", decidedAt });
+    // Restaura só os campos que a canetada mudou: alteração
+    // posterior em outro campo (ex.: durante o prazo de recurso do
+    // ouro/prata) não é apagada pela derrubada.
+    const restored = { ...law };
+    for (const field of Object.keys(decree.patch && typeof decree.patch === "object" ? decree.patch : {})) {
+      if (decree.before && field in decree.before) restored[field] = decree.before[field];
+    }
+    if (decree.patch && Array.isArray(decree.patch.articles) && decree.before && typeof decree.before.text === "string") {
+      restored.text = decree.before.text;
+    }
+    return { ok: true, outcome: "derrubada", law: { ...restored, presidentDecrees: next, history } };
   }
   // Mantida (maioria a favor ou empate sem maioria para derrubar): a
   // alteração vira definitiva e a trava de 30 dias conta daqui.
   const outcome = manter > derrubar ? "mantida" : "mantida-empate";
   next[index] = { ...decree, votes, status: "mantida", outcome, decidedAt };
-  history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `Canetada do Presidente mantida pela corte (${score}${outcome === "mantida-empate" ? " — empate, sem maioria para derrubar" : ""}). Motivo da canetada: "${decree.reason}"`, appliedAt: decidedAt, patch: decree.patch, votes, effectiveDate: date, outcome: "aprovado", decidedAt });
+  history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `${tribunalDecreeCategoryLabel(decree)} do Presidente mantida pela corte (${score}${outcome === "mantida-empate" ? " — empate, sem maioria para derrubar" : ""}). Motivo da canetada: "${decree.reason}"`, appliedAt: decidedAt, patch: decree.patch, votes, effectiveDate: date, outcome: "aprovado", decidedAt });
   return { ok: true, outcome, law: { ...law, presidentDecrees: next, history } };
 }
 
@@ -5514,6 +5628,7 @@ function tribunalRequestLawExtinction(law, reason, now, context) {
   if (law.pendingChange) return { ok: false, error: "correcao-em-andamento" };
   if (tribunalLawReviewOpen(law)) return { ok: false, error: "revisao-em-andamento" };
   if (tribunalPresidentDecreeOpen(law)) return { ok: false, error: "canetada-em-revisao" };
+  if (tribunalPresidentDecreeWaitingAppeal(law)) return { ok: false, error: "canetada-aguardando-recurso" };
   if (tribunalLawExtinctionOpen(law)) return { ok: false, error: "extincao-em-andamento" };
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
   if (!cleanReason) return { ok: false, error: "motivo-vazio" };
@@ -5700,6 +5815,14 @@ function tribunalAdvogadoLawSummary(law) {
   if (law.punicao && law.punicao.trim()) parts.push(`Punição escrita: ${law.punicao.trim()}`);
   return parts.join(" ");
 }
+function tribunalAdvogadoDecreeNote(law, today) {
+  if (!law || typeof law !== "object") return "";
+  const waiting = tribunalPresidentDecreeWaitingAppeal(law);
+  if (waiting) return ` Atenção à canetada nesta lei: ${tribunalDecreeStatusLine(waiting, today)} Motivo do Presidente: "${waiting.reason}"`;
+  const open = tribunalPresidentDecreeOpen(law);
+  if (open) return ` Atenção à canetada nesta lei: ${tribunalDecreeStatusLine(open, today)} Motivo do Presidente: "${open.reason}"`;
+  return "";
+}
 function tribunalAdvogadoConsultar(data, input, today) {
   const safe = data && typeof data === "object" ? data : {};
   const question = input && typeof input.question === "string" ? input.question.trim().slice(0, 400) : "";
@@ -5735,6 +5858,12 @@ function tribunalAdvogadoConsultar(data, input, today) {
       ? "Presidente, pode criar lei nova: nenhum processo está em aberto e já passaram 20 dias da última lei criada. A proposta entra na votação do Ministério dos 4 Poderes."
       : `Presidente, ainda não pode criar lei nova. ${gate.message} É a sua regra pra não bagunçar a mente.`);
   }
+  // Categorias de canetada / recurso dos poderes (Fase 74).
+  if (/canetada|ouro|prata|bronze|recurso|recorrer/.test(q)) {
+    const law = chosen || activeLaws.find((entry) => tribunalPresidentDecreeWaitingAppeal(entry) || tribunalPresidentDecreeOpen(entry)) || null;
+    const categories = "Presidente, são 3 categorias, e quem escolhe é você ao dar a canetada: 🥇 ouro vale na hora e NÃO passa por votação — só cabe recurso dos ministros depois de 30 dias, se acharem brecha na lei; 🥈 prata é igual, com recurso depois de 15 dias; 🥉 bronze vale na hora E passa pela votação dos 4 ministros, manter ou derrubar. Se um ministro recorrer do ouro/prata com motivo escrito, abre a votação de derrubada — Rafael, Leon e Helena um por dia, Malaca a qualquer hora — e a maioria derruba e restaura o texto anterior. Sem recurso, a canetada fica definitiva.";
+    return finish(law, law ? `${categories}${tribunalAdvogadoDecreeNote(law, today) || ` Na ${tribunalLawNumberLabel(law.number)} — ${law.title} não há canetada valendo agora.`}` : categories);
+  }
   // Bebida / taça.
   if (/beber|taca|vinho|cerveja|bebida|alcool|festa|familia|degust/.test(q)) {
     const law = (chosen && /vinho|taca|bebida|alcool/.test(tribunalAdvogadoLawText(chosen)) ? chosen : null)
@@ -5746,7 +5875,7 @@ function tribunalAdvogadoConsultar(data, input, today) {
     const opening = alcoholSentence
       ? `Presidente, agora não: você está cumprindo sentença desta lei (${alcoholSentence.line}) Enquanto a pena estiver ativa, a taça não está liberada.`
       : `Presidente, pela ${tribunalLawNumberLabel(law.number)} — ${law.title}, a taça só cabe dentro da cota escrita, nunca em festa e nunca até perder o controle.`;
-    return finish(law, `${opening}${quota} O que a lei diz: ${cites.join(" ")} ${tribunalAdvogadoLawSummary(law)} Eu defendo o Izaquiel, que escreveu isso calmo: se for beber dentro da cota, pare no nível 1; nível 2 é sinal de parar.`);
+    return finish(law, `${opening}${quota} O que a lei diz: ${cites.join(" ")} ${tribunalAdvogadoLawSummary(law)} Eu defendo o Izaquiel, que escreveu isso calmo: se for beber dentro da cota, pare no nível 1; nível 2 é sinal de parar.${tribunalAdvogadoDecreeNote(law, today)}`);
   }
   // Limpeza / organização.
   if (/limpeza|limpar|organiz|arrum|desorganiz|casa|aparencia/.test(q)) {
@@ -5754,14 +5883,14 @@ function tribunalAdvogadoConsultar(data, input, today) {
       || findLaw(["desorganiz", "organizar", "organizacao"]) || chosen;
     if (!law) return finish(null, "Presidente, não encontrei lei em vigor sobre limpeza/organização, então a lei não prevê nem a obrigação nem a liberação. Quem decide é você, pelo livre-arbítrio — e pode virar proposta de lei se quiser deixar isso escrito.", false);
     const cites = tribunalAdvogadoCiteArticles(law, ["organiz", "limpeza", "casa", "semana"], 6);
-    return finish(law, `Presidente, pela ${tribunalLawNumberLabel(law.number)} — ${law.title}, você não está liberado automaticamente da limpeza/organização: vale o que está escrito. ${cites.length ? `O que a lei diz: ${cites.join(" ")} ` : ""}${tribunalAdvogadoLawSummary(law)} Se um dia específico precisar mudar, o caminho é canetada do Presidente com motivo — vale na hora e a corte revisa depois.`);
+    return finish(law, `Presidente, pela ${tribunalLawNumberLabel(law.number)} — ${law.title}, você não está liberado automaticamente da limpeza/organização: vale o que está escrito. ${cites.length ? `O que a lei diz: ${cites.join(" ")} ` : ""}${tribunalAdvogadoLawSummary(law)} Se um dia específico precisar mudar, o caminho é canetada do Presidente com motivo — 🥇 ouro e 🥈 prata valem na hora sem votação (recurso só depois de 30/15 dias); 🥉 bronze vale na hora e os 4 ministros votam manter ou derrubar.${tribunalAdvogadoDecreeNote(law, today)}`);
   }
   // Lei escolhida: explicar o que ela manda.
   if (chosen) {
     const cites = tribunalAdvogadoCiteArticles(chosen, [], 8);
     const open = tribunalNewLawGate(safe.laws, today).open.filter((entry) => entry.lawId === chosen.id);
     const related = sentenceLines.filter((s) => s.condenacao.lawId === chosen.id);
-    return finish(chosen, `Presidente, li a ${tribunalLawNumberLabel(chosen.number)} — ${chosen.title} para você. ${cites.length ? `Artigos: ${cites.join(" ")} ` : "Esta lei não tem artigos escritos. "}${tribunalAdvogadoLawSummary(chosen)}${open.length ? ` Atenção: há processo em aberto nesta lei (${open.map((e) => e.label).join("; ")}).` : ""}${related.length ? ` Sentença ativa nesta lei: ${related.map((s) => s.line).join(" ")}` : ""} Se sua pergunta for sobre algo que não está escrito aqui, a lei não prevê — quem decide é você, Presidente, pelo livre-arbítrio, podendo virar proposta ou canetada.`);
+    return finish(chosen, `Presidente, li a ${tribunalLawNumberLabel(chosen.number)} — ${chosen.title} para você. ${cites.length ? `Artigos: ${cites.join(" ")} ` : "Esta lei não tem artigos escritos. "}${tribunalAdvogadoLawSummary(chosen)}${open.length ? ` Atenção: há processo em aberto nesta lei (${open.map((e) => e.label).join("; ")}).` : ""}${related.length ? ` Sentença ativa nesta lei: ${related.map((s) => s.line).join(" ")}` : ""} Se sua pergunta for sobre algo que não está escrito aqui, a lei não prevê — quem decide é você, Presidente, pelo livre-arbítrio, podendo virar proposta ou canetada.${tribunalAdvogadoDecreeNote(chosen, today)}`);
   }
   // Pergunta livre não reconhecida: honestidade, sem fingir.
   return finish(null, "Presidente, essa pergunta eu não consigo responder só pelas regras escritas no sistema, e não vou inventar lei que não existe. Sua consulta ficou salva no histórico aqui embaixo. Pergunte à Malaca no chat, com suas palavras, que ela lê seu Tribunal e te explica — e, se fizer sentido, isso pode virar proposta de lei para a pauta do Ministério.", false);
@@ -5838,6 +5967,22 @@ function tribunalDayAgenda(data, today) {
       });
     }
   }
+  // Fase 74 — canetada de ouro/prata valendo sem votação: a pauta
+  // mostra a categoria, a data e quando o recurso libera (ou que já
+  // liberou). Não é votação aberta: não pede voto de ninguém.
+  for (const law of tribunalVisibleLaws(safe.laws)) {
+    const waiting = tribunalPresidentDecreeWaitingAppeal(law);
+    if (!waiting) continue;
+    const appealDate = tribunalDecreeAppealDate(waiting);
+    const available = tribunalDecreeAppealAvailable(waiting, today);
+    items.push({
+      kind: "canetada-recurso", icon: TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(waiting)].icon, lawId: law.id, page: "leis",
+      title: available
+        ? `${tribunalDecreeCategoryLabel(waiting)} — recurso dos ministros liberado`
+        : `${tribunalDecreeCategoryLabel(waiting)} valendo sem votação`,
+      text: `${tribunalLawNumberLabel(law.number)} — ${law.title} · desde ${waiting.effectiveDate ? tribunalFormatDate(waiting.effectiveDate) : "—"} · ${available ? `recurso liberado desde ${tribunalFormatDate(appealDate)}: um ministro pode recorrer com motivo e abrir a votação de derrubada` : `recurso liberado a partir de ${appealDate ? tribunalFormatDate(appealDate) : "—"}`}`
+    });
+  }
   const hearings = (Array.isArray(safe.hearings) ? safe.hearings : [])
     .filter((item) => item && item.status !== "realizada")
     .sort((a, b) => String(a.hearingDate || "").localeCompare(String(b.hearingDate || "")));
@@ -5905,7 +6050,7 @@ function tribunalPrecedents(data) {
         kind: "canetada", icon: "👑", page: "leis", lawId: law.id,
         date: typeof decree.decidedAt === "string" ? decree.decidedAt.slice(0, 10) : "",
         title: lawLabel,
-        decision: decree.status === "mantida" ? "Canetada do Presidente mantida pela corte" : "Canetada do Presidente derrubada pela corte",
+        decision: decree.status === "mantida" ? `${tribunalDecreeCategoryLabel(decree)} do Presidente mantida pela corte` : `${tribunalDecreeCategoryLabel(decree)} do Presidente derrubada pela corte`,
         summary: decree.reason ? `Motivo da canetada: "${decree.reason}"` : ""
       });
     }
@@ -5993,8 +6138,14 @@ function tribunalLawBookBadge(law, today) {
   if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) {
     return { key: "extincao", label: "🖊️ Extinção aguardando votação — lei ainda em vigor" };
   }
+  if (typeof tribunalPresidentDecreeWaitingAppeal === "function" && tribunalPresidentDecreeWaitingAppeal(law)) {
+    const waiting = tribunalPresidentDecreeWaitingAppeal(law);
+    const appealDate = tribunalDecreeAppealDate(waiting);
+    return { key: `canetada-${tribunalDecreeCategory(waiting)}`, label: `${tribunalDecreeCategoryLabel(waiting)} valendo — recurso a partir de ${appealDate ? tribunalFormatDate(appealDate) : "—"}` };
+  }
   if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) {
-    return { key: "canetada", label: "👑 Canetada aguardando revisão" };
+    const open = tribunalPresidentDecreeOpen(law);
+    return { key: "canetada", label: open.appeal ? `${tribunalDecreeCategoryLabel(open)} — recurso em votação` : "🥉 Canetada de bronze aguardando votação" };
   }
   const status = tribunalLawStatus(law, today);
   if (status === "proposta") return { key: "proposta", label: "🗳️ Proposta — aguardando os 4 ministros" };
@@ -6009,6 +6160,12 @@ function tribunalLawBookShortLine(law, today) {
   if (!law || typeof law !== "object") return "";
   if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) {
     return "Extinção em votação — um ministro por dia; a lei continua em vigor até a maioria decidir.";
+  }
+  if (typeof tribunalPresidentDecreeWaitingAppeal === "function" && tribunalPresidentDecreeWaitingAppeal(law)) {
+    const waiting = tribunalPresidentDecreeWaitingAppeal(law);
+    return tribunalDecreeAppealAvailable(waiting, today)
+      ? "Vale sem votação — recurso dos ministros já liberado."
+      : "Vale sem votação — recurso só depois do prazo da categoria.";
   }
   if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) {
     return "Vale na hora — a corte vota manter ou derrubar.";
@@ -6064,7 +6221,7 @@ function tribunalLawModalData(law, laws, accusations, today, cases) {
     history: (Array.isArray(law.history) ? law.history : []).map((entry) => ({ kind: typeof entry.kind === "string" ? entry.kind : "", requestedAt: entry.requestedAt, reason: entry.reason, outcome: entry.outcome, effectiveDate: entry.effectiveDate, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     // Fase 52 — canetadas do Presidente: motivo, antes/depois, votos
     // da revisão da corte e resultado, para o modal e o histórico.
-    presidentDecrees: (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, effectiveDate: entry.effectiveDate, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {}, lines: typeof tribunalPresidentDecreeLines === "function" ? tribunalPresidentDecreeLines(entry) : [] })),
+    presidentDecrees: (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, effectiveDate: entry.effectiveDate, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {}, category: typeof tribunalDecreeCategory === "function" ? tribunalDecreeCategory(entry) : "bronze", categoryLabel: typeof tribunalDecreeCategoryLabel === "function" ? tribunalDecreeCategoryLabel(entry) : "🥉 Canetada de bronze", appealAvailableDate: typeof tribunalDecreeAppealDate === "function" ? tribunalDecreeAppealDate(entry) : "", appeal: entry.appeal && typeof entry.appeal === "object" ? entry.appeal : null, lines: typeof tribunalPresidentDecreeLines === "function" ? tribunalPresidentDecreeLines(entry) : [] })),
     accusations: (Array.isArray(accusations) ? accusations : []).filter((entry) => entry && entry.lawId === law.id).map((entry) => ({ id: entry.id, date: entry.date, what: entry.what, outcome: entry.outcome, measureTitle: entry.measureTitle, dueDate: entry.dueDate })),
     reviewRequests: (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     extinctionRequests: (Array.isArray(law.extinctionRequests) ? law.extinctionRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
@@ -7283,7 +7440,7 @@ function normalizeTribunalData(value) {
     // versão anterior, versão da canetada, votos da revisão da corte
     // e resultado. Viajam na mesma chave e na mesma tabela
     // tribunal_sync, sem migração. Lei antiga não tem: fica vazia.
-    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
+    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "" } : null, effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
     // Fase 64 — extinção por canetada: pedido, votos e resultado.
     // Lei extinta continua guardada (status "extinta") e filtrada
     // das telas; viaja na mesma tribunal_sync, sem migração.
@@ -8064,10 +8221,10 @@ function openTribunalLawModal(law) {
     const openDecree = data.presidentDecrees.find((entry) => entry.status === "aguardando-revisao");
     if (openDecree) body.append(tribunalLawScoreboardElement(openDecree.votes, "canetada"));
     for (const entry of data.presidentDecrees) {
-      const status = entry.status === "aguardando-revisao" ? "valendo, aguardando revisão da corte" : entry.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — lei voltou à versão anterior";
+      const status = entry.status === "valendo-sem-votacao" ? `valendo sem votação — recurso dos ministros a partir de ${entry.appealAvailableDate ? tribunalFormatDate(entry.appealAvailableDate) : "—"}` : entry.status === "aguardando-revisao" ? (entry.appeal ? `recurso de ${entry.appeal.byLabel || "um ministro"} em votação — manter ou derrubar` : "valendo, aguardando votação dos 4 ministros") : entry.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — lei voltou à versão anterior";
       const when = entry.decidedAt ? tribunalFormatDate(entry.decidedAt.slice(0, 10)) : tribunalFormatDate(entry.effectiveDate);
       const votes = voteLines(entry.votes, "canetada");
-      const lines = [`${when}: "${entry.reason}" — ${status}${votes.length ? ` — ${votes.join("; ")}` : ""}.`, ...entry.lines];
+      const lines = [`${entry.categoryLabel || "🥉 Canetada de bronze"} · ${when}: "${entry.reason}" — ${status}${entry.appeal ? ` Recurso: "${entry.appeal.reason}"` : ""}${votes.length ? ` — ${votes.join("; ")}` : ""}.`, ...entry.lines];
       for (const line of lines) {
         const item = document.createElement("p");
         item.className = "tribunal-law-modal-line";
@@ -12518,7 +12675,7 @@ function tribunalLawVoteBox(law, kind, today) {
     : kind === "extincao"
     ? "A lei continua em vigor durante a votação. Um ministro por dia, em 3 dias: se a maioria aprovar, a lei fica extinta e some do livrinho e dos históricos; se rejeitar ou empatar, continua como estava."
     : kind === "canetada"
-    ? "A canetada já está valendo. Um ministro por dia: o próximo só vota amanhã. Se a maioria derrubar, a lei volta à versão anterior; empate mantém a canetada."
+    ? (openDecree && openDecree.appeal ? "Recurso aberto: a canetada continua valendo durante a votação. Um ministro por dia: o próximo só vota amanhã. Se a maioria derrubar, a lei volta à versão anterior; empate mantém a canetada." : "A canetada de bronze já está valendo. Um ministro por dia: o próximo só vota amanhã. Se a maioria derrubar, a lei volta à versão anterior; empate mantém a canetada.")
     : kind === "revisao"
     ? "Um ministro por dia: o próximo ministro só vota amanhã. Vale a maioria — se a maioria votar abrir correção, a lei entra na correção; empate mantém a lei."
     : "Um ministro por dia: o próximo ministro só vota amanhã. Vale a maioria: 2 a 1 decide, e o empate não aprova.";
@@ -12542,7 +12699,8 @@ function tribunalLawVoteBox(law, kind, today) {
       const messages = {
         "poder-fora-da-ordem": "Este poder não é o próximo a votar.",
         "decisao-invalida": kind === "extincao" ? "Escolha extinguir a lei, manter a lei ou abster-se." : kind === "canetada" ? "Escolha manter a canetada, derrubar ou abster-se." : kind === "revisao" ? "Escolha manter, abrir correção ou abster-se." : "Escolha aprovar, reprovar ou abster-se.",
-        "canetada-invalida": "Não há canetada aguardando revisão nesta lei.",
+        "canetada-invalida": "Não há canetada aguardando votação nesta lei.",
+        "canetada-sem-votacao": "Esta canetada é de ouro/prata e não passa por votação — só cabe recurso depois do prazo.",
         "canetada-ja-decidida": "Esta canetada já foi decidida pela corte.",
         "extincao-invalida": "Não há extinção aguardando votação nesta lei.",
         "extincao-ja-decidida": "Esta extinção já foi decidida pela corte.",
@@ -12694,6 +12852,101 @@ function tribunalLawBookOrderActions(actions) {
 // descrição, validade e punição), mas sem votação prévia — vale na
 // hora, mesmo na trava de 30 dias, com motivo escrito obrigatório.
 // Depois a corte revisa (manter ou derrubar) na caixa de votação.
+// Fase 74 — escolha da categoria da canetada, com a explicação de
+// cada uma na tela. O Presidente escolhe; o padrão é bronze (o
+// caminho de sempre, com votação), para nada mudar sem ele querer.
+function tribunalDecreeCategoryField(nameSuffix) {
+  const wrap = document.createElement("div");
+  wrap.className = "tribunal-decree-categories";
+  const title = document.createElement("p");
+  title.className = "tribunal-report-outcome-label";
+  title.textContent = "Categoria da canetada — o Presidente escolhe:";
+  wrap.append(title);
+  const inputs = [];
+  for (const category of [TRIBUNAL_DECREE_CATEGORIES.ouro, TRIBUNAL_DECREE_CATEGORIES.prata, TRIBUNAL_DECREE_CATEGORIES.bronze]) {
+    const label = document.createElement("label");
+    label.className = `tribunal-decree-category is-${category.id}`;
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = `tribunal-decree-category-${nameSuffix}`;
+    input.value = category.id;
+    input.className = "tribunal-decree-category-input";
+    if (category.id === "bronze") input.checked = true;
+    const text = document.createElement("span");
+    text.textContent = `${category.label} — ${category.description}`;
+    label.append(input, text);
+    inputs.push(input);
+    wrap.append(label);
+  }
+  return { element: wrap, value: () => (inputs.find((input) => input.checked) || inputs[2]).value };
+}
+function tribunalDecreeToast(result) {
+  const decree = result && result.decree ? result.decree : null;
+  if (!decree) return "🖊️ Canetada do Presidente valendo na hora.";
+  if (decree.category === "bronze") return "🥉 Canetada de bronze valendo na hora. Agora os 4 ministros votam manter ou derrubar — três um por dia, Malaca a qualquer hora.";
+  const days = TRIBUNAL_DECREE_CATEGORIES[decree.category].appealDays;
+  return `${tribunalDecreeCategoryLabel(decree)} valendo na hora, sem votação. Só cabe recurso dos ministros depois de ${days} dias${decree.appealAvailableDate ? `, a partir de ${tribunalFormatDate(decree.appealAvailableDate)}` : ""} — se ninguém recorrer, fica definitiva.`;
+}
+// Fase 74 — recurso dos ministros contra canetada de ouro/prata, na
+// página da lei: antes do prazo só mostra a data; quando o prazo
+// chega, um ministro recorre com motivo e abre a votação.
+function tribunalDecreeAppealForm(law, decree, today) {
+  const wrap = document.createElement("div");
+  wrap.className = "tribunal-decree-appeal";
+  const line = document.createElement("p");
+  line.className = "tribunal-law-decree";
+  line.textContent = `👑 ${tribunalDecreeStatusLine(decree, today)} Motivo do Presidente: "${decree.reason}"`;
+  wrap.append(line);
+  if (!tribunalDecreeAppealAvailable(decree, today)) return wrap;
+  const form = document.createElement("form");
+  form.className = "tribunal-report-box tribunal-decree-appeal-form";
+  const label = document.createElement("label");
+  label.textContent = "Recorrer desta canetada — qual ministro recorre?";
+  const ministerSelect = document.createElement("select");
+  ministerSelect.className = "tribunal-decree-appeal-minister";
+  for (const minister of TRIBUNAL_MINISTERS) {
+    const option = document.createElement("option");
+    option.value = minister.id;
+    option.textContent = minister.label;
+    ministerSelect.append(option);
+  }
+  const reasonLabel = document.createElement("label");
+  reasonLabel.textContent = "Motivo do recurso (obrigatório — a brecha encontrada na lei)";
+  const reasonInput = document.createElement("textarea");
+  reasonInput.className = "tribunal-decree-appeal-reason";
+  reasonInput.maxLength = 280;
+  reasonInput.rows = 2;
+  reasonInput.placeholder = "Que brecha esta canetada abriu na lei?";
+  const note = document.createElement("p");
+  note.className = "tribunal-report-note";
+  note.textContent = "Recorrer abre a votação de derrubada dos 4 ministros — Rafael, Leon e Helena um por dia, Malaca a qualquer hora. A canetada continua valendo durante a votação; maioria derruba e restaura o texto anterior.";
+  const save = document.createElement("button");
+  save.className = "subtle-button tribunal-decree-appeal-save";
+  save.type = "submit";
+  save.textContent = "⚖️ Recorrer — abrir votação de derrubada";
+  form.append(label, ministerSelect, reasonLabel, reasonInput, note, save);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const result = tribunalAppealPresidentDecree(law, decree.id, ministerSelect.value, reasonInput.value, today, new Date());
+    if (!result.ok) {
+      const messages = {
+        "motivo-vazio": "Escreva o motivo do recurso — a brecha encontrada na lei.",
+        "recurso-antes-do-prazo": `Ainda não cabe recurso: só a partir de ${result.appealAvailableDate ? tribunalFormatDate(result.appealAvailableDate) : "—"}.`,
+        "recurso-invalido": "Esta canetada não está mais no prazo de recurso.",
+        "ministro-invalido": "Escolha qual ministro está recorrendo."
+      };
+      showToast(messages[result.error] || "Não foi possível registrar o recurso.");
+      return;
+    }
+    const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
+    if (index >= 0) tribunalData.laws[index] = result.law;
+    saveTribunalData();
+    renderTribunal();
+    showToast("⚖️ Recurso registrado: abriu a votação de derrubada dos 4 ministros — três um por dia, Malaca a qualquer hora. A canetada continua valendo até a maioria decidir.", "success");
+  });
+  wrap.append(form);
+  return wrap;
+}
 function tribunalPresidentDecreeForm(law, today) {
   const wrap = document.createElement("div");
   wrap.className = "tribunal-president-decree";
@@ -12705,7 +12958,7 @@ function tribunalPresidentDecreeForm(law, today) {
   box.className = "tribunal-report-box hidden";
   const note = document.createElement("p");
   note.className = "tribunal-report-note";
-  note.textContent = "👑 Presidente Maviael: a canetada altera a lei sem votação prévia e vale na hora — mesmo durante a trava de 30 dias. Depois os 4 ministros revisam — Religião, Ciência e História um por dia, e a Ministra Malaca a qualquer hora: se a maioria derrubar, a lei volta à versão anterior.";
+  note.textContent = "👑 Presidente Maviael: a canetada altera a lei sem votação prévia e vale na hora — mesmo durante a trava de 30 dias. Você escolhe a categoria: 🥇 ouro e 🥈 prata não passam por votação (recurso dos ministros só depois de 30/15 dias); 🥉 bronze passa pela votação dos 4 ministros — se a maioria derrubar, a lei volta à versão anterior.";
   box.append(note);
   const titleLabel = document.createElement("label");
   titleLabel.textContent = "Título da lei";
@@ -12783,7 +13036,8 @@ function tribunalPresidentDecreeForm(law, today) {
   save.className = "subtle-button tribunal-president-save";
   save.type = "submit";
   save.textContent = "🖊️ Dar a canetada — vale na hora";
-  box.append(titleLabel, titleInput, articlesLabel, articlesBox, addArticle, quotaLabel, quotaInput, ...fieldElements, reasonLabel, reasonInput, save);
+  const categoryField = tribunalDecreeCategoryField(`decree-${law.id}`);
+  box.append(titleLabel, titleInput, articlesLabel, articlesBox, addArticle, quotaLabel, quotaInput, ...fieldElements, categoryField.element, reasonLabel, reasonInput, save);
   box.addEventListener("submit", (event) => {
     event.preventDefault();
     const quotaRaw = quotaInput.value.trim();
@@ -12794,14 +13048,16 @@ function tribunalPresidentDecreeForm(law, today) {
       descricao: fields.descricao.value,
       validade: fields.validade.value,
       punicao: fields.punicao.value
-    }, reasonInput.value, new Date(), today);
+    }, reasonInput.value, new Date(), today, categoryField.value());
     if (!result.ok) {
       const messages = {
         "motivo-vazio": "Escreva o motivo da canetada — a corte lê antes de votar.",
         "sem-mudanca": "Nada mudou — altere o título, um artigo, a cota, a descrição, a validade ou a punição para dar a canetada.",
         "correcao-em-andamento": "Há uma correção em votação nesta lei — a canetada espera a corte decidir.",
         "revisao-em-andamento": "Há uma revisão em votação nesta lei — a canetada espera a corte decidir.",
-        "canetada-em-revisao": "Já há uma canetada aguardando revisão da corte nesta lei.",
+        "canetada-em-revisao": "Já há uma canetada aguardando votação dos ministros nesta lei.",
+        "canetada-aguardando-recurso": "Já há uma canetada de ouro/prata valendo nesta lei, ainda no prazo de recurso dos ministros.",
+        "categoria-invalida": "Escolha a categoria da canetada: ouro, prata ou bronze.",
         "lei-nao-em-vigor": "A canetada vale para lei em vigor. Proposta continua pelos 4 ministros."
       };
       showToast(messages[result.error] || "Não foi possível dar a canetada.");
@@ -12811,7 +13067,7 @@ function tribunalPresidentDecreeForm(law, today) {
     if (index >= 0) tribunalData.laws[index] = result.law;
     saveTribunalData();
     renderTribunal();
-    showToast("🖊️ Canetada do Presidente valendo na hora. Agora a corte revisa: os 4 ministros votam manter ou derrubar — três um por dia, Malaca a qualquer hora.", "success");
+    showToast(tribunalDecreeToast(result), "success");
   });
   toggle.addEventListener("click", () => {
     const opening = box.classList.contains("hidden");
@@ -12836,7 +13092,7 @@ function tribunalLawExtinctionForm(law, today) {
   toggle.textContent = "🖊️ Extinguir lei por canetada";
   const judged = tribunalLawHasJudgedCase(law, tribunalData.cases, tribunalData.accusations);
   const busy = Boolean(law.pendingChange) || Boolean(tribunalLawReviewOpen(law))
-    || Boolean(tribunalPresidentDecreeOpen(law)) || Boolean(tribunalLawExtinctionOpen(law));
+    || Boolean(tribunalPresidentDecreeOpen(law)) || Boolean(tribunalPresidentDecreeWaitingAppeal(law)) || Boolean(tribunalLawExtinctionOpen(law));
   if (judged || busy) {
     toggle.disabled = true;
     toggle.classList.add("tribunal-law-extinction-blocked");
@@ -12874,7 +13130,7 @@ function tribunalLawExtinctionForm(law, today) {
         "tramite-julgado": "Esta lei não pode ser extinta: já houve trâmite julgado com ela.",
         "correcao-em-andamento": "Há uma correção em votação nesta lei — a extinção espera a corte decidir.",
         "revisao-em-andamento": "Há uma revisão em votação nesta lei — a extinção espera a corte decidir.",
-        "canetada-em-revisao": "Já há uma canetada aguardando revisão da corte nesta lei.",
+        "canetada-em-revisao": "Já há uma canetada aguardando votação dos ministros nesta lei.",
         "extincao-em-andamento": "Já há uma extinção aguardando votação nesta lei.",
         "lei-nao-em-vigor": "A extinção vale para lei em vigor."
       };
@@ -12904,11 +13160,12 @@ function renderTribunalPresident() {
   if (!box) return;
   box.replaceChildren();
   const open = tribunalVisibleLaws(tribunalData.laws).filter((law) => tribunalPresidentDecreeOpen(law));
+  const waitingAppeal = tribunalVisibleLaws(tribunalData.laws).filter((law) => tribunalPresidentDecreeWaitingAppeal(law));
   const openExtinctions = tribunalVisibleLaws(tribunalData.laws).filter((law) => tribunalLawExtinctionOpen(law));
   const decided = [];
   for (const law of tribunalVisibleLaws(tribunalData.laws)) {
     for (const decree of Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []) {
-      if (decree.status !== "aguardando-revisao") decided.push({ law, decree });
+      if (decree.status === "mantida" || decree.status === "derrubada") decided.push({ law, decree });
     }
   }
   const status = document.createElement("p");
@@ -12917,6 +13174,21 @@ function renderTribunalPresident() {
     ? `👑 ${open.length} ${open.length === 1 ? "canetada valendo" : "canetadas valendo"} e aguardando a revisão da corte: ${open.map((law) => `${tribunalLawNumberLabel(law.number)} — ${law.title}`).join("; ")}.`
     : "👑 Nenhuma canetada aguardando revisão agora. Para dar uma, abra o livrinho de leis, toque na lei em vigor e, em Ações, toque em “🖊️ Canetada do Presidente”.";
   box.append(status);
+  if (waitingAppeal.length) {
+    const waitingStatus = document.createElement("p");
+    waitingStatus.className = "tribunal-president-waiting-appeal";
+    waitingStatus.textContent = waitingAppeal.map((law) => {
+      const decree = tribunalPresidentDecreeWaitingAppeal(law);
+      return `${tribunalDecreeCategoryLabel(decree)} na ${tribunalLawNumberLabel(law.number)} — ${law.title}: valendo sem votação, recurso dos ministros a partir de ${tribunalDecreeAppealDate(decree) ? tribunalFormatDate(tribunalDecreeAppealDate(decree)) : "—"}`;
+    }).join("; ") + ".";
+    box.append(waitingStatus);
+    const goAppeal = document.createElement("button");
+    goAppeal.className = "subtle-button tribunal-president-go-appeal";
+    goAppeal.type = "button";
+    goAppeal.textContent = "Abrir a lei da canetada de ouro/prata →";
+    goAppeal.addEventListener("click", () => { tribunalOpenLawId = waitingAppeal[0].id; renderTribunal(); showTribunalPage("leis"); });
+    box.append(goAppeal);
+  }
   if (openExtinctions.length) {
     const extinctionStatus = document.createElement("p");
     extinctionStatus.className = "tribunal-president-extinction-status";
@@ -12941,7 +13213,7 @@ function renderTribunalPresident() {
     const last = decided[decided.length - 1];
     const history = document.createElement("p");
     history.className = "tribunal-president-history";
-    history.textContent = `Última canetada decidida: ${tribunalLawNumberLabel(last.law.number)} — ${last.law.title}, ${last.decree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte"}${last.decree.decidedAt ? ` em ${tribunalFormatDate(last.decree.decidedAt.slice(0, 10))}` : ""} — "${last.decree.reason}"`;
+    history.textContent = `Última canetada decidida: ${tribunalDecreeCategoryLabel(last.decree)} na ${tribunalLawNumberLabel(last.law.number)} — ${last.law.title}, ${last.decree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte"}${last.decree.decidedAt ? ` em ${tribunalFormatDate(last.decree.decidedAt.slice(0, 10))}` : ""} — "${last.decree.reason}"`;
     box.append(history);
   }
 }
@@ -13864,6 +14136,7 @@ function renderTribunal() {
       const decreeBlocked = Boolean(law.pendingChange)
         || Boolean(tribunalLawReviewOpen(law))
         || Boolean(tribunalPresidentDecreeOpen(law))
+        || Boolean(tribunalPresidentDecreeWaitingAppeal(law))
         || Boolean(tribunalLawExtinctionOpen(law));
       if (decreeBlocked) {
         if (detailsMissing) {
@@ -13884,7 +14157,7 @@ function renderTribunal() {
         activeBox.className = "tribunal-report-box hidden";
         const activeNote = document.createElement("p");
         activeNote.className = "tribunal-report-note";
-        activeNote.textContent = "Escreva com as suas palavras — o Tribunal não preenche por você. Como a lei já está em vigor, completar passa pela 🖊️ canetada do Presidente: vale na hora, mesmo na trava de 30 dias, e depois os 4 ministros revisam — Religião, Ciência e História um por dia, e a Ministra Malaca a qualquer hora, e podem derrubar.";
+        activeNote.textContent = "Escreva com as suas palavras — o Tribunal não preenche por você. Como a lei já está em vigor, completar passa pela 🖊️ canetada do Presidente: vale na hora, mesmo na trava de 30 dias. Você escolhe a categoria: 🥇 ouro/🥈 prata sem votação (recurso só depois de 30/15 dias) ou 🥉 bronze com votação dos 4 ministros.";
         activeBox.append(activeNote);
         const activeInputs = {};
         for (const [field, labelText, maxLength] of [["descricao", "Descrição (o que a lei manda)", 280], ["validade", "Validade (quanto tempo vale)", 140], ["punicao", "Punição se descumprir", 280]]) {
@@ -13909,21 +14182,24 @@ function renderTribunal() {
         activeSave.className = "subtle-button tribunal-law-complete-active-save";
         activeSave.type = "submit";
         activeSave.textContent = "🖊️ Salvar com canetada — vale na hora";
-        activeBox.append(activeReasonLabel, activeReason, activeSave);
+        const activeCategoryField = tribunalDecreeCategoryField(`complete-${law.id}`);
+        activeBox.append(activeCategoryField.element, activeReasonLabel, activeReason, activeSave);
         activeBox.addEventListener("submit", (event) => {
           event.preventDefault();
           const result = tribunalPresidentDecree(law, {
             descricao: activeInputs.descricao.value,
             validade: activeInputs.validade.value,
             punicao: activeInputs.punicao.value
-          }, activeReason.value, new Date(), today);
+          }, activeReason.value, new Date(), today, activeCategoryField.value());
           if (!result.ok) {
             const messages = {
               "motivo-vazio": "Escreva o motivo da canetada — a corte lê antes de votar. Ex.: Lei está incompleta.",
               "sem-mudanca": "Nada mudou — escreva a descrição, a validade ou a punição para salvar.",
               "correcao-em-andamento": "Há uma correção em votação nesta lei — a canetada espera a corte decidir.",
               "revisao-em-andamento": "Há uma revisão em votação nesta lei — a canetada espera a corte decidir.",
-              "canetada-em-revisao": "Já há uma canetada aguardando revisão da corte nesta lei."
+              "canetada-em-revisao": "Já há uma canetada aguardando votação dos ministros nesta lei.",
+              "canetada-aguardando-recurso": "Já há uma canetada de ouro/prata valendo nesta lei, ainda no prazo de recurso.",
+              "categoria-invalida": "Escolha a categoria da canetada: ouro, prata ou bronze."
             };
             showToast(messages[result.error] || "Não foi possível salvar.");
             return;
@@ -13932,7 +14208,7 @@ function renderTribunal() {
           if (index >= 0) tribunalData.laws[index] = result.law;
           saveTribunalData();
           renderTribunal();
-          showToast("🖊️ Descrição salva por canetada do Presidente, valendo na hora. Agora a corte revisa: os 4 ministros votam manter ou derrubar — três um por dia, Malaca a qualquer hora.", "success");
+          showToast(`🖊️ Descrição salva. ${tribunalDecreeToast(result)}`, "success");
         });
         activeToggle.addEventListener("click", () => {
           const opening = activeBox.classList.contains("hidden");
@@ -14034,9 +14310,15 @@ function renderTribunal() {
     if (openDecree) {
       const decreeLine = document.createElement("p");
       decreeLine.className = "tribunal-law-decree";
-      decreeLine.textContent = `👑 Em vigor por canetada do Presidente Maviael desde ${tribunalFormatDate(openDecree.effectiveDate)} — aguardando revisão da corte. Motivo: "${openDecree.reason}"`;
+      decreeLine.textContent = `👑 ${tribunalDecreeStatusLine(openDecree, today)} Motivo: "${openDecree.reason}"`;
       lawSectionVotes.append(decreeLine);
       lawSectionVotes.append(tribunalLawVoteBox(law, "canetada", today));
+    }
+    // Fase 74 — ouro/prata valendo sem votação: selo, data do
+    // recurso e, quando o prazo chega, o botão de recorrer.
+    const waitingDecree = tribunalPresidentDecreeWaitingAppeal(law);
+    if (waitingDecree) {
+      lawSectionVotes.append(tribunalDecreeAppealForm(law, waitingDecree, today));
     }
     // Fase 64 — extinção aguardando votação: lei ainda em vigor,
     // selo no cabeçalho e placar/caixa de votação aqui.
@@ -14057,12 +14339,12 @@ function renderTribunal() {
       extinctionHistoryLine.textContent = `Última extinção: ${lastExtinction.status === "empatada" ? "empatada — lei mantida" : "rejeitada pela corte — lei mantida"}${lastExtinction.decidedAt ? ` em ${tribunalFormatDate(lastExtinction.decidedAt.slice(0, 10))}` : ""} — "${lastExtinction.reason}"`;
       lawSectionHistory.append(extinctionHistoryLine);
     }
-    const decidedDecrees = (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && entry.status !== "aguardando-revisao");
+    const decidedDecrees = (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && (entry.status === "mantida" || entry.status === "derrubada"));
     if (decidedDecrees.length) {
       const lastDecree = decidedDecrees[decidedDecrees.length - 1];
       const decreeHistoryLine = document.createElement("p");
       decreeHistoryLine.className = "tribunal-law-history";
-      decreeHistoryLine.textContent = `Última canetada do Presidente: ${lastDecree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — a lei voltou à versão anterior"}${lastDecree.decidedAt ? ` em ${tribunalFormatDate(lastDecree.decidedAt.slice(0, 10))}` : ""} — "${lastDecree.reason}"`;
+      decreeHistoryLine.textContent = `Última canetada do Presidente: ${tribunalDecreeCategoryLabel(lastDecree)} ${lastDecree.status === "mantida" ? "mantida pela corte" : "derrubada pela corte — a lei voltou à versão anterior"}${lastDecree.decidedAt ? ` em ${tribunalFormatDate(lastDecree.decidedAt.slice(0, 10))}` : ""} — "${lastDecree.reason}"`;
       lawSectionHistory.append(decreeHistoryLine);
     }
     const decidedReviews = (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).filter((entry) => entry && entry.status !== "aguardando");
@@ -14449,7 +14731,7 @@ function renderTribunal() {
     // Fase 52 — botão da canetada: lei em vigor, sem correção,
     // revisão ou outra canetada em andamento. A trava de 30 dias não
     // esconde o botão: a canetada é o veto maior do Presidente.
-    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree && !openExtinction) {
+    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree && !waitingDecree && !openExtinction) {
       lawSectionActions.append(tribunalPresidentDecreeForm(law, today));
     }
     // Fase 64 — extinguir por canetada: sempre visível na lei em

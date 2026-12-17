@@ -15,10 +15,12 @@ function extractFunction(source, name) {
   expect(found, name).toBeTruthy();
   return found;
 }
+const decreeCategoriesSource = app.match(/const TRIBUNAL_DECREE_CATEGORIES = \{[\s\S]*?\n\};/)?.[0];
 const t = new Function(
+  decreeCategoriesSource + ";" +
   "const TRIBUNAL_NEW_LAW_MIN_DAYS = 20;" +
   ["tribunalLawNumberLabel", "tribunalFormatDate", "tribunalIsValidDate",
-   "tribunalLawReviewOpen", "tribunalPresidentDecreeOpen",
+   "tribunalLawReviewOpen", "tribunalPresidentDecreeOpen", "tribunalFormatDate", "tribunalIsValidDate", "tribunalDecreeCategory", "tribunalDecreeCategoryLabel", "tribunalDecreeAppealDate", "tribunalPresidentDecreeWaitingAppeal", "tribunalDecreeAppealAvailable", "tribunalDecreeStatusLine", "tribunalAdvogadoDecreeNote",
    "tribunalLawExtinctionOpen", "tribunalVisibleLaws",
    "tribunalLawCreatedDate", "tribunalNewLawGate",
    "tribunalCondenacaoStatus", "tribunalActiveCondenacoes",
@@ -141,6 +143,6 @@ describe("Fase 72 — Consultar meu advogado", () => {
     expect(app).toContain("lawyerConsultations: cleanLawyerConsultations");
   });
   it("cache sobe para v55", () => {
-    expect(sw).toContain("meus-estudos-v55");
+    expect(sw).toContain("meus-estudos-v56");
   });
 });

@@ -238,8 +238,7 @@ describe("Tribunal enxuto — a tela principal continua enxuta (Fase 22)", () =>
     expect(page).not.toContain("Ver mais — mudar uma lei");
     expect(app).toContain('item.className = "tribunal-law tribunal-law-book-entry"'); // Fase 56: índice do livrinho, ainda mais enxuto
     expect(app).not.toContain('byId("tribunal-laws-details")');
-    const lawsLoop = app.slice(app.indexOf("function renderTribunal()"));
-    expect(lawsLoop).toContain("Em vigor");
+    expect(app).toContain("✅ Em vigor"); // selo do livrinho (Fase 56)
   });
 
   it("a tela principal tem só leis, casos e Advogado — sem Ver mais (Fase 23)", () => {

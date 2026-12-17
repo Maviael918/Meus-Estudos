@@ -22,7 +22,9 @@ function extractConst(source, name) {
   return found;
 }
 
+const decreeCategoriesSource = app.match(/const TRIBUNAL_DECREE_CATEGORIES = \{[\s\S]*?\n\};/)?.[0];
 const t = new Function(
+  decreeCategoriesSource + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
   extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
@@ -37,6 +39,15 @@ const t = new Function(
   extractFunction(app, "tribunalLawScoreboard") + ";" +
   extractFunction(app, "tribunalLawReviewOpen") + ";" +
   extractFunction(app, "tribunalPresidentDecreeOpen") + ";" +
+  extractFunction(app, "tribunalFormatDate") + ";" +
+  extractFunction(app, "tribunalIsValidDate") + ";" +
+  extractFunction(app, "tribunalDecreeCategory") + ";" +
+  extractFunction(app, "tribunalDecreeCategoryLabel") + ";" +
+  extractFunction(app, "tribunalDecreeAppealDate") + ";" +
+  extractFunction(app, "tribunalPresidentDecreeWaitingAppeal") + ";" +
+  extractFunction(app, "tribunalDecreeAppealAvailable") + ";" +
+  extractFunction(app, "tribunalDecreeStatusLine") + ";" +
+  extractFunction(app, "tribunalAdvogadoDecreeNote") + ";" +
   extractFunction(app, "tribunalLawExtinctionOpen") + ";" +
   extractFunction(app, "tribunalVisibleLaws") + ";" +
   extractFunction(app, "tribunalCondenacaoStatus") + ";" +
@@ -129,7 +140,7 @@ describe("Fase 66 — livro de precedentes", () => {
     const decisions = precedents.map((item) => item.decision);
     expect(decisions).toContain("Veredito mantido");
     expect(decisions).toContain("Condenação pronunciada com base na lei");
-    expect(decisions).toContain("Canetada do Presidente mantida pela corte");
+    expect(decisions).toContain("🥉 Canetada de bronze do Presidente mantida pela corte");
     expect(decisions).toContain("Extinção rejeitada — a lei continua em vigor");
     expect(precedents[0].date).toBe("2026-12-15");
     expect(precedents.some((item) => item.title.includes("Lei extinta"))).toBe(false);
@@ -163,6 +174,6 @@ describe("Fase 66 — ficha de cada ministro", () => {
   });
 
   it("cache sobe para v49", () => {
-    expect(sw).toContain("meus-estudos-v55");
+    expect(sw).toContain("meus-estudos-v56");
   });
 });

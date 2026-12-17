@@ -22,7 +22,9 @@ function extractConst(source, name) {
   return found;
 }
 
+const decreeCategoriesSource = app.match(/const TRIBUNAL_DECREE_CATEGORIES = \{[\s\S]*?\n\};/)?.[0];
 const tribunal = new Function(
+  decreeCategoriesSource + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
   extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
@@ -34,6 +36,15 @@ const tribunal = new Function(
   extractFunction(app, "tribunalLawVote") + ";" +
   extractFunction(app, "tribunalLawReviewOpen") + ";" +
   extractFunction(app, "tribunalPresidentDecreeOpen") + ";" +
+  extractFunction(app, "tribunalFormatDate") + ";" +
+  extractFunction(app, "tribunalIsValidDate") + ";" +
+  extractFunction(app, "tribunalDecreeCategory") + ";" +
+  extractFunction(app, "tribunalDecreeCategoryLabel") + ";" +
+  extractFunction(app, "tribunalDecreeAppealDate") + ";" +
+  extractFunction(app, "tribunalPresidentDecreeWaitingAppeal") + ";" +
+  extractFunction(app, "tribunalDecreeAppealAvailable") + ";" +
+  extractFunction(app, "tribunalDecreeStatusLine") + ";" +
+  extractFunction(app, "tribunalAdvogadoDecreeNote") + ";" +
   extractFunction(app, "tribunalLawStatus") + ";" +
   extractFunction(app, "tribunalLawExtinctionOpen") + ";" +
   extractFunction(app, "tribunalVisibleLaws") + ";" +
@@ -146,6 +157,6 @@ describe("Fase 64 — extinção por canetada", () => {
   it("sincroniza sem migração e cache sobe", () => {
     expect(app).toContain("extinctionRequests: Array.isArray(item.extinctionRequests)");
     expect(app).toContain('["ativa", "expirada", "proposta", "extinta"]');
-    expect(sw).toContain("meus-estudos-v55");
+    expect(sw).toContain("meus-estudos-v56");
   });
 });

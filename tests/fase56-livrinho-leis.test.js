@@ -20,7 +20,9 @@ function extractConst(source, name) {
   return found;
 }
 
+const decreeCategoriesSource = app.match(/const TRIBUNAL_DECREE_CATEGORIES = \{[\s\S]*?\n\};/)?.[0];
 const tribunal = new Function(
+  decreeCategoriesSource + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWERS") + ";" +
   extractConst(app, "TRIBUNAL_LAW_POWER_ORDER") + ";" +
   extractConst(app, "TRIBUNAL_MINISTER_ORDER") + ";" +
@@ -29,6 +31,15 @@ const tribunal = new Function(
   extractFunction(app, "tribunalLawNextPower") + ";" +
   extractFunction(app, "tribunalLawReviewOpen") + ";" +
   extractFunction(app, "tribunalPresidentDecreeOpen") + ";" +
+  extractFunction(app, "tribunalFormatDate") + ";" +
+  extractFunction(app, "tribunalIsValidDate") + ";" +
+  extractFunction(app, "tribunalDecreeCategory") + ";" +
+  extractFunction(app, "tribunalDecreeCategoryLabel") + ";" +
+  extractFunction(app, "tribunalDecreeAppealDate") + ";" +
+  extractFunction(app, "tribunalPresidentDecreeWaitingAppeal") + ";" +
+  extractFunction(app, "tribunalDecreeAppealAvailable") + ";" +
+  extractFunction(app, "tribunalDecreeStatusLine") + ";" +
+  extractFunction(app, "tribunalAdvogadoDecreeNote") + ";" +
   extractFunction(app, "tribunalLawBookBadge") + ";" +
   extractFunction(app, "tribunalLawBookShortLine") + ";" +
   "return { tribunalLawBookBadge, tribunalLawBookShortLine };"
@@ -59,7 +70,7 @@ describe("Fase 56 — livrinho de leis: selos do índice", () => {
       emManutencao: true,
       presidentDecrees: [{ id: "c1", status: "aguardando-revisao", reason: "motivo" }]
     });
-    expect(tribunalLawBookBadge(withDecree, TODAY)).toEqual({ key: "canetada", label: "👑 Canetada aguardando revisão" });
+    expect(tribunalLawBookBadge(withDecree, TODAY)).toEqual({ key: "canetada", label: "🥉 Canetada de bronze aguardando votação" });
     const decided = law({ presidentDecrees: [{ id: "c1", status: "mantida", reason: "motivo" }] });
     expect(tribunalLawBookBadge(decided, TODAY).key).toBe("ativa");
   });
@@ -252,6 +263,6 @@ describe("Fase 56 — visual do livrinho e cache", () => {
   });
 
   it("service worker atualizado para v38", () => {
-    expect(sw).toContain("meus-estudos-v55");
+    expect(sw).toContain("meus-estudos-v56");
   });
 });
