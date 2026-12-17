@@ -61,6 +61,6 @@ describe("Fase 59 — sons de alerta/conquista bem altos", () => {
   });
 
   it("cache bump v41", () => {
-    expect(sw).toContain("meus-estudos-v51");
+    expect(sw).toContain("meus-estudos-v52");
   });
 });
