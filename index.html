@@ -633,7 +633,7 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="precedentes" aria-pressed="false">📚 Precedentes</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="historia" aria-pressed="false">📖 Minha história</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
-            <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🛡️ Advogado</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🧑‍⚖️ Consultar advogado</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="jogar" aria-pressed="false">🎭 Jogar o caso</button>
           </nav>
           <div class="tribunal-page" id="tribunal-page-inicio">
@@ -766,7 +766,23 @@
           </div>
           <div class="tribunal-page hidden" id="tribunal-page-advogado">
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-advogado-title">
-            <p class="eyebrow">DEFESA</p><h3 id="tribunal-advogado-title">O Advogado</h3>
+            <p class="eyebrow">CONSULTA</p><h3 id="tribunal-advogado-title">🧑‍⚖️ Consultar meu advogado</h3>
+            <p class="tribunal-advogado-role">Pergunte e o Advogado responde na hora pegando o que diz a lei de verdade — artigos, cota, sentença e prazos escritos no seu Tribunal. É consulta automática pelas regras do sistema, não uma IA nova dentro do site: se a lei não prevê, ele diz que não prevê.</p>
+            <div class="tribunal-lawyer-examples" aria-label="Exemplos de pergunta">
+              <button class="subtle-button tribunal-lawyer-example" type="button" data-question="Posso beber uma taça?">🍷 Posso beber uma taça?</button>
+              <button class="subtle-button tribunal-lawyer-example" type="button" data-question="Estou liberado de fazer a limpeza/organização?">🧹 Estou liberado da limpeza?</button>
+              <button class="subtle-button tribunal-lawyer-example" type="button" data-question="Estou cumprindo sentença?">⚖️ Estou cumprindo sentença?</button>
+              <button class="subtle-button tribunal-lawyer-example" type="button" data-question="Posso criar lei nova?">📖 Posso criar lei nova?</button>
+            </div>
+            <form class="bemestar-form" id="tribunal-lawyer-form">
+              <label class="bemestar-wide-field">Sobre qual lei?<select id="tribunal-lawyer-law"><option value="">Pergunta livre (o Advogado acha a lei)</option></select></label>
+              <label class="bemestar-wide-field">Sua pergunta ao Advogado<textarea id="tribunal-lawyer-question" maxlength="400" rows="3" placeholder="Ex.: Posso beber uma taça hoje? Estou liberado de fazer a limpeza essa semana?"></textarea></label>
+              <div class="bemestar-form-actions"><button class="primary-button" id="tribunal-lawyer-submit" type="submit">🧑‍⚖️ Perguntar ao Advogado</button></div>
+            </form>
+            <div class="tribunal-lawyer-answer hidden" id="tribunal-lawyer-answer" aria-live="polite"></div>
+            <h4 class="bemestar-subheading">Histórico de consultas</h4>
+            <ul class="tribunal-lawyer-history" id="tribunal-lawyer-history"></ul>
+            <h4 class="bemestar-subheading">O Advogado e sua análise</h4>
             <p class="tribunal-advogado-role">O Advogado defende Izaquiel — o eu que pensa antes de agir e toma a melhor decisão.</p>
             <div class="tribunal-advogado-analysis" id="tribunal-advogado-analysis" aria-live="polite"></div>
             <h4 class="bemestar-subheading">Contar minha história ao Advogado</h4>

@@ -5663,6 +5663,135 @@ function tribunalMalacaStoryDelete(stories, id) {
   const list = Array.isArray(stories) ? stories : [];
   return list.filter((entry) => !(entry && entry.id === id));
 }
+
+// Fase 72 — "Consultar meu advogado" (pedido dele em 2026-12-17):
+// ele pergunta (ex.: "posso beber uma taça?", "estou liberado pra
+// não fazer limpeza?") e o Advogado responde na hora pegando o que
+// diz a lei de verdade — artigos, descrição/validade/punição, cota,
+// sentença ativa, processo em aberto e trava dos 20 dias. É consulta
+// automática pelas regras escritas no sistema, não uma IA nova no
+// site: se a lei não prevê, o Advogado diz que não prevê e que quem
+// decide é o Presidente (livre-arbítrio). Pergunta livre não
+// reconhecida não ganha resposta fingida: fica salva no histórico e
+// ele é orientado a perguntar à Malaca no chat. Só leitura.
+function tribunalAdvogadoNormalize(text) {
+  return String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+function tribunalAdvogadoLawText(law) {
+  if (!law || typeof law !== "object") return "";
+  const articles = (Array.isArray(law.articles) ? law.articles : []).map((a) => a && a.text).filter(Boolean).join(" ");
+  return tribunalAdvogadoNormalize([law.title, law.text, law.descricao, law.validade, law.punicao, articles].filter(Boolean).join(" "));
+}
+function tribunalAdvogadoCiteArticles(law, keywords, limit) {
+  const words = (keywords || []).map(tribunalAdvogadoNormalize).filter(Boolean);
+  const articles = (Array.isArray(law && law.articles) ? law.articles : [])
+    .filter((a) => a && typeof a.text === "string" && a.text.trim());
+  const matched = words.length
+    ? articles.filter((a) => words.some((w) => tribunalAdvogadoNormalize(a.text).includes(w)))
+    : articles;
+  return (matched.length ? matched : articles).slice(0, limit || 6)
+    .map((a) => `Art. ${a.number}º — ${a.text.trim()}`);
+}
+function tribunalAdvogadoLawSummary(law) {
+  const parts = [];
+  if (law.descricao && law.descricao.trim()) parts.push(`Descrição da lei: ${law.descricao.trim()}`);
+  else parts.push("Descrição da lei: sem descrição ainda (o Presidente ainda não escreveu).");
+  if (law.validade && law.validade.trim()) parts.push(`Validade: ${law.validade.trim()}`);
+  if (law.punicao && law.punicao.trim()) parts.push(`Punição escrita: ${law.punicao.trim()}`);
+  return parts.join(" ");
+}
+function tribunalAdvogadoConsultar(data, input, today) {
+  const safe = data && typeof data === "object" ? data : {};
+  const question = input && typeof input.question === "string" ? input.question.trim().slice(0, 400) : "";
+  const q = tribunalAdvogadoNormalize(question);
+  const laws = tribunalVisibleLaws(safe.laws).filter((law) => law.status === "ativa" || law.status === "em-vigor" || !law.status || law.status === "proposta");
+  const activeLaws = laws.filter((law) => law.status !== "proposta");
+  const chosen = input && input.lawId ? activeLaws.find((law) => law.id === input.lawId) || null : null;
+  const findLaw = (words) => activeLaws.find((law) => words.some((w) => tribunalAdvogadoLawText(law).includes(w))) || null;
+  const sentenceLines = tribunalActiveCondenacoes(safe.cases, today).map(({ condenacao }) => {
+    const progresso = tribunalSentencaProgresso(condenacao, today);
+    return { condenacao, progresso, line: `${tribunalLawNumberLabel(condenacao.lawNumber)} — ${condenacao.lawTitle}: ${condenacao.penaTexto || condenacao.punicao || ""}${progresso.multaHoras > 0 ? ` Faltam pagar ${progresso.horasRestantes} de ${progresso.multaHoras} horas alternadas.` : ""}${condenacao.fimPrevisto ? ` Pena até ${tribunalFormatDate(condenacao.fimPrevisto)}.` : ""}`.trim() };
+  });
+  const base = { question, recognized: true, lawId: "", lawLabel: "", answer: "" };
+  const finish = (law, answer, recognized) => ({
+    ...base, recognized: recognized !== false,
+    lawId: law ? law.id : "", lawLabel: law ? `${tribunalLawNumberLabel(law.number)} — ${law.title}` : "",
+    answer
+  });
+  if (!question && !chosen) {
+    return finish(null, "Presidente, escolha uma lei ou escreva sua pergunta que eu leio a lei e explico. Exemplos: \"Posso beber uma taça?\", \"Estou liberado de fazer a limpeza?\", \"Estou cumprindo sentença?\"", false);
+  }
+  // Sentença ativa / o que falta pagar.
+  if (/sentenca|condenad|pagando|cumprindo|devo|horas.*pagar|pagar.*horas/.test(q)) {
+    if (!sentenceLines.length) {
+      return finish(chosen, "Presidente, conferi suas sentenças: nenhuma sentença ativa agora. Você não está cumprindo pena nem devendo horas de multa. Se um crime for registrado, a sentença nasce na hora e aparece em ⚖️ Sentenças para pagar — julgamento só se eu recorrer à primeira instância.");
+    }
+    return finish(null, `Presidente, sim: você está cumprindo sentença. ${sentenceLines.map((s) => s.line).join(" ")} O pagamento das horas é em ⚖️ Sentenças, no botão \"＋1 hora cumprida\". Crime registrado se paga na íntegra; julgamento só se eu recorrer à primeira instância.`);
+  }
+  // Criar lei nova (trava dos 20 dias / processo em aberto).
+  if (/criar.*lei|nova lei|lei nova|propor.*lei/.test(q)) {
+    const gate = tribunalNewLawGate(safe.laws, today);
+    return finish(null, gate.allowed
+      ? "Presidente, pode criar lei nova: nenhum processo está em aberto e já passaram 20 dias da última lei criada. A proposta entra na votação do Ministério dos 4 Poderes."
+      : `Presidente, ainda não pode criar lei nova. ${gate.message} É a sua regra pra não bagunçar a mente.`);
+  }
+  // Bebida / taça.
+  if (/beber|taca|vinho|cerveja|bebida|alcool|festa|familia|degust/.test(q)) {
+    const law = (chosen && /vinho|taca|bebida|alcool/.test(tribunalAdvogadoLawText(chosen)) ? chosen : null)
+      || findLaw(["vinho", "taca", "bebida alcoolica"]) || chosen;
+    if (!law) return finish(null, "Presidente, não encontrei lei em vigor sobre bebida no seu Tribunal, então a lei não prevê essa permissão. Quem decide é você, Presidente, pelo seu livre-arbítrio — e, se quiser, isso pode virar proposta de lei ou canetada.", false);
+    const cites = tribunalAdvogadoCiteArticles(law, ["vinho", "taça", "festa", "família", "nível", "dirigir", "semana"], 8);
+    const alcoholSentence = sentenceLines.find((s) => s.condenacao.lawId === law.id || /sem beber/.test(tribunalAdvogadoNormalize(s.condenacao.penaTexto || "")));
+    const quota = Number.isSafeInteger(law.quotaDosesPerMonth) ? ` Cota escrita no campo da lei: ${law.quotaDosesPerMonth} dose(s) por mês.` : "";
+    const opening = alcoholSentence
+      ? `Presidente, agora não: você está cumprindo sentença desta lei (${alcoholSentence.line}) Enquanto a pena estiver ativa, a taça não está liberada.`
+      : `Presidente, pela ${tribunalLawNumberLabel(law.number)} — ${law.title}, a taça só cabe dentro da cota escrita, nunca em festa e nunca até perder o controle.`;
+    return finish(law, `${opening}${quota} O que a lei diz: ${cites.join(" ")} ${tribunalAdvogadoLawSummary(law)} Eu defendo o Izaquiel, que escreveu isso calmo: se for beber dentro da cota, pare no nível 1; nível 2 é sinal de parar.`);
+  }
+  // Limpeza / organização.
+  if (/limpeza|limpar|organiz|arrum|desorganiz|casa|aparencia/.test(q)) {
+    const law = (chosen && /organiz|limpeza|desorganiz/.test(tribunalAdvogadoLawText(chosen)) ? chosen : null)
+      || findLaw(["desorganiz", "organizar", "organizacao"]) || chosen;
+    if (!law) return finish(null, "Presidente, não encontrei lei em vigor sobre limpeza/organização, então a lei não prevê nem a obrigação nem a liberação. Quem decide é você, pelo livre-arbítrio — e pode virar proposta de lei se quiser deixar isso escrito.", false);
+    const cites = tribunalAdvogadoCiteArticles(law, ["organiz", "limpeza", "casa", "semana"], 6);
+    return finish(law, `Presidente, pela ${tribunalLawNumberLabel(law.number)} — ${law.title}, você não está liberado automaticamente da limpeza/organização: vale o que está escrito. ${cites.length ? `O que a lei diz: ${cites.join(" ")} ` : ""}${tribunalAdvogadoLawSummary(law)} Se um dia específico precisar mudar, o caminho é canetada do Presidente com motivo — vale na hora e a corte revisa depois.`);
+  }
+  // Lei escolhida: explicar o que ela manda.
+  if (chosen) {
+    const cites = tribunalAdvogadoCiteArticles(chosen, [], 8);
+    const open = tribunalNewLawGate(safe.laws, today).open.filter((entry) => entry.lawId === chosen.id);
+    const related = sentenceLines.filter((s) => s.condenacao.lawId === chosen.id);
+    return finish(chosen, `Presidente, li a ${tribunalLawNumberLabel(chosen.number)} — ${chosen.title} para você. ${cites.length ? `Artigos: ${cites.join(" ")} ` : "Esta lei não tem artigos escritos. "}${tribunalAdvogadoLawSummary(chosen)}${open.length ? ` Atenção: há processo em aberto nesta lei (${open.map((e) => e.label).join("; ")}).` : ""}${related.length ? ` Sentença ativa nesta lei: ${related.map((s) => s.line).join(" ")}` : ""} Se sua pergunta for sobre algo que não está escrito aqui, a lei não prevê — quem decide é você, Presidente, pelo livre-arbítrio, podendo virar proposta ou canetada.`);
+  }
+  // Pergunta livre não reconhecida: honestidade, sem fingir.
+  return finish(null, "Presidente, essa pergunta eu não consigo responder só pelas regras escritas no sistema, e não vou inventar lei que não existe. Sua consulta ficou salva no histórico aqui embaixo. Pergunte à Malaca no chat, com suas palavras, que ela lê seu Tribunal e te explica — e, se fizer sentido, isso pode virar proposta de lei para a pauta do Ministério.", false);
+}
+function tribunalAdvogadoConsultasSorted(consultations) {
+  return (Array.isArray(consultations) ? consultations : [])
+    .filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string" && entry.id)
+    .slice()
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+}
+function tribunalAdvogadoConsultaAdd(consultations, consultation, now) {
+  const safe = consultation && typeof consultation === "object" ? consultation : {};
+  const question = typeof safe.question === "string" ? safe.question.trim().slice(0, 400) : "";
+  const answer = typeof safe.answer === "string" ? safe.answer.trim().slice(0, 2000) : "";
+  if (!question || !answer) return { ok: false, error: "consulta-vazia" };
+  const at = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const entry = {
+    id: `consulta-advogado-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    question, answer,
+    lawId: typeof safe.lawId === "string" ? safe.lawId.slice(0, 80) : "",
+    lawLabel: typeof safe.lawLabel === "string" ? safe.lawLabel.slice(0, 120) : "",
+    recognized: safe.recognized !== false,
+    createdAt: at
+  };
+  return { ok: true, consultation: entry, consultations: [entry, ...(Array.isArray(consultations) ? consultations : [])] };
+}
+function tribunalAdvogadoConsultaDelete(consultations, id) {
+  return (Array.isArray(consultations) ? consultations : []).filter((entry) => !(entry && entry.id === id));
+}
+
 // Fase 66 — organização do Tribunal (aprovado por ele em 2026-12-16:
 // "Faça tudo que vc pensou gostei"): pauta do dia, livro de
 // precedentes e ficha de cada ministro. Só leitura dos dados que já
@@ -7111,7 +7240,7 @@ function tribunalVereditoApplyEnding(veredito, ending, options) {
 function initialTribunalData() {
   // Fase 26 — o Veredito nasce zerado, com o objeto literal aqui
   // dentro, para o estado novo não depender de outra função.
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], lawyerConsultations: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -7455,7 +7584,14 @@ function normalizeTribunalData(value) {
     updatedAt: typeof item.updatedAt === "string" ? item.updatedAt.slice(0, 30) : "",
     lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : ""
   })) : [];
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, veredito: cleanVeredito };
+  // Fase 72 — consultas ao Advogado: histórico sincronizado.
+  const cleanLawyerConsultations = Array.isArray(value.lawyerConsultations) ? value.lawyerConsultations.filter((item) => item && typeof item === "object" && cleanId(item) && cleanText(item.question, 400) && cleanText(item.answer, 2000)).map((item) => ({
+    id: cleanId(item), question: cleanText(item.question, 400), answer: cleanText(item.answer, 2000),
+    lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
+    lawLabel: cleanText(item.lawLabel, 120), recognized: item.recognized !== false,
+    createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : ""
+  })) : [];
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, lawyerConsultations: cleanLawyerConsultations, veredito: cleanVeredito };
 }
 function loadTribunalData() {
   try {
@@ -7496,7 +7632,7 @@ function tribunalUid() {
 // a próxima sincronização restaura a cópia do servidor.
 function tribunalSyncStateHasContent(data) {
   const safe = data && typeof data === "object" ? data : {};
-  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0) || (Array.isArray(safe.accusations) && safe.accusations.length > 0) || (Array.isArray(safe.lawDrafts) && safe.lawDrafts.length > 0) || (Array.isArray(safe.malacaStories) && safe.malacaStories.length > 0);
+  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0) || (Array.isArray(safe.accusations) && safe.accusations.length > 0) || (Array.isArray(safe.lawDrafts) && safe.lawDrafts.length > 0) || (Array.isArray(safe.malacaStories) && safe.malacaStories.length > 0) || (Array.isArray(safe.lawyerConsultations) && safe.lawyerConsultations.length > 0);
 }
 function tribunalResolveSync(local, remote, options) {
   const opts = options && typeof options === "object" ? options : {};
@@ -13326,6 +13462,10 @@ function renderTribunalOverview(today) {
       text: "Decisões já julgadas que ensinam o Tribunal"
     },
     {
+      page: "advogado", icon: "🧑‍⚖️", title: "Consultar meu advogado",
+      text: "Pergunte se pode beber uma taça, se está liberado da limpeza — ele lê a lei e explica"
+    },
+    {
       page: "casos", icon: "⚖️", title: "Casos",
       text: openCases.length ? `${openCases.length} em andamento` : "Nenhum caso em andamento"
     }
@@ -13456,11 +13596,89 @@ function submitTribunalStoryForMalaca(event) {
   renderTribunal();
   showToast("História salva para a Malaca ler. 📖", "success");
 }
+
+// Fase 72 — tela "Consultar meu advogado": exemplos tocáveis,
+// escolha da lei, pergunta livre, resposta na hora pelas regras
+// escritas e histórico paginado que sincroniza.
+function renderTribunalLawyerConsultations() {
+  const select = byId("tribunal-lawyer-law");
+  if (select) {
+    const current = select.value;
+    select.replaceChildren();
+    const none = document.createElement("option");
+    none.value = ""; none.textContent = "Pergunta livre (o Advogado acha a lei)";
+    select.append(none);
+    for (const law of tribunalVisibleLaws(tribunalData.laws).filter((entry) => entry.status !== "proposta")) {
+      const option = document.createElement("option");
+      option.value = law.id;
+      option.textContent = `${tribunalLawNumberLabel(law.number)} — ${law.title}`;
+      select.append(option);
+    }
+    if ([...select.options].some((option) => option.value === current)) select.value = current;
+  }
+  const list = byId("tribunal-lawyer-history");
+  if (!list) return;
+  list.replaceChildren();
+  const consultations = tribunalAdvogadoConsultasSorted(tribunalData.lawyerConsultations);
+  if (!consultations.length) {
+    const empty = document.createElement("li");
+    empty.className = "tribunal-lawyer-empty";
+    empty.textContent = "Nenhuma consulta ainda. Toque num exemplo acima ou escreva sua pergunta.";
+    list.append(empty);
+    return;
+  }
+  for (const entry of consultations) {
+    const item = document.createElement("li");
+    item.className = "tribunal-lawyer-consultation";
+    const head = document.createElement("strong");
+    const date = typeof entry.createdAt === "string" ? tribunalFormatDate(entry.createdAt.slice(0, 10)) : "";
+    head.textContent = `🧑‍⚖️ ${entry.question}${date ? ` — ${date}` : ""}`;
+    const meta = document.createElement("p");
+    meta.className = "tribunal-lawyer-meta";
+    meta.textContent = entry.lawLabel ? `Lei consultada: ${entry.lawLabel}` : "Consulta pelas regras do Tribunal";
+    const answer = document.createElement("p");
+    answer.className = "tribunal-lawyer-answer-text";
+    answer.textContent = entry.answer;
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "subtle-button tribunal-lawyer-delete"; del.textContent = "🗑️ Apagar consulta";
+    del.addEventListener("click", () => {
+      tribunalData.lawyerConsultations = tribunalAdvogadoConsultaDelete(tribunalData.lawyerConsultations, entry.id);
+      saveTribunalData(); renderTribunal();
+      showToast("Consulta apagada.", "success");
+    });
+    item.append(head, meta, answer, del);
+    list.append(item);
+  }
+  applyListPagination(list, "tribunal-lawyer-history", 3);
+}
+function submitTribunalLawyerConsultation(event) {
+  if (event) event.preventDefault();
+  const question = byId("tribunal-lawyer-question").value.trim();
+  const lawId = byId("tribunal-lawyer-law").value;
+  if (!question && !lawId) { showToast("Escreva sua pergunta ou escolha uma lei."); return; }
+  const result = tribunalAdvogadoConsultar(tribunalData, { question: question || "O que diz esta lei?", lawId }, studyDateValue());
+  const added = tribunalAdvogadoConsultaAdd(tribunalData.lawyerConsultations, result);
+  if (added.ok) {
+    tribunalData.lawyerConsultations = added.consultations;
+    saveTribunalData();
+  }
+  const box = byId("tribunal-lawyer-answer");
+  box.replaceChildren();
+  const title = document.createElement("strong");
+  title.textContent = result.lawLabel ? `🧑‍⚖️ Advogado — ${result.lawLabel}` : "🧑‍⚖️ Advogado";
+  const text = document.createElement("p");
+  text.textContent = result.answer;
+  box.append(title, text);
+  box.classList.remove("hidden");
+  renderTribunalLawyerConsultations();
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 function renderTribunal() {
   renderTribunalSyncStatus();
   const today = studyDateValue();
   tribunalRenderNewLawGate(today);
   renderTribunalStories(today);
+  renderTribunalLawyerConsultations();
   byId("central-tribunal-summary").textContent = "O juiz está de plantão";
   const advogadoPanel = byId("tribunal-advogado-analysis");
   if (advogadoPanel) {
@@ -16107,6 +16325,13 @@ document.querySelectorAll(".saude-tab[data-saude-page]").forEach((tab) => {
 });
 byId("tribunal-story-form").addEventListener("submit", submitTribunalStory);
 byId("tribunal-malaca-story-form")?.addEventListener("submit", submitTribunalStoryForMalaca);
+byId("tribunal-lawyer-form")?.addEventListener("submit", submitTribunalLawyerConsultation);
+document.querySelectorAll(".tribunal-lawyer-example").forEach((button) => {
+  button.addEventListener("click", () => {
+    byId("tribunal-lawyer-question").value = button.dataset.question || button.textContent.trim();
+    submitTribunalLawyerConsultation(null);
+  });
+});
 byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
 // Fase 30 — criar lei com os 3 poderes: o botão abre e fecha o
 // formulário, e o botão de artigo adiciona mais um campo (no máximo 6).
