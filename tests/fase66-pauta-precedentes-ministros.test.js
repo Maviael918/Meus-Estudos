@@ -53,6 +53,11 @@ const t = new Function(
   extractFunction(app, "tribunalCondenacaoStatus") + ";" +
   extractFunction(app, "tribunalActiveCondenacoes") + ";" +
   extractFunction(app, "tribunalOpenLawVotings") + ";" +
+  "const TRIBUNAL_VOTING_EXCEPTION_LOCK_DAYS = 30;" +
+  extractFunction(app, "tribunalVotingExceptionsSorted") + ";" +
+  extractFunction(app, "tribunalVotingExceptionLock") + ";" +
+  extractFunction(app, "tribunalVotingExceptionStatusLine") + ";" +
+  extractFunction(app, "tribunalVotingExceptionOpenFor") + ";" +
   extractFunction(app, "tribunalVotingKindLabel") + ";" +
   extractFunction(app, "tribunalDayAgenda") + ";" +
   extractFunction(app, "tribunalPrecedents") + ";" +
@@ -174,6 +179,6 @@ describe("Fase 66 — ficha de cada ministro", () => {
   });
 
   it("cache sobe para v49", () => {
-    expect(sw).toContain("meus-estudos-v57");
+    expect(sw).toContain("meus-estudos-v58");
   });
 });

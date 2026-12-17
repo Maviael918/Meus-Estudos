@@ -1033,3 +1033,13 @@
 .tribunal-risk-video-watch, .tribunal-risk-video-watched { min-height: 56px; width: 100%; font-size: 16px; font-weight: 800; text-align: center; }
 .tribunal-decree-exception { display: flex; gap: 10px; align-items: flex-start; min-height: 56px; padding: 12px; border: 2px solid #c9a227; border-radius: 12px; font-size: 15px; font-weight: 700; line-height: 1.5; cursor: pointer; }
 .tribunal-decree-exception-input { width: 24px; height: 24px; margin-top: 2px; flex: none; }
+
+/* Fase 76 — exceção de votação: caixa clara na votação, botão grande. */
+.tribunal-voting-exception { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border: 2px solid #c9a227; border-radius: 12px; background: #fdf6dd; }
+.tribunal-voting-exception-title { margin: 0; font-size: 17px; font-weight: 800; }
+.tribunal-voting-exception-status, .tribunal-voting-exception-history { margin: 0; font-size: 15px; line-height: 1.5; }
+.tribunal-voting-exception-history-title { margin: 4px 0 0; font-weight: 800; }
+.tribunal-voting-exception-confirm { display: flex; gap: 10px; align-items: flex-start; min-height: 56px; padding: 12px; border: 2px solid #c9a227; border-radius: 12px; font-size: 15px; font-weight: 700; line-height: 1.5; cursor: pointer; }
+.tribunal-voting-exception-confirm-input { width: 24px; height: 24px; margin-top: 2px; flex: none; }
+.tribunal-voting-exception-open { min-height: 60px; width: 100%; font-size: 16px; font-weight: 800; }
+.tribunal-voting-exception-open:disabled { opacity: .65; }

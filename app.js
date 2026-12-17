@@ -5086,7 +5086,7 @@ function tribunalLawScoreboard(votes, kind) {
 // Um voto por dia: o poder precisa ser o próximo da ordem, o motivo é
 // obrigatório e a data precisa ser depois do dia do voto anterior (o
 // primeiro voto pode ser no mesmo dia da proposta).
-function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate, validDecisions) {
+function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate, validDecisions, options) {
   const cast = votes && typeof votes === "object" ? votes : {};
   // Fase 65 — a Ministra Malaca vota a qualquer hora: sem ordem e
   // sem esperar o dia seguinte (só não pode votar duas vezes, nem
@@ -5115,9 +5115,80 @@ function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate, v
     if (tribunalIsValidDate(proposalDate) && date < proposalDate) return { ok: false, error: "data-invalida" };
   } else {
     const lastDate = previousDates.sort().pop();
-    if (date <= lastDate) return { ok: false, error: "mesmo-dia", nextDate: lastDate };
+    // Fase 76 — exceção de votação aberta: o próximo ministro pode
+    // votar no MESMO dia do voto anterior (nunca antes dele).
+    const allowSameDay = options && options.allowSameDay === true;
+    if (date < lastDate || (date === lastDate && !allowSameDay)) return { ok: false, error: "mesmo-dia", nextDate: lastDate };
   }
   return { ok: true, votes: { ...cast, [powerId]: { decision, reason: cleanReason, date } } };
+}
+// Fase 76 — exceção de votação (pedido dele em 2026-12-17): a regra
+// de 3 dias (um ministro por dia) vale sempre, mas por erro ou
+// divergência no caso o Presidente pode abrir UMA exceção para
+// liberar o voto do próximo ministro no mesmo dia. A exceção também
+// tem trava: só uma a cada 30 dias (um mês), com motivo escrito e
+// registro de quem abriu. A Malaca continua votando a qualquer hora,
+// sem precisar de exceção.
+const TRIBUNAL_VOTING_EXCEPTION_LOCK_DAYS = 30;
+function tribunalVotingExceptionsSorted(exceptions) {
+  return (Array.isArray(exceptions) ? exceptions : [])
+    .filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string" && entry.id && tribunalIsValidDate(entry.date))
+    .slice()
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.openedAt || "").localeCompare(String(a.openedAt || "")));
+}
+function tribunalVotingExceptionLock(exceptions, today) {
+  const sorted = tribunalVotingExceptionsSorted(exceptions);
+  const last = sorted[0] || null;
+  if (!last || !tribunalIsValidDate(today)) {
+    return { locked: false, lastDate: last ? last.date : "", nextDate: "", daysLeft: 0, last };
+  }
+  const nextDate = new Date(Date.parse(`${last.date}T12:00:00Z`) + TRIBUNAL_VOTING_EXCEPTION_LOCK_DAYS * 86400000).toISOString().slice(0, 10);
+  const daysLeft = Math.max(0, Math.round((Date.parse(`${nextDate}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000));
+  return { locked: today < nextDate, lastDate: last.date, nextDate, daysLeft, last };
+}
+function tribunalVotingExceptionStatusLine(exceptions, today) {
+  const lock = tribunalVotingExceptionLock(exceptions, today);
+  if (!lock.last) return "🔓 Exceção de votação disponível: uma a cada 30 dias, só por erro ou divergência no caso, com motivo escrito.";
+  if (lock.locked) return `🔒 Trava da exceção: a última foi aberta em ${tribunalFormatDate(lock.lastDate)}; a próxima só libera em ${tribunalFormatDate(lock.nextDate)}${lock.daysLeft === 1 ? " (falta 1 dia)" : ` (faltam ${lock.daysLeft} dias)`}.`;
+  return `🔓 Exceção de votação disponível de novo (a última foi em ${tribunalFormatDate(lock.lastDate)}): uma a cada 30 dias, só por erro ou divergência, com motivo escrito.`;
+}
+function tribunalVotingExceptionOpenFor(exceptions, lawId, kind, powerId) {
+  return tribunalVotingExceptionsSorted(exceptions).find((entry) =>
+    entry.status === "aberta" && entry.lawId === lawId && entry.kind === kind && entry.powerId === powerId) || null;
+}
+function tribunalOpenVotingException(exceptions, input, today, now) {
+  const safe = input && typeof input === "object" ? input : {};
+  const reason = typeof safe.reason === "string" ? safe.reason.trim().slice(0, 280) : "";
+  if (!reason) return { ok: false, error: "motivo-vazio" };
+  if (!TRIBUNAL_LAW_POWER_ORDER.includes(safe.powerId)) return { ok: false, error: "ministro-invalido" };
+  if (typeof safe.lawId !== "string" || !safe.lawId || typeof safe.kind !== "string" || !safe.kind) return { ok: false, error: "votacao-invalida" };
+  if (!tribunalIsValidDate(today)) return { ok: false, error: "data-invalida" };
+  if (tribunalVotingExceptionOpenFor(exceptions, safe.lawId, safe.kind, safe.powerId)) {
+    return { ok: false, error: "excecao-ja-aberta" };
+  }
+  const lock = tribunalVotingExceptionLock(exceptions, today);
+  if (lock.locked) return { ok: false, error: "trava-excecao", nextDate: lock.nextDate, daysLeft: lock.daysLeft };
+  const openedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const exception = {
+    id: `excecao-votacao-${tribunalUid()}`,
+    lawId: safe.lawId,
+    lawLabel: typeof safe.lawLabel === "string" ? safe.lawLabel.trim().slice(0, 120) : "",
+    kind: safe.kind,
+    powerId: safe.powerId,
+    date: today,
+    reason,
+    openedBy: typeof safe.openedBy === "string" && safe.openedBy.trim() ? safe.openedBy.trim().slice(0, 80) : "Presidente Maviael",
+    openedAt,
+    status: "aberta",
+    usedDate: ""
+  };
+  return { ok: true, exception, exceptions: [exception, ...(Array.isArray(exceptions) ? exceptions : [])] };
+}
+function tribunalVotingExceptionMarkUsed(exceptions, exceptionId, date) {
+  return (Array.isArray(exceptions) ? exceptions : []).map((entry) =>
+    entry && entry.id === exceptionId && entry.status === "aberta"
+      ? { ...entry, status: "usada", usedDate: tribunalIsValidDate(date) ? date : entry.date }
+      : entry);
 }
 // Votar a criação de uma lei proposta. Os 3 poderes votam em 3 dias,
 // um por dia; só no 3º voto a maioria decide: 2 a 1 a favor entra em
@@ -5125,11 +5196,11 @@ function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate, v
 // votos (inclusive o contrário, com o motivo) e a data em que passou
 // a valer. Maioria contra ou empate: a lei não entra em vigor e volta
 // como rascunho, com os votos e o motivo.
-function tribunalApproveLawCreation(law, powerId, decision, reason, date) {
+function tribunalApproveLawCreation(law, powerId, decision, reason, date, options) {
   if (!law || typeof law !== "object" || law.status !== "proposta") return { ok: false, error: "lei-nao-proposta" };
   const approval = law.approval && typeof law.approval === "object" ? law.approval : { proposedAt: "", votes: {}, effectiveDate: "" };
   const proposalDate = typeof approval.proposedAt === "string" ? approval.proposedAt.slice(0, 10) : "";
-  const voted = tribunalLawVote(approval.votes, powerId, decision, reason, date, proposalDate);
+  const voted = tribunalLawVote(approval.votes, powerId, decision, reason, date, proposalDate, null, options);
   if (!voted.ok) return voted;
   const votes = voted.votes;
   const tally = tribunalLawVoteTally(votes);
@@ -5165,11 +5236,11 @@ function tribunalApproveLawCreation(law, powerId, decision, reason, date) {
 // histórico; maioria contra ou empate e a correção cai, a lei
 // continua como estava e a decisão fica no histórico, com os votos
 // e os motivos — inclusive o voto contrário.
-function tribunalApproveLawChange(law, powerId, decision, reason, date) {
+function tribunalApproveLawChange(law, powerId, decision, reason, date, options) {
   if (!law || typeof law !== "object" || !law.pendingChange || typeof law.pendingChange !== "object") return { ok: false, error: "sem-correcao-pendente" };
   const pending = law.pendingChange;
   const proposalDate = typeof pending.requestedAt === "string" ? pending.requestedAt.slice(0, 10) : "";
-  const voted = tribunalLawVote(pending.votes, powerId, decision, reason, date, proposalDate);
+  const voted = tribunalLawVote(pending.votes, powerId, decision, reason, date, proposalDate, null, options);
   if (!voted.ok) return voted;
   const votes = voted.votes;
   const tally = tribunalLawVoteTally(votes);
@@ -5305,7 +5376,7 @@ function tribunalRequestLawReview(law, reason, now) {
   const list = Array.isArray(law.reviewRequests) ? [...law.reviewRequests, review] : [review];
   return { ...law, reviewRequests: list };
 }
-function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date) {
+function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date, options) {
   if (!law || typeof law !== "object" || typeof reviewId !== "string") return { ok: false, error: "revisao-invalida" };
   const list = Array.isArray(law.reviewRequests) ? law.reviewRequests : [];
   const index = list.findIndex((entry) => entry && entry.id === reviewId);
@@ -5313,7 +5384,7 @@ function tribunalVoteLawReview(law, reviewId, powerId, decision, reason, date) {
   const review = list[index];
   if (review.status !== "aguardando") return { ok: false, error: "revisao-ja-decidida" };
   const proposalDate = typeof review.requestedAt === "string" ? review.requestedAt.slice(0, 10) : "";
-  const voted = tribunalLawVote(review.votes, powerId, decision, reason, date, proposalDate, ["manter", "abrir-correcao", "abstencao"]);
+  const voted = tribunalLawVote(review.votes, powerId, decision, reason, date, proposalDate, ["manter", "abrir-correcao", "abstencao"], options);
   if (!voted.ok) return voted;
   const votes = voted.votes;
   let manter = 0, abrir = 0, total = 0;
@@ -5587,7 +5658,7 @@ function tribunalAppealPresidentDecree(law, decreeId, ministerId, reason, date, 
 // A revisão da corte: os 3 poderes votam manter ou derrubar a
 // canetada, um por dia em dias distintos, com motivo escrito e
 // abstenção permitida — o mesmo relógio das outras votações.
-function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, date) {
+function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, date, options) {
   if (!law || typeof law !== "object" || typeof decreeId !== "string") return { ok: false, error: "canetada-invalida" };
   const list = Array.isArray(law.presidentDecrees) ? law.presidentDecrees : [];
   const index = list.findIndex((entry) => entry && entry.id === decreeId);
@@ -5598,7 +5669,7 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
   const proposalDate = decree.appeal && tribunalIsValidDate(decree.appeal.date)
     ? decree.appeal.date
     : (typeof decree.requestedAt === "string" ? decree.requestedAt.slice(0, 10) : "");
-  const voted = tribunalLawVote(decree.votes, powerId, decision, reason, date, proposalDate, ["manter", "derrubar", "abstencao"]);
+  const voted = tribunalLawVote(decree.votes, powerId, decision, reason, date, proposalDate, ["manter", "derrubar", "abstencao"], options);
   if (!voted.ok) return voted;
   const votes = voted.votes;
   let manter = 0, derrubar = 0, abstencao = 0, total = 0;
@@ -5700,7 +5771,7 @@ function tribunalRequestLawExtinction(law, reason, now, context) {
   const list = Array.isArray(law.extinctionRequests) ? [...law.extinctionRequests, request] : [request];
   return { ok: true, outcome: "aguardando", request, law: { ...law, extinctionRequests: list } };
 }
-function tribunalVoteLawExtinction(law, requestId, powerId, decision, reason, date) {
+function tribunalVoteLawExtinction(law, requestId, powerId, decision, reason, date, options) {
   if (!law || typeof law !== "object" || typeof requestId !== "string") return { ok: false, error: "extincao-invalida" };
   const list = Array.isArray(law.extinctionRequests) ? law.extinctionRequests : [];
   const index = list.findIndex((entry) => entry && entry.id === requestId);
@@ -5708,7 +5779,7 @@ function tribunalVoteLawExtinction(law, requestId, powerId, decision, reason, da
   const request = list[index];
   if (request.status !== "aguardando") return { ok: false, error: "extincao-ja-decidida" };
   const proposalDate = typeof request.requestedAt === "string" ? request.requestedAt.slice(0, 10) : "";
-  const voted = tribunalLawVote(request.votes, powerId, decision, reason, date, proposalDate, ["extinguir", "manter", "abstencao"]);
+  const voted = tribunalLawVote(request.votes, powerId, decision, reason, date, proposalDate, ["extinguir", "manter", "abstencao"], options);
   if (!voted.ok) return voted;
   const votes = voted.votes;
   let extinguir = 0, manter = 0, abstencao = 0, total = 0;
@@ -6016,11 +6087,13 @@ function tribunalDayAgenda(data, today) {
     const next = tribunalLawNextPower(entry.votes);
     if (next) {
       const previousDates = TRIBUNAL_LAW_POWER_ORDER.map((id) => entry.votes[id] && entry.votes[id].date).filter((value) => tribunalIsValidDate(value)).sort();
-      const canVoteToday = !previousDates.length || previousDates[previousDates.length - 1] < today;
+      const openException = typeof tribunalVotingExceptionOpenFor === "function"
+        ? tribunalVotingExceptionOpenFor(safe.votingExceptions, entry.law.id, entry.kind, next) : null;
+      const canVoteToday = !previousDates.length || previousDates[previousDates.length - 1] < today || Boolean(openException);
       items.push({
-        kind: "votacao", icon: "🗳️", lawId: entry.law.id, page: "leis",
-        title: `${canVoteToday ? "Hoje vota" : "Amanhã vota"} ${tribunalLawPowerLabel(next)}`,
-        text: `${lawLabel} · ${kindLabel} · placar ${board.score}${board.detail ? ` · ${board.detail}` : ""}`
+        kind: "votacao", icon: openException ? "🔓" : "🗳️", lawId: entry.law.id, page: "leis",
+        title: `${canVoteToday ? "Hoje vota" : "Amanhã vota"} ${tribunalLawPowerLabel(next)}${openException ? " — exceção de votação aberta" : ""}`,
+        text: `${lawLabel} · ${kindLabel} · placar ${board.score}${board.detail ? ` · ${board.detail}` : ""}${openException ? ` · 🔓 votação liberada hoje por exceção do ${openException.openedBy}: "${openException.reason}"` : ""} · ${tribunalVotingExceptionStatusLine(safe.votingExceptions, today)}`
       });
     }
     if (!entry.votes.malaca) {
@@ -7461,7 +7534,7 @@ function tribunalVereditoApplyEnding(veredito, ending, options) {
 function initialTribunalData() {
   // Fase 26 — o Veredito nasce zerado, com o objeto literal aqui
   // dentro, para o estado novo não depender de outra função.
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], lawyerConsultations: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], lawyerConsultations: [], votingExceptions: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -7861,7 +7934,19 @@ function normalizeTribunalData(value) {
     lawLabel: cleanText(item.lawLabel, 120), recognized: item.recognized !== false,
     createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : ""
   })) : [];
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, lawyerConsultations: cleanLawyerConsultations, veredito: cleanVeredito };
+  // Fase 76 — exceções de votação: histórico sincronizado (data,
+  // lei/processo, ministro liberado, motivo e quem abriu).
+  const cleanVotingExceptions = Array.isArray(value.votingExceptions) ? value.votingExceptions.filter((item) => item && typeof item === "object" && cleanId(item) && isDate(item.date) && cleanText(item.reason, 280) && TRIBUNAL_LAW_POWER_ORDER.includes(item.powerId)).map((item) => ({
+    id: cleanId(item), lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
+    lawLabel: cleanText(item.lawLabel, 120),
+    kind: ["criacao", "correcao", "revisao", "canetada", "extincao"].includes(item.kind) ? item.kind : "canetada",
+    powerId: item.powerId, date: item.date, reason: cleanText(item.reason, 280),
+    openedBy: cleanText(item.openedBy, 80) || "Presidente Maviael",
+    openedAt: typeof item.openedAt === "string" ? item.openedAt.slice(0, 30) : "",
+    status: item.status === "usada" ? "usada" : "aberta",
+    usedDate: isDate(item.usedDate) ? item.usedDate : ""
+  })) : [];
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, lawyerConsultations: cleanLawyerConsultations, votingExceptions: cleanVotingExceptions, veredito: cleanVeredito };
 }
 function loadTribunalData() {
   try {
@@ -7902,7 +7987,7 @@ function tribunalUid() {
 // a próxima sincronização restaura a cópia do servidor.
 function tribunalSyncStateHasContent(data) {
   const safe = data && typeof data === "object" ? data : {};
-  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0) || (Array.isArray(safe.accusations) && safe.accusations.length > 0) || (Array.isArray(safe.lawDrafts) && safe.lawDrafts.length > 0) || (Array.isArray(safe.malacaStories) && safe.malacaStories.length > 0) || (Array.isArray(safe.lawyerConsultations) && safe.lawyerConsultations.length > 0);
+  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0) || (Array.isArray(safe.accusations) && safe.accusations.length > 0) || (Array.isArray(safe.lawDrafts) && safe.lawDrafts.length > 0) || (Array.isArray(safe.malacaStories) && safe.malacaStories.length > 0) || (Array.isArray(safe.lawyerConsultations) && safe.lawyerConsultations.length > 0) || (Array.isArray(safe.votingExceptions) && safe.votingExceptions.length > 0);
 }
 function tribunalResolveSync(local, remote, options) {
   const opts = options && typeof options === "object" ? options : {};
@@ -12722,6 +12807,104 @@ function tribunalLawVoteBox(law, kind, today) {
     line.textContent = `${power.label}: ${tribunalLawVoteLabel(vote.decision, kind)} em ${tribunalFormatDate(vote.date)} — "${vote.reason}"`;
     box.append(line);
   }
+  // Fase 76 — exceção de votação: a regra de um ministro por dia
+  // vale sempre, mas por erro ou divergência o Presidente pode abrir
+  // UMA exceção a cada 30 dias para liberar o próximo ministro hoje
+  // mesmo, com motivo escrito. Histórico e trava aparecem aqui.
+  const votingExceptions = Array.isArray(tribunalData.votingExceptions) ? tribunalData.votingExceptions : [];
+  const openException = nextPower ? tribunalVotingExceptionOpenFor(votingExceptions, law.id, kind, nextPower) : null;
+  const previousVoteDates = TRIBUNAL_LAW_POWER_ORDER.map((id) => votes[id] && votes[id].date).filter((value) => tribunalIsValidDate(value)).sort();
+  const blockedToday = Boolean(nextPower && previousVoteDates.length && previousVoteDates[previousVoteDates.length - 1] >= today);
+  if (nextPower) {
+    const exceptionBox = document.createElement("div");
+    exceptionBox.className = "tribunal-voting-exception";
+    const exceptionTitle = document.createElement("p");
+    exceptionTitle.className = "tribunal-voting-exception-title";
+    exceptionTitle.textContent = openException
+      ? `🔓 Exceção de votação aberta — ${tribunalLawPowerLabel(nextPower)} pode votar hoje mesmo`
+      : "🔓 Exceção de votação (uma a cada 30 dias)";
+    const exceptionStatus = document.createElement("p");
+    exceptionStatus.className = "tribunal-voting-exception-status";
+    exceptionStatus.textContent = openException
+      ? `Aberta pelo ${openException.openedBy} em ${tribunalFormatDate(openException.date)}: "${openException.reason}" A regra de um ministro por dia continua valendo para os outros casos.`
+      : blockedToday
+        ? `${tribunalLawPowerLabel(nextPower)} só votaria amanhã pela regra de 3 dias. Por erro ou divergência neste caso, o Presidente pode abrir a exceção e liberar o voto hoje. ${tribunalVotingExceptionStatusLine(votingExceptions, today)}`
+        : tribunalVotingExceptionStatusLine(votingExceptions, today);
+    exceptionBox.append(exceptionTitle, exceptionStatus);
+    const history = tribunalVotingExceptionsSorted(votingExceptions).slice(0, 3);
+    if (history.length) {
+      const historyTitle = document.createElement("p");
+      historyTitle.className = "tribunal-voting-exception-history-title";
+      historyTitle.textContent = "Histórico de exceções:";
+      exceptionBox.append(historyTitle);
+      for (const entry of history) {
+        const line = document.createElement("p");
+        line.className = "tribunal-voting-exception-history";
+        line.textContent = `${tribunalFormatDate(entry.date)} · ${entry.lawLabel || "lei"} · ${tribunalVotingKindLabel(entry.kind)} · liberou ${tribunalLawPowerLabel(entry.powerId)} · ${entry.status === "usada" ? "usada" : "aberta"} · ${entry.openedBy}: "${entry.reason}"`;
+        exceptionBox.append(line);
+      }
+    }
+    if (!openException && blockedToday) {
+      const lock = tribunalVotingExceptionLock(votingExceptions, today);
+      const form = document.createElement("form");
+      form.className = "tribunal-report-box tribunal-voting-exception-form";
+      const reasonLabel = document.createElement("label");
+      reasonLabel.textContent = "Motivo da exceção (obrigatório — erro ou divergência neste caso)";
+      const reasonInput = document.createElement("textarea");
+      reasonInput.className = "tribunal-voting-exception-reason";
+      reasonInput.maxLength = 280;
+      reasonInput.rows = 2;
+      reasonInput.placeholder = "Ex.: Helena não conseguiu votar, disse só amanhã — divergência neste caso.";
+      const confirmLabel = document.createElement("label");
+      confirmLabel.className = "tribunal-voting-exception-confirm";
+      const confirmInput = document.createElement("input");
+      confirmInput.type = "checkbox";
+      confirmInput.className = "tribunal-voting-exception-confirm-input";
+      const confirmText = document.createElement("span");
+      confirmText.textContent = "Confirmo, Presidente Maviael — com a concordância da Ministra Malaca quando combinada no chat.";
+      confirmLabel.append(confirmInput, confirmText);
+      const openButton = document.createElement("button");
+      openButton.className = "subtle-button tribunal-voting-exception-open";
+      openButton.type = "submit";
+      openButton.disabled = lock.locked;
+      openButton.textContent = lock.locked
+        ? `🔒 Exceção travada — próxima só em ${tribunalFormatDate(lock.nextDate)}`
+        : `🔓 Abrir exceção de votação — liberar ${tribunalLawPowerLabel(nextPower)} hoje`;
+      form.append(reasonLabel, reasonInput, confirmLabel, openButton);
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (!confirmInput.checked) {
+          showToast("Confirme a abertura da exceção, Presidente.");
+          return;
+        }
+        const result = tribunalOpenVotingException(tribunalData.votingExceptions, {
+          lawId: law.id,
+          lawLabel: `${tribunalLawNumberLabel(law.number)} — ${law.title}`,
+          kind,
+          powerId: nextPower,
+          reason: reasonInput.value,
+          openedBy: "Presidente Maviael"
+        }, today, new Date());
+        if (!result.ok) {
+          const messages = {
+            "motivo-vazio": "Escreva o motivo da exceção — o erro ou a divergência neste caso.",
+            "trava-excecao": `A exceção tem trava de 30 dias: a próxima só libera em ${result.nextDate ? tribunalFormatDate(result.nextDate) : "—"}.`,
+            "excecao-ja-aberta": "Já há uma exceção aberta para este ministro nesta votação.",
+            "ministro-invalido": "Este ministro não precisa de exceção para votar.",
+            "data-invalida": "A data de hoje não é válida."
+          };
+          showToast(messages[result.error] || "Não foi possível abrir a exceção.");
+          return;
+        }
+        tribunalData.votingExceptions = result.exceptions;
+        saveTribunalData();
+        renderTribunal();
+        showToast(`🔓 Exceção aberta: ${tribunalLawPowerLabel(nextPower)} pode votar hoje mesmo. A próxima exceção só daqui a 30 dias.`, "success");
+      });
+      exceptionBox.append(form);
+    }
+    box.append(exceptionBox);
+  }
   // Fase 65 — Ministério dos 4 Poderes: o ministro do dia vota no
   // seu dia e a Ministra Malaca pode dar o 4º voto a qualquer hora,
   // então a caixa mostra os dois formulários que faltam.
@@ -12783,7 +12966,9 @@ function tribunalLawVoteBox(law, kind, today) {
     : "Escreva por que este ministro aprova, reprova ou se abstém.";
   const note = document.createElement("p");
   note.className = "tribunal-report-note";
-  note.textContent = isMalaca
+  note.textContent = !isMalaca && openException && voterPower === nextPower
+    ? "🔓 Exceção de votação aberta: este ministro pode votar hoje mesmo, fora da regra de um por dia, pelo motivo registrado acima. A exceção fica usada com este voto e a próxima só daqui a 30 dias."
+    : isMalaca
     ? "A Ministra Malaca representa o poder do Presidente entre os 4 poderes e vota a qualquer hora, com a versão dela por escrito. A decisão só sai quando os 4 ministros tiverem votado — maioria decide, empate mantém como está."
     : kind === "extincao"
     ? "A lei continua em vigor durante a votação. Um ministro por dia, em 3 dias: se a maioria aprovar, a lei fica extinta e some do livrinho e dos históricos; se rejeitar ou empatar, continua como estava."
@@ -12799,15 +12984,16 @@ function tribunalLawVoteBox(law, kind, today) {
   form.append(label, decisionRow, reasonLabel, reasonInput, note, save);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    const voteOptions = { allowSameDay: Boolean(openException && voterPower === nextPower) };
     const result = kind === "criacao"
-      ? tribunalApproveLawCreation(law, voterPower, decision, reasonInput.value, today)
+      ? tribunalApproveLawCreation(law, voterPower, decision, reasonInput.value, today, voteOptions)
       : kind === "revisao"
-        ? tribunalVoteLawReview(law, openReview ? openReview.id : "", voterPower, decision, reasonInput.value, today)
+        ? tribunalVoteLawReview(law, openReview ? openReview.id : "", voterPower, decision, reasonInput.value, today, voteOptions)
         : kind === "canetada"
-          ? tribunalVotePresidentDecree(law, openDecree ? openDecree.id : "", voterPower, decision, reasonInput.value, today)
+          ? tribunalVotePresidentDecree(law, openDecree ? openDecree.id : "", voterPower, decision, reasonInput.value, today, voteOptions)
           : kind === "extincao"
-            ? tribunalVoteLawExtinction(law, openExtinction ? openExtinction.id : "", voterPower, decision, reasonInput.value, today)
-            : tribunalApproveLawChange(law, voterPower, decision, reasonInput.value, today);
+            ? tribunalVoteLawExtinction(law, openExtinction ? openExtinction.id : "", voterPower, decision, reasonInput.value, today, voteOptions)
+            : tribunalApproveLawChange(law, voterPower, decision, reasonInput.value, today, voteOptions);
     if (!result.ok) {
       const messages = {
         "poder-fora-da-ordem": "Este poder não é o próximo a votar.",
@@ -12818,7 +13004,7 @@ function tribunalLawVoteBox(law, kind, today) {
         "extincao-invalida": "Não há extinção aguardando votação nesta lei.",
         "extincao-ja-decidida": "Esta extinção já foi decidida pela corte.",
         "motivo-vazio": "Escreva o motivo do voto.",
-        "mesmo-dia": "Cada ministro vota em um dia: o próximo ministro só vota amanhã.",
+        "mesmo-dia": "Cada ministro vota em um dia: o próximo ministro só vota amanhã — ou abra a exceção de votação acima, se houver erro ou divergência e a trava de 30 dias permitir.",
         "data-invalida": "A data de hoje não é válida.",
         "lei-nao-proposta": "Esta lei não é mais uma proposta.",
         "sem-correcao-pendente": "Não há correção pendente nesta lei.",
@@ -12827,6 +13013,9 @@ function tribunalLawVoteBox(law, kind, today) {
       };
       showToast(messages[result.error] || "Não foi possível registrar o voto.");
       return;
+    }
+    if (openException && voterPower === nextPower) {
+      tribunalData.votingExceptions = tribunalVotingExceptionMarkUsed(tribunalData.votingExceptions, openException.id, today);
     }
     const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
     if ((result.outcome === "reprovado" || result.outcome === "empatado") && kind === "criacao") {
