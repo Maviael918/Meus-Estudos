@@ -124,7 +124,7 @@ describe("Fase 41 — placar colorido dos votos dos 4 ministros (Fase 65)", () =
     expect(app).toContain("function tribunalLawScoreboardElement(votes, kind)");
     expect(app).toContain("box.append(tribunalLawScoreboardElement(votes, kind))");
     expect(app).toContain("body.append(tribunalLawScoreboardElement(votes, kind))");
-    expect(app).toContain("tribunalLawScoreboardElement(openReview.votes, \"revisao\")");
+    expect(app).toContain("tribunalLawScoreboardElement(entry.votes, \"revisao\")");
     for (const source of [css, darkCss]) {
       expect(source).toContain(".tribunal-law-scoreboard");
       expect(source).toContain(".tribunal-law-score-chip.is-favoravel");
@@ -330,7 +330,7 @@ describe("Fase 41 — História da bebida", () => {
   });
 
   it("service worker novo guarda o arquivo da história", () => {
-    expect(sw).toContain("meus-estudos-v59");
+    expect(sw).toContain("meus-estudos-v60");
     expect(sw).toContain("./tribunal-historia-bebida.js");
   });
 
