@@ -973,3 +973,16 @@
 .tribunal-advogado-recurso { display: grid; gap: 8px; }
 .tribunal-advogado-recorrer-toggle { width: 100%; min-height: 52px; font-size: 16px; }
 .tribunal-crime-regra { font-weight: 700; }
+
+/* Fase 72 — Consultar meu advogado. */
+.tribunal-lawyer-examples { display: grid; gap: 10px; margin: 12px 0; }
+.tribunal-lawyer-example { width: 100%; min-height: 56px; font-size: 16px; font-weight: 700; text-align: left; }
+#tribunal-lawyer-submit { width: 100%; min-height: 56px; font-size: 16px; font-weight: 700; }
+.tribunal-lawyer-answer { display: grid; gap: 8px; margin: 12px 0; padding: 14px; border: 1px solid #e5ede3; border-left: 6px solid #b8860b; border-radius: 12px; background: #fbfcfa; color: #314438; font-size: 16px; line-height: 1.6; }
+.tribunal-lawyer-answer p { margin: 0; white-space: pre-line; }
+.tribunal-lawyer-history { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
+.tribunal-lawyer-consultation { display: grid; gap: 8px; padding: 14px; border: 1px solid #e5ede3; border-left: 6px solid #b8860b; border-radius: 12px; background: #fbfcfa; color: #314438; }
+.tribunal-lawyer-meta { margin: 0; font-size: 14px; line-height: 1.5; }
+.tribunal-lawyer-answer-text { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-line; }
+.tribunal-lawyer-delete { width: 100%; min-height: 52px; font-size: 16px; font-weight: 700; }
+.tribunal-lawyer-empty { font-size: 15px; line-height: 1.6; }
