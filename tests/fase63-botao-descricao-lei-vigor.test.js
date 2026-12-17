@@ -50,6 +50,6 @@ describe("Fase 63 — botão de descrição na lei em vigor", () => {
   });
 
   it("service worker atualizado para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v56");
+    expect(sw).toContain("meus-estudos-v57");
   });
 });
