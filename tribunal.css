@@ -952,3 +952,7 @@
 .tribunal-sentence-actions { display: grid; gap: 10px; }
 .tribunal-sentence-actions .primary-button, .tribunal-sentence-actions .subtle-button, .tribunal-sentence-done, .tribunal-sentence-pronounce-toggle { width: 100%; min-height: 56px; font-size: 16px; font-weight: 700; }
 .tribunal-sentence-hours-input { width: 100%; min-height: 52px; padding: 10px 12px; font-size: 17px; border-radius: 10px; box-sizing: border-box; }
+
+/* Fase 68 — regra dos 20 dias / nenhum processo em aberto. */
+.tribunal-new-law-gate { font-size: 15px; line-height: 1.6; }
+#tribunal-law-create-toggle:disabled, #tribunal-malaca-propose-toggle:disabled { opacity: .45; cursor: not-allowed; }

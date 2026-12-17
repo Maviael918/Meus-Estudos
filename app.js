@@ -5528,6 +5528,65 @@ function tribunalVoteLawExtinction(law, requestId, powerId, decision, reason, da
   history.push({ kind: "extincao", requestedAt: request.requestedAt, requestedBy: "Presidente Maviael", reason: outcome === "empatada" ? `Extinção empatada (${score}) — a lei continua em vigor. Motivo da extinção: "${request.reason}"` : `Extinção rejeitada pela corte (${score}) — a lei continua em vigor. Motivo da extinção: "${request.reason}"`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: outcome === "empatada" ? "empatado" : "reprovado", decidedAt });
   return { ok: true, outcome, law: { ...law, extinctionRequests: next, history } };
 }
+// Fase 68 — regra dele em 2026-12-17: "a criação de uma nova lei
+// só poder depois que não houver nenhuma lei em aberto e não
+// podemos criar nova lei a 20 dias de outra criada pra não
+// bagunçar a mente". Vale para ele e para a proposta da Ministra
+// Malaca. Não bloqueia votar, canetada, extinção, acusação,
+// sentença nem editar descrição de lei existente.
+const TRIBUNAL_NEW_LAW_MIN_DAYS = 20;
+function tribunalLawCreatedDate(law) {
+  if (!law || typeof law !== "object") return "";
+  const candidates = [
+    law.approval && typeof law.approval === "object" ? law.approval.proposedAt : "",
+    law.createdAt
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && tribunalIsValidDate(candidate.slice(0, 10))) return candidate.slice(0, 10);
+  }
+  return "";
+}
+function tribunalNewLawGate(laws, today) {
+  const kindLabels = {
+    criacao: "proposta em votação",
+    correcao: "correção em votação",
+    revisao: "revisão pendente",
+    canetada: "canetada em revisão",
+    extincao: "extinção em votação"
+  };
+  const open = [];
+  let lastCreatedDate = "";
+  let lastCreatedLaw = null;
+  for (const law of tribunalVisibleLaws(laws)) {
+    const label = `${tribunalLawNumberLabel(law.number)} — ${law.title || "Lei sem título"}`;
+    if (law.status === "proposta") open.push({ lawId: law.id, kind: "criacao", label: `${label}: ${kindLabels.criacao}` });
+    if (law.pendingChange) open.push({ lawId: law.id, kind: "correcao", label: `${label}: ${kindLabels.correcao}` });
+    if (tribunalLawReviewOpen(law)) open.push({ lawId: law.id, kind: "revisao", label: `${label}: ${kindLabels.revisao}` });
+    if (tribunalPresidentDecreeOpen(law)) open.push({ lawId: law.id, kind: "canetada", label: `${label}: ${kindLabels.canetada}` });
+    if (tribunalLawExtinctionOpen(law)) open.push({ lawId: law.id, kind: "extincao", label: `${label}: ${kindLabels.extincao}` });
+    const created = tribunalLawCreatedDate(law);
+    if (created && created > lastCreatedDate) { lastCreatedDate = created; lastCreatedLaw = law; }
+  }
+  let releaseDate = "";
+  let daysLeft = 0;
+  if (lastCreatedDate && tribunalIsValidDate(today)) {
+    const release = new Date(`${lastCreatedDate}T12:00:00Z`);
+    release.setUTCDate(release.getUTCDate() + TRIBUNAL_NEW_LAW_MIN_DAYS);
+    releaseDate = release.toISOString().slice(0, 10);
+    daysLeft = Math.max(0, Math.round((Date.parse(`${releaseDate}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000));
+  }
+  const waitingDays = daysLeft > 0;
+  const allowed = !open.length && !waitingDays;
+  const reasons = [];
+  if (open.length) reasons.push(`Ainda há lei/processo em aberto: ${open.map((entry) => entry.label).join("; ")}. Nova lei só depois que tudo fechar, pra não bagunçar a mente.`);
+  if (waitingDays) reasons.push(`A última lei foi criada em ${tribunalFormatDate(lastCreatedDate)}${lastCreatedLaw ? ` (${tribunalLawNumberLabel(lastCreatedLaw.number)} — ${lastCreatedLaw.title || "Lei sem título"})` : ""}. Nova lei liberada a partir de ${tribunalFormatDate(releaseDate)} — ${daysLeft === 1 ? "falta 1 dia" : `faltam ${daysLeft} dias`} (regra dos 20 dias, pra não bagunçar a mente).`);
+  return {
+    allowed, open, lastCreatedDate, releaseDate, daysLeft,
+    message: allowed
+      ? "✅ Nova lei liberada: nenhum processo em aberto e já passaram 20 dias da última lei criada."
+      : `🔒 Criação de nova lei bloqueada por enquanto. ${reasons.join(" ")}`
+  };
+}
 // Fase 66 — organização do Tribunal (aprovado por ele em 2026-12-16:
 // "Faça tudo que vc pensou gostei"): pauta do dia, livro de
 // precedentes e ficha de cada ministro. Só leitura dos dados que já
@@ -13011,9 +13070,28 @@ function renderTribunalOverview(today) {
   }
 }
 
+
+// Fase 68 — mostra a regra dos 20 dias / nenhum processo em aberto
+// nos dois lugares de criar lei (livrinho e Ministério/Malaca),
+// com botão desabilitado e o motivo quando bloqueado.
+function tribunalRenderNewLawGate(today) {
+  const gate = tribunalNewLawGate(tribunalData.laws, today || studyDateValue());
+  for (const [buttonId, noteId] of [["tribunal-law-create-toggle", "tribunal-law-create-gate"], ["tribunal-malaca-propose-toggle", "tribunal-malaca-propose-gate"]]) {
+    const button = byId(buttonId);
+    if (button) button.disabled = !gate.allowed;
+    const note = byId(noteId);
+    if (note) note.textContent = gate.message;
+  }
+  if (!gate.allowed) {
+    const form = byId("tribunal-law-form");
+    if (form) form.classList.add("hidden");
+  }
+  return gate;
+}
 function renderTribunal() {
   renderTribunalSyncStatus();
   const today = studyDateValue();
+  tribunalRenderNewLawGate(today);
   byId("central-tribunal-summary").textContent = "O juiz está de plantão";
   const advogadoPanel = byId("tribunal-advogado-analysis");
   if (advogadoPanel) {
@@ -14459,6 +14537,15 @@ let tribunalLawProposer = "você";
 function submitTribunalLaw(event) {
   event.preventDefault();
   const today = studyDateValue();
+  // Fase 68 — nenhuma lei em aberto + 20 dias da última criada.
+  // Vale igual para ele e para a proposta da Ministra Malaca.
+  const gate = tribunalNewLawGate(tribunalData.laws, today);
+  if (!gate.allowed) {
+    byId("tribunal-law-status").textContent = gate.message;
+    showToast(gate.message);
+    tribunalRenderNewLawGate(today);
+    return;
+  }
   const articles = [...document.querySelectorAll(".tribunal-law-article")].map((input) => input.value);
   const result = tribunalCreateLaw(tribunalData.laws, {
     title: byId("tribunal-law-title").value,
@@ -15649,6 +15736,7 @@ byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
 // Fase 30 — criar lei com os 3 poderes: o botão abre e fecha o
 // formulário, e o botão de artigo adiciona mais um campo (no máximo 6).
 byId("tribunal-law-create-toggle").addEventListener("click", () => {
+  if (!tribunalRenderNewLawGate().allowed) { showToast(tribunalNewLawGate(tribunalData.laws, studyDateValue()).message); return; }
   tribunalLawProposer = "você";
   const form = byId("tribunal-law-form");
   const opening = form.classList.contains("hidden");
@@ -15672,6 +15760,7 @@ byId("tribunal-law-form").addEventListener("submit", submitTribunalLaw);
 // formulário de criar lei, marcando a proposta como da Ministra
 // Malaca; ela entra na mesma votação dos 4 ministros.
 byId("tribunal-malaca-propose-toggle")?.addEventListener("click", () => {
+  if (!tribunalRenderNewLawGate().allowed) { showToast(tribunalNewLawGate(tribunalData.laws, studyDateValue()).message); return; }
   tribunalLawProposer = "malaca";
   tribunalOpenLawId = null;
   renderTribunal();
