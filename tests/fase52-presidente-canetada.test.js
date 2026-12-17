@@ -31,7 +31,9 @@ const lawLockDaysSource = app.match(/const TRIBUNAL_LAW_CHANGE_LOCK_DAYS = [^;]+
 expect(lawIdSource).toBeTruthy();
 expect(lawLockDaysSource).toBeTruthy();
 
+const decreeCategoriesSource = app.match(/const TRIBUNAL_DECREE_CATEGORIES = \{[\s\S]*?\n\};/)?.[0];
 const tribunal = new Function(
+  decreeCategoriesSource + ";" +
   lawIdSource + ";" + lawLockDaysSource + ";" +
   extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
   extractObjectConst(app, "TRIBUNAL_LAW_STANCE_LABELS") + ";" +
@@ -56,6 +58,15 @@ const tribunal = new Function(
   extractFunction(app, "tribunalLawReviewOpen") + ";" +
   extractFunction(app, "tribunalRequestLawReview") + ";" +
   extractFunction(app, "tribunalPresidentDecreeOpen") + ";" +
+  extractFunction(app, "tribunalFormatDate") + ";" +
+  extractFunction(app, "tribunalIsValidDate") + ";" +
+  extractFunction(app, "tribunalDecreeCategory") + ";" +
+  extractFunction(app, "tribunalDecreeCategoryLabel") + ";" +
+  extractFunction(app, "tribunalDecreeAppealDate") + ";" +
+  extractFunction(app, "tribunalPresidentDecreeWaitingAppeal") + ";" +
+  extractFunction(app, "tribunalDecreeAppealAvailable") + ";" +
+  extractFunction(app, "tribunalDecreeStatusLine") + ";" +
+  extractFunction(app, "tribunalAdvogadoDecreeNote") + ";" +
   extractFunction(app, "tribunalLawSnapshot") + ";" +
   extractFunction(app, "tribunalPresidentCleanPatch") + ";" +
   extractFunction(app, "tribunalPresidentDecreeLines") + ";" +
@@ -141,7 +152,7 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
   it("a corte lê o motivo e o antes/depois antes de votar", () => {
     const withDecree = decree().law;
     const lines = tribunalLawWrittenLines(withDecree, "canetada");
-    expect(lines[0]).toContain("Motivo da canetada que o Presidente Maviael escreveu");
+    expect(lines[0]).toContain("🥉 Canetada de bronze — motivo que o Presidente Maviael escreveu");
     expect(lines[0]).toContain("A descrição precisava ficar clara hoje.");
     expect(lines.join("\n")).toContain("Descrição — antes:");
     expect(lines.join("\n")).toContain("Descrição — depois da canetada:");
@@ -260,11 +271,11 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     expect(page).toContain("manter ou derrubar");
     expect(app).toContain('"presidente"');
     expect(app).toContain("🖊️ Canetada do Presidente");
-    expect(app).toContain("Em vigor por canetada do Presidente Maviael");
+    expect(app).toContain("tribunalDecreeStatusLine(openDecree, today)");
     expect(app).toContain('tribunalLawVoteBox(law, "canetada", today)');
     expect(app).toContain("renderTribunalPresident");
     expect(css).toContain(".tribunal-law-decree");
     expect(css).toContain(".tribunal-president-toggle");
-    expect(sw).toContain("meus-estudos-v55");
+    expect(sw).toContain("meus-estudos-v56");
   });
 });

@@ -42,7 +42,9 @@ const hearingDaysSource = app.match(/const TRIBUNAL_HEARING_MAX_BUSINESS_DAYS = 
 const regraSource = app.match(/const TRIBUNAL_CRIME_REGISTRADO_REGRA = "[^"]+";/)?.[0];
 expect(lawIdSource && lockDaysSource && recenteSource && seloSource && hearingDaysSource && regraSource).toBeTruthy();
 
+const decreeCategoriesSource = app.match(/const TRIBUNAL_DECREE_CATEGORIES = \{[\s\S]*?\n\};/)?.[0];
 const t = new Function(
+  decreeCategoriesSource + ";" +
   [lawIdSource, lockDaysSource, recenteSource, seloSource, hearingDaysSource, regraSource].join(";") + ";" +
   extractConst(app, "TRIBUNAL_CORRECTIVE_MEASURES") + ";" +
   extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
@@ -74,7 +76,7 @@ const t = new Function(
     "tribunalCrimeRegistrado", "tribunalRegistrarCrimeSentenca",
     "tribunalAdvogadoRecorrerPrimeiraInstancia",
     "tribunalLawPowerLabel", "tribunalLawNextPower", "tribunalLawVoteLabel",
-    "tribunalLawScoreboard", "tribunalPresidentDecreeOpen",
+    "tribunalLawScoreboard", "tribunalPresidentDecreeOpen", "tribunalFormatDate", "tribunalIsValidDate", "tribunalDecreeCategory", "tribunalDecreeCategoryLabel", "tribunalDecreeAppealDate", "tribunalPresidentDecreeWaitingAppeal", "tribunalDecreeAppealAvailable", "tribunalDecreeStatusLine", "tribunalAdvogadoDecreeNote",
     "tribunalLawExtinctionOpen", "tribunalVisibleLaws",
     "tribunalOpenLawVotings", "tribunalVotingKindLabel", "tribunalDayAgenda",
     "tribunalLawMaintenanceLine", "tribunalSetLawMaintenance",
@@ -224,6 +226,6 @@ describe("Fase 71 — tela", () => {
   });
 
   it("cache sobe para v53", () => {
-    expect(sw).toContain("meus-estudos-v55");
+    expect(sw).toContain("meus-estudos-v56");
   });
 });

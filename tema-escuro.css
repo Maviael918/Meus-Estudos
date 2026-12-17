@@ -1848,3 +1848,11 @@ a {
   background: var(--tema-navy-3);
   color: var(--tema-ouro-claro);
 }
+
+/* Fase 74 — categorias de canetada no navy/ouro. */
+.tribunal-decree-category { color: var(--tema-texto); background: var(--tema-cartao-2); }
+.tribunal-decree-category.is-ouro { border-color: var(--tema-ouro); background: rgb(212 175 55 / 16%); }
+.tribunal-decree-category.is-prata { border-color: #aeb9c6; background: rgb(174 185 198 / 14%); }
+.tribunal-decree-category.is-bronze { border-color: #c98d54; background: rgb(201 141 84 / 14%); }
+.tribunal-law-book-badge.is-canetada-ouro { background: rgb(212 175 55 / 30%); border-color: var(--tema-ouro); color: var(--tema-ouro-claro); }
+.tribunal-law-book-badge.is-canetada-prata { background: rgb(174 185 198 / 22%); border-color: #aeb9c6; color: #e3e9f0; }

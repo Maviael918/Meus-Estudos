@@ -83,7 +83,7 @@ describe("Fase 43 — ícones 3D retirados do Tribunal", () => {
     expect(existsSync(new URL("../three.min.js", import.meta.url))).toBe(false);
     expect(sw).not.toContain("tribunal-icons-3d");
     expect(sw).not.toContain("three.min.js");
-    expect(sw).toContain("meus-estudos-v55");
+    expect(sw).toContain("meus-estudos-v56");
   });
 
   it("página Início fica com sincronização e resumo, sem cena", () => {
