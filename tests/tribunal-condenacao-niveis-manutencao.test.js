@@ -83,7 +83,7 @@ describe("Fase 43 — ícones 3D retirados do Tribunal", () => {
     expect(existsSync(new URL("../three.min.js", import.meta.url))).toBe(false);
     expect(sw).not.toContain("tribunal-icons-3d");
     expect(sw).not.toContain("three.min.js");
-    expect(sw).toContain("meus-estudos-v48");
+    expect(sw).toContain("meus-estudos-v49");
   });
 
   it("página Início fica com sincronização e resumo, sem cena", () => {
@@ -207,7 +207,10 @@ describe("Fase 43 — condenação com base na lei", () => {
   it("status: ativa até o fim previsto, cumprida depois ou ao registrar", () => {
     const { condenacao } = tribunal.tribunalPronunciarCondenacao(casoNegado({ nivelEmbriaguez: 1 }), leiSeca(), {}, "2026-12-12");
     expect(tribunal.tribunalCondenacaoStatus(condenacao, "2026-12-20")).toBe("ativa");
-    expect(tribunal.tribunalCondenacaoStatus(condenacao, "2027-01-13")).toBe("cumprida");
+    // Fase 67: prazo terminado mas multa em horas sem pagar = ainda ativa;
+    // com as horas pagas, cumprida.
+    expect(tribunal.tribunalCondenacaoStatus(condenacao, "2027-01-13")).toBe("ativa");
+    expect(tribunal.tribunalCondenacaoStatus({ ...condenacao, pagamentosHoras: [{ date: "2027-01-10", horas: 5 }] }, "2027-01-13")).toBe("cumprida");
     expect(tribunal.tribunalCondenacaoStatus({ ...condenacao, cumpridaEm: "2026-12-30" }, "2026-12-30")).toBe("cumprida");
     expect(tribunal.tribunalCondenacaoLine(condenacao, "2026-12-20")).toContain("Condenação com base na Lei nº 001");
     expect(tribunal.tribunalCondenacaoLine(condenacao, "2026-12-20")).toContain("ativa");
@@ -235,7 +238,9 @@ describe("Fase 43 — condenação com base na lei", () => {
     const ativas = tribunal.tribunalActiveCondenacoes([once.case, casoNegado({ id: "caso-2" })], "2026-12-20");
     expect(ativas).toHaveLength(1);
     expect(ativas[0].condenacao.penaMeses).toBe(6);
-    expect(tribunal.tribunalActiveCondenacoes([once.case], "2027-07-01")).toHaveLength(0);
+    expect(tribunal.tribunalActiveCondenacoes([once.case], "2027-07-01")).toHaveLength(1);
+    const paga = { ...once.case, condenacao: { ...once.case.condenacao, pagamentosHoras: [{ date: "2027-06-01", horas: 20 }] } };
+    expect(tribunal.tribunalActiveCondenacoes([paga], "2027-07-01")).toHaveLength(0);
   });
 
   it("condenação sobrevive à normalização/sync", () => {
@@ -259,7 +264,7 @@ describe("Fase 43 — condenação com base na lei", () => {
     expect(app).toContain("tribunalCanCondenar(caseRecord, caseLaw, today, hearings)");
     expect(app).toContain("Registrar pena cumprida");
     expect(app).toContain("tribunalActiveCondenacoes(tribunalData.cases, today)");
-    expect(app).toContain('title: "Condenações"');
+    expect(app).toContain('title: "Sentenças"');
     expect(css).toContain(".tribunal-condenacao {");
     expect(darkCss).toContain(".tribunal-condenacao {");
   });

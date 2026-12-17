@@ -5586,10 +5586,14 @@ function tribunalDayAgenda(data, today) {
     });
   }
   for (const entry of tribunalActiveCondenacoes(safe.cases, today)) {
+    const multaHoras = Number.isSafeInteger(entry.condenacao.multaHoras) && entry.condenacao.multaHoras > 0 ? entry.condenacao.multaHoras : 0;
+    const horasPagas = (Array.isArray(entry.condenacao.pagamentosHoras) ? entry.condenacao.pagamentosHoras : [])
+      .reduce((sum, payment) => sum + (payment && Number.isFinite(payment.horas) && payment.horas > 0 ? payment.horas : 0), 0);
+    const horasRestantes = Math.max(0, multaHoras - horasPagas);
     items.push({
-      kind: "condenacao", icon: "🔨", page: "casos",
-      title: `Condenação ativa — ${tribunalLawNumberLabel(entry.condenacao.lawNumber)} ${entry.condenacao.lawTitle}`,
-      text: `${entry.condenacao.penaTexto || entry.condenacao.punicao || ""}${entry.condenacao.fimPrevisto ? ` Pena até ${tribunalFormatDate(entry.condenacao.fimPrevisto)}.` : ""}`.trim()
+      kind: "condenacao", icon: "⚖️", page: "sentencas",
+      title: `Sentença ativa — ${tribunalLawNumberLabel(entry.condenacao.lawNumber)} ${entry.condenacao.lawTitle}`,
+      text: `${entry.condenacao.penaTexto || entry.condenacao.punicao || ""}${multaHoras > 0 ? ` Faltam pagar ${horasRestantes} de ${multaHoras} horas alternadas.` : ""}${entry.condenacao.fimPrevisto ? ` Pena até ${tribunalFormatDate(entry.condenacao.fimPrevisto)}.` : ""}`.trim()
     });
   }
   return { emDia: items.length === 0, items };
@@ -5920,14 +5924,25 @@ function tribunalPronunciarCondenacao(caseRecord, law, input, today) {
     penaMeses: pena.penaMeses, multaHoras: pena.multaHoras, penaTexto: pena.texto,
     fundamentacao, pronunciadaEm: date, inicio: date,
     fimPrevisto: pena.penaMeses !== null ? tribunalAddMonths(date, pena.penaMeses) : "",
-    cumpridaEm: ""
+    cumpridaEm: "",
+    // Fase 67 — pagamentos da multa em horas alternadas: cada hora
+    // cumprida que ele registra entra aqui com a data.
+    pagamentosHoras: []
   };
   return { ok: true, condenacao, case: { ...caseRecord, condenacao } };
 }
 function tribunalCondenacaoStatus(condenacao, today) {
   if (!condenacao || typeof condenacao !== "object") return "";
   if (typeof condenacao.cumpridaEm === "string" && condenacao.cumpridaEm) return "cumprida";
-  if (tribunalIsValidDate(condenacao.fimPrevisto) && tribunalIsValidDate(today) && today > condenacao.fimPrevisto) return "cumprida";
+  // Fase 67 — a sentença tem duas partes: o tempo da pena e a multa
+  // em horas alternadas. Só está cumprida quando o prazo terminou E
+  // as horas foram pagas (ou ele confirma o cumprimento).
+  const multaHoras = Number.isSafeInteger(condenacao.multaHoras) && condenacao.multaHoras > 0 ? condenacao.multaHoras : 0;
+  const horasPagas = (Array.isArray(condenacao.pagamentosHoras) ? condenacao.pagamentosHoras : [])
+    .reduce((sum, entry) => sum + (entry && Number.isFinite(entry.horas) && entry.horas > 0 ? entry.horas : 0), 0);
+  const prazoTerminou = !tribunalIsValidDate(condenacao.fimPrevisto)
+    || (tribunalIsValidDate(today) && today > condenacao.fimPrevisto);
+  if (prazoTerminou && horasPagas >= multaHoras) return "cumprida";
   return "ativa";
 }
 function tribunalCondenacaoLine(condenacao, today) {
@@ -5962,6 +5977,85 @@ function tribunalActiveCondenacoes(cases, today) {
   return (Array.isArray(cases) ? cases : [])
     .filter((entry) => entry && entry.condenacao && tribunalCondenacaoStatus(entry.condenacao, today) === "ativa")
     .map((entry) => ({ caseRecord: entry, condenacao: entry.condenacao }));
+}
+// Fase 67 — área de Sentenças (pedido dele em 2026-12-16: "tá
+// faltando a sentença acusatória onde tenho que pagar caso
+// condenado"). A condenação já existia (Fase 43), mas não havia onde
+// ver o que falta pagar nem registrar o cumprimento das horas da
+// multa. Funções puras: progresso da multa, registro de pagamento de
+// horas, confirmação de cumprimento e as listas da página.
+function tribunalSentencaPagamentos(condenacao) {
+  if (!condenacao || typeof condenacao !== "object") return [];
+  return (Array.isArray(condenacao.pagamentosHoras) ? condenacao.pagamentosHoras : [])
+    .filter((entry) => entry && Number.isFinite(entry.horas) && entry.horas > 0)
+    .map((entry) => ({ date: typeof entry.date === "string" ? entry.date.slice(0, 10) : "", horas: entry.horas }));
+}
+function tribunalSentencaProgresso(condenacao, today) {
+  const multaHoras = condenacao && Number.isSafeInteger(condenacao.multaHoras) && condenacao.multaHoras > 0 ? condenacao.multaHoras : 0;
+  const pagamentos = tribunalSentencaPagamentos(condenacao);
+  const horasPagas = Math.min(multaHoras, pagamentos.reduce((sum, entry) => sum + entry.horas, 0));
+  const horasRestantes = Math.max(0, multaHoras - horasPagas);
+  return {
+    multaHoras, horasPagas, horasRestantes, pagamentos,
+    percentual: multaHoras > 0 ? Math.round((horasPagas / multaHoras) * 100) : 100,
+    prazoTerminou: !condenacao || !tribunalIsValidDate(condenacao.fimPrevisto)
+      || (tribunalIsValidDate(today) && today > condenacao.fimPrevisto),
+    status: tribunalCondenacaoStatus(condenacao, today)
+  };
+}
+// Registra horas cumpridas da multa. Não passa do total: se ele
+// registrar mais do que falta, conta só o que faltava. Se com esse
+// pagamento a multa fecha e o prazo já terminou, a sentença fica
+// cumprida na hora.
+function tribunalRegistrarPagamentoHoras(caseRecord, horas, today) {
+  if (!caseRecord || typeof caseRecord !== "object" || !caseRecord.condenacao) return { ok: false, error: "sem-sentenca" };
+  const quantidade = Number(horas);
+  if (!Number.isFinite(quantidade) || quantidade <= 0) return { ok: false, error: "horas-invalidas" };
+  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const progresso = tribunalSentencaProgresso(caseRecord.condenacao, date);
+  if (progresso.multaHoras <= 0) return { ok: false, error: "sem-multa" };
+  if (progresso.horasRestantes <= 0) return { ok: false, error: "multa-ja-paga" };
+  const registradas = Math.min(quantidade, progresso.horasRestantes);
+  const condenacao = {
+    ...caseRecord.condenacao,
+    pagamentosHoras: [...progresso.pagamentos, { date, horas: registradas }]
+  };
+  if (tribunalSentencaProgresso(condenacao, date).status === "cumprida" && !condenacao.cumpridaEm) {
+    condenacao.cumpridaEm = date;
+  }
+  return { ok: true, registradas, condenacao, case: { ...caseRecord, condenacao } };
+}
+function tribunalMarcarSentencaCumprida(caseRecord, today) {
+  if (!caseRecord || typeof caseRecord !== "object" || !caseRecord.condenacao) return { ok: false, error: "sem-sentenca" };
+  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const condenacao = { ...caseRecord.condenacao, cumpridaEm: date };
+  return { ok: true, condenacao, case: { ...caseRecord, condenacao } };
+}
+// Todas as sentenças reais (ativas primeiro, depois as cumpridas,
+// mais recentes antes) com o progresso de pagamento de cada uma.
+function tribunalSentencas(data, today) {
+  const safe = data && typeof data === "object" ? data : {};
+  return (Array.isArray(safe.cases) ? safe.cases : [])
+    .filter((entry) => entry && entry.condenacao && typeof entry.condenacao === "object")
+    .map((entry) => ({
+      caseId: entry.id, description: entry.description || "",
+      condenacao: entry.condenacao,
+      progresso: tribunalSentencaProgresso(entry.condenacao, today)
+    }))
+    .sort((a, b) => {
+      if (a.progresso.status !== b.progresso.status) return a.progresso.status === "ativa" ? -1 : 1;
+      return String(b.condenacao.pronunciadaEm || "").localeCompare(String(a.condenacao.pronunciadaEm || ""));
+    });
+}
+// Casos já julgados contra o Cay ainda sem sentença pronunciada —
+// para ele pronunciar a partir da área de Sentenças também.
+function tribunalCasosAguardandoSentenca(data, today) {
+  const safe = data && typeof data === "object" ? data : {};
+  const laws = Array.isArray(safe.laws) ? safe.laws : [];
+  return (Array.isArray(safe.cases) ? safe.cases : [])
+    .filter((entry) => entry && !entry.condenacao)
+    .map((entry) => ({ caseRecord: entry, law: laws.find((law) => law && law.id === entry.lawId) || null }))
+    .filter((entry) => tribunalCanCondenar(entry.caseRecord, entry.law, today, safe.hearings));
 }
 // Fase 43 — lei "em manutenção": incompleta, mas em vigor. O selo só
 // sinaliza que ainda falta completar as informações; a lei vale
@@ -6974,7 +7068,11 @@ function normalizeTribunalData(value) {
       pronunciadaEm: isDate(item.condenacao.pronunciadaEm) ? item.condenacao.pronunciadaEm : "",
       inicio: isDate(item.condenacao.inicio) ? item.condenacao.inicio : "",
       fimPrevisto: isDate(item.condenacao.fimPrevisto) ? item.condenacao.fimPrevisto : "",
-      cumpridaEm: isDate(item.condenacao.cumpridaEm) ? item.condenacao.cumpridaEm : ""
+      cumpridaEm: isDate(item.condenacao.cumpridaEm) ? item.condenacao.cumpridaEm : "",
+      pagamentosHoras: Array.isArray(item.condenacao.pagamentosHoras)
+        ? item.condenacao.pagamentosHoras.filter((entry) => entry && typeof entry === "object" && Number.isFinite(entry.horas) && entry.horas > 0)
+          .slice(0, 200).map((entry) => ({ date: isDate(entry.date) ? entry.date : "", horas: Math.min(entry.horas, 1000) }))
+        : []
     } : null,
     archived: item.archived === true,
     archivedAt: isDate(item.archivedAt) ? item.archivedAt : "",
@@ -12104,7 +12202,7 @@ function tribunalLawVoteBox(law, kind, today) {
 // (sincronização e resumo curto), Audiências, Leis, Casos,
 // Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
 // já existiam — nenhum dado, regra, voto ou comportamento muda.
-const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "ministerio", "precedentes", "casos", "advogado", "jogar"];
+const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "ministerio", "sentencas", "precedentes", "casos", "advogado", "jogar"];
 let activeTribunalPage = "inicio";
 
 function showTribunalPage(page) {
@@ -12630,6 +12728,212 @@ function renderTribunalMinistry() {
   }
 }
 
+// Fase 67 — página ⚖️ Sentenças: onde ele vê o que tem que pagar
+// se condenado e registra o cumprimento. Cada sentença mostra lei,
+// caso, data, pena, multa em horas com barra de progresso, histórico
+// de pagamentos e botões grandes (+1 hora, registrar horas, marcar
+// cumprida). Caso julgado contra o Cay ainda sem sentença aparece
+// aqui com o botão de pronunciar, reaproveitando a mesma lógica da
+// página de Casos. Só dados reais: sem sentença, tela vazia clara.
+function tribunalSentenceSaveCase(updatedCase) {
+  const index = tribunalData.cases.findIndex((entry) => entry.id === updatedCase.id);
+  if (index < 0) return false;
+  tribunalData.cases[index] = updatedCase;
+  saveTribunalData();
+  renderTribunal();
+  return true;
+}
+function renderTribunalSentences(today) {
+  const list = byId("tribunal-sentences-list");
+  const pendingList = byId("tribunal-sentences-pending-list");
+  if (!list || !pendingList) return;
+  list.replaceChildren();
+  pendingList.replaceChildren();
+  const sentences = tribunalSentencas(tribunalData, today);
+  if (!sentences.length) {
+    const empty = document.createElement("li");
+    empty.className = "tribunal-sentence-empty";
+    empty.textContent = "Nenhuma sentença ativa. Se um caso for julgado contra o Cay e a condenação for pronunciada com base na lei, a pena e a multa em horas aparecem aqui — com o que falta pagar e onde registrar cada hora cumprida.";
+    list.append(empty);
+  }
+  for (const entry of sentences) {
+    const { condenacao, progresso } = entry;
+    const li = document.createElement("li");
+    li.className = `tribunal-sentence is-${progresso.status}`;
+    const head = document.createElement("strong");
+    head.className = "tribunal-sentence-head";
+    head.textContent = `${progresso.status === "ativa" ? "🔨 Sentença ativa" : "✅ Sentença cumprida"} — ${tribunalLawNumberLabel(condenacao.lawNumber)} ${condenacao.lawTitle}`;
+    const detail = document.createElement("p");
+    detail.className = "tribunal-sentence-detail";
+    detail.textContent = [
+      entry.description ? `Caso: "${entry.description}"` : "",
+      condenacao.pronunciadaEm ? `Pronunciada em ${tribunalFormatDate(condenacao.pronunciadaEm)}` : "",
+      condenacao.penaTexto || condenacao.punicao || "",
+      condenacao.penaMeses ? `Tempo da pena: ${condenacao.penaMeses} ${condenacao.penaMeses === 1 ? "mês" : "meses"} sem beber` : "",
+      condenacao.fimPrevisto ? `Prazo final da pena: ${tribunalFormatDate(condenacao.fimPrevisto)}${progresso.prazoTerminou ? " (prazo terminado)" : ""}` : "",
+      condenacao.cumpridaEm ? `Cumprida em ${tribunalFormatDate(condenacao.cumpridaEm)}` : ""
+    ].filter(Boolean).join(" · ");
+    li.append(head, detail);
+    if (condenacao.fundamentacao) {
+      const fundamentacao = document.createElement("p");
+      fundamentacao.className = "tribunal-sentence-fundamentacao";
+      fundamentacao.textContent = `Fundamentação: ${condenacao.fundamentacao}`;
+      li.append(fundamentacao);
+    }
+    if (progresso.multaHoras > 0) {
+      const multa = document.createElement("p");
+      multa.className = "tribunal-sentence-multa";
+      multa.textContent = progresso.horasRestantes > 0
+        ? `💰 Multa: ${progresso.horasPagas} de ${progresso.multaHoras} horas alternadas pagas — faltam ${progresso.horasRestantes} ${progresso.horasRestantes === 1 ? "hora" : "horas"}.`
+        : `💰 Multa paga por completo: ${progresso.multaHoras} horas alternadas cumpridas.`;
+      const bar = document.createElement("div");
+      bar.className = "tribunal-sentence-bar";
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", String(progresso.multaHoras));
+      bar.setAttribute("aria-valuenow", String(progresso.horasPagas));
+      bar.setAttribute("aria-label", `Multa: ${progresso.horasPagas} de ${progresso.multaHoras} horas pagas`);
+      const fill = document.createElement("span");
+      fill.style.width = `${progresso.percentual}%`;
+      bar.append(fill);
+      li.append(multa, bar);
+      if (progresso.pagamentos.length) {
+        const history = document.createElement("ul");
+        history.className = "tribunal-sentence-payments";
+        for (const payment of [...progresso.pagamentos].reverse()) {
+          const item = document.createElement("li");
+          item.textContent = `✅ ${payment.horas} ${payment.horas === 1 ? "hora cumprida" : "horas cumpridas"}${payment.date ? ` em ${tribunalFormatDate(payment.date)}` : ""}`;
+          history.append(item);
+        }
+        li.append(history);
+      }
+      if (progresso.status === "ativa" && progresso.horasRestantes > 0) {
+        const actions = document.createElement("div");
+        actions.className = "tribunal-sentence-actions";
+        const plusOne = document.createElement("button");
+        plusOne.type = "button";
+        plusOne.className = "primary-button tribunal-sentence-plus-one";
+        plusOne.textContent = "＋1 hora cumprida";
+        plusOne.addEventListener("click", () => {
+          const caseRecord = tribunalData.cases.find((item) => item.id === entry.caseId);
+          const result = tribunalRegistrarPagamentoHoras(caseRecord, 1, today);
+          if (!result.ok) { showToast("Não foi possível registrar a hora."); return; }
+          if (tribunalSentenceSaveCase(result.case)) {
+            showToast(result.condenacao.cumpridaEm ? "Multa paga e sentença cumprida. O Tribunal reconhece." : "1 hora registrada. Continue assim.", "success");
+          }
+        });
+        const hoursInput = document.createElement("input");
+        hoursInput.type = "number";
+        hoursInput.min = "1";
+        hoursInput.step = "1";
+        hoursInput.inputMode = "numeric";
+        hoursInput.placeholder = "Horas";
+        hoursInput.className = "tribunal-sentence-hours-input";
+        hoursInput.setAttribute("aria-label", "Quantas horas cumpriu");
+        const register = document.createElement("button");
+        register.type = "button";
+        register.className = "subtle-button tribunal-sentence-register";
+        register.textContent = "Registrar horas cumpridas";
+        register.addEventListener("click", () => {
+          const caseRecord = tribunalData.cases.find((item) => item.id === entry.caseId);
+          const result = tribunalRegistrarPagamentoHoras(caseRecord, Number(hoursInput.value), today);
+          if (!result.ok) { showToast("Digite quantas horas você cumpriu."); return; }
+          if (tribunalSentenceSaveCase(result.case)) {
+            showToast(`${result.registradas} ${result.registradas === 1 ? "hora registrada" : "horas registradas"}.`, "success");
+          }
+        });
+        actions.append(plusOne, hoursInput, register);
+        li.append(actions);
+      }
+    }
+    if (progresso.status === "ativa") {
+      const doneButton = document.createElement("button");
+      doneButton.type = "button";
+      doneButton.className = "subtle-button tribunal-sentence-done";
+      doneButton.textContent = "✅ Marcar sentença como cumprida";
+      doneButton.addEventListener("click", () => {
+        const caseRecord = tribunalData.cases.find((item) => item.id === entry.caseId);
+        const result = tribunalMarcarSentencaCumprida(caseRecord, today);
+        if (!result.ok) { showToast("Não foi possível marcar como cumprida."); return; }
+        if (tribunalSentenceSaveCase(result.case)) showToast("Sentença registrada como cumprida. O Tribunal reconhece o cumprimento.", "success");
+      });
+      li.append(doneButton);
+    }
+    list.append(li);
+  }
+  const pending = tribunalCasosAguardandoSentenca(tribunalData, today);
+  if (!pending.length) {
+    const empty = document.createElement("li");
+    empty.className = "tribunal-sentence-empty";
+    empty.textContent = "Nenhum caso julgado aguardando sentença.";
+    pendingList.append(empty);
+  }
+  for (const entry of pending) {
+    const { caseRecord, law } = entry;
+    const li = document.createElement("li");
+    li.className = "tribunal-sentence-pending";
+    const head = document.createElement("strong");
+    head.textContent = `⚖️ Caso julgado contra o Cay — ${tribunalLawNumberLabel(law.number)} ${law.title}`;
+    const detail = document.createElement("p");
+    detail.textContent = caseRecord.description || "";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "primary-button tribunal-sentence-pronounce-toggle";
+    toggle.textContent = "⚖️ Pronunciar sentença";
+    const box = document.createElement("form");
+    box.className = "tribunal-report-box hidden";
+    const isAlcoholLaw = law.id === TRIBUNAL_ALCOHOL_LAW_ID;
+    const detectada = tribunalDetectGravidade(caseRecord.description, caseRecord.nivelEmbriaguez);
+    const gravidadeLabel = document.createElement("label");
+    gravidadeLabel.textContent = isAlcoholLaw ? "Qual foi o nível de embriaguez?" : "Qual foi a gravidade?";
+    const gravidadeSelect = document.createElement("select");
+    gravidadeSelect.className = "tribunal-sentence-gravidade";
+    const options = isAlcoholLaw
+      ? TRIBUNAL_NIVEIS_EMBRIAGUEZ.map((item) => [item.gravidade, item.label])
+      : [["leve", "Leve — pena no mínimo da faixa da lei"], ["media", "Média — pena no meio da faixa da lei"], ["grave", "Grave — pena no máximo da faixa da lei"]];
+    for (const [value, label] of options) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      gravidadeSelect.append(option);
+    }
+    gravidadeSelect.value = detectada.gravidade;
+    const preview = document.createElement("p");
+    preview.className = "tribunal-report-note tribunal-sentence-preview";
+    const fundamentacaoLabel = document.createElement("label");
+    fundamentacaoLabel.textContent = "Fundamentação do juiz";
+    const fundamentacaoInput = document.createElement("textarea");
+    fundamentacaoInput.maxLength = 600;
+    fundamentacaoInput.rows = 3;
+    const refresh = () => {
+      const result = tribunalPronunciarCondenacao(caseRecord, law, { gravidade: gravidadeSelect.value }, today);
+      if (!result.ok) return;
+      preview.textContent = `Pena pela lei: ${result.condenacao.penaTexto}${result.condenacao.fimPrevisto ? ` Pena até ${tribunalFormatDate(result.condenacao.fimPrevisto)}.` : ""}`;
+      fundamentacaoInput.value = result.condenacao.fundamentacao;
+    };
+    gravidadeSelect.addEventListener("change", refresh);
+    refresh();
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "primary-button";
+    save.textContent = "Pronunciar sentença";
+    box.append(gravidadeLabel, gravidadeSelect, preview, fundamentacaoLabel, fundamentacaoInput, save);
+    box.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const nivel = isAlcoholLaw ? (TRIBUNAL_NIVEIS_EMBRIAGUEZ.find((item) => item.gravidade === gravidadeSelect.value) || {}).nivel : null;
+      const result = tribunalPronunciarCondenacao(caseRecord, law, { gravidade: gravidadeSelect.value, nivel, fundamentacao: fundamentacaoInput.value }, today);
+      if (!result.ok) { showToast("Não foi possível pronunciar a sentença neste caso."); return; }
+      if (tribunalSentenceSaveCase(result.case)) showToast(`Sentença pronunciada: ${result.condenacao.penaTexto}`, "success");
+    });
+    toggle.addEventListener("click", () => {
+      const opening = box.classList.contains("hidden");
+      box.classList.toggle("hidden", !opening);
+      toggle.textContent = opening ? "Fechar sentença" : "⚖️ Pronunciar sentença";
+    });
+    li.append(head, detail, toggle, box);
+    pendingList.append(li);
+  }
+}
 // Fase 42 — resumo curto da página Início: só o pertinente (quantas
 // audiências, leis e casos esperando), com atalho para cada página.
 function renderTribunalOverview(today) {
@@ -12667,6 +12971,12 @@ function renderTribunalOverview(today) {
       text: "Religião, Ciência, História e a Ministra Malaca votam as leis"
     },
     {
+      page: "sentencas", icon: "⚖️", title: "Sentenças",
+      text: activeCondenacoes.length
+        ? `${activeCondenacoes.length} ${activeCondenacoes.length === 1 ? "ativa — veja o que falta pagar" : "ativas — veja o que falta pagar"}`
+        : "Nenhuma sentença ativa — aqui fica o que pagar se for condenado"
+    },
+    {
       page: "precedentes", icon: "📚", title: "Livro de precedentes",
       text: "Decisões já julgadas que ensinam o Tribunal"
     },
@@ -12675,13 +12985,6 @@ function renderTribunalOverview(today) {
       text: openCases.length ? `${openCases.length} em andamento` : "Nenhum caso em andamento"
     }
   ];
-  if (activeCondenacoes.length) {
-    const nextEnd = activeCondenacoes.map((entry) => entry.condenacao.fimPrevisto).filter(Boolean).sort()[0];
-    rows.push({
-      page: "casos", icon: "🔨", title: "Condenações",
-      text: `${activeCondenacoes.length} ${activeCondenacoes.length === 1 ? "ativa" : "ativas"}${nextEnd ? ` · pena até ${tribunalFormatDate(nextEnd)}` : ""}`
-    });
-  }
   box.replaceChildren();
   for (const row of rows) {
     const button = document.createElement("button");
@@ -13614,7 +13917,10 @@ function renderTribunal() {
   renderTribunalPresident();
   renderTribunalMinistry();
   renderTribunalPrecedents();
+  renderTribunalSentences(today);
   applyListPagination(byId("tribunal-agenda-list"), "tribunal-agenda", 5);
+  applyListPagination(byId("tribunal-sentences-list"), "tribunal-sentences", 3);
+  applyListPagination(byId("tribunal-sentences-pending-list"), "tribunal-sentences-pending", 3);
   applyListPagination(byId("tribunal-precedents-list"), "tribunal-precedents", 5);
   applyListPagination(byId("tribunal-minister-votes-list"), "tribunal-minister-votes", 5);
   applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 5);

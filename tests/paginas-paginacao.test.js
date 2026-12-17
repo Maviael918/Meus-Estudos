@@ -225,9 +225,9 @@ describe("Fase 42 — paginação na tela (Anterior/Próxima)", () => {
 });
 
 describe("Fase 42 — Tribunal em páginas separadas", () => {
-  it("tem as abas Início, Audiências, Leis, Presidente, Ministério, Precedentes, Casos, Advogado e Jogar o caso", () => {
+  it("tem as abas Início, Audiências, Leis, Presidente, Ministério, Sentenças, Precedentes, Casos, Advogado e Jogar o caso", () => {
     expect(tribunalSection).toContain('class="tribunal-tabs"');
-    for (const name of ["inicio", "audiencias", "leis", "presidente", "ministerio", "precedentes", "casos", "advogado", "jogar"]) {
+    for (const name of ["inicio", "audiencias", "leis", "presidente", "ministerio", "sentencas", "precedentes", "casos", "advogado", "jogar"]) {
       expect(tribunalSection).toContain(`data-tribunal-page="${name}"`);
       expect(tribunalSection).toContain(`id="tribunal-page-${name}"`);
     }
@@ -239,7 +239,7 @@ describe("Fase 42 — Tribunal em páginas separadas", () => {
     expect(tribunalSection).toContain('class="tribunal-page hidden" id="tribunal-page-audiencias"');
     expect(tribunalSection).toContain('class="tribunal-page hidden" id="tribunal-page-leis"');
     // Continuam os mesmos 4 painéis de antes — só reorganizados.
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(8); // Fase 52: + Presidente; Fase 65: + Ministério; Fase 66: + Pauta do dia e Precedentes
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(9); // Fase 52: + Presidente; Fase 65: + Ministério; Fase 66: + Pauta do dia e Precedentes; Fase 67: + Sentenças
   });
 
   it("cada página guarda o que já existia, na mesma ordem de antes", () => {
@@ -330,6 +330,6 @@ describe("Fase 42 — paginação no resto do sistema", () => {
     expect(darkCss).toContain(".tribunal-tab.is-active");
     expect(darkCss).toContain(".tribunal-overview-row");
     expect(darkCss).toContain(".list-pagination-label");
-    expect(sw).toContain("meus-estudos-v48");
+    expect(sw).toContain("meus-estudos-v49");
   });
 });

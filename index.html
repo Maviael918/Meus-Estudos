@@ -629,6 +629,7 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="leis" aria-pressed="false">📖 Leis</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="presidente" aria-pressed="false">👑 Presidente</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="ministerio" aria-pressed="false">🏛️ Ministério</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="sentencas" aria-pressed="false">⚖️ Sentenças</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="precedentes" aria-pressed="false">📚 Precedentes</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🛡️ Advogado</button>
@@ -644,6 +645,15 @@
             <div id="tribunal-agenda" aria-live="polite"></div>
           </section>
           <div class="tribunal-overview" id="tribunal-overview" aria-live="polite"></div>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-sentencas">
+          <section class="panel bemestar-card bemestar-wide-card tribunal-sentences-card" aria-labelledby="tribunal-sentences-title">
+            <p class="eyebrow">O QUE PAGAR SE CONDENADO</p><h3 id="tribunal-sentences-title">⚖️ Sentenças</h3>
+            <p class="tribunal-sentences-intro">Aqui fica cada sentença pronunciada com base na lei: a pena, a multa em horas alternadas, o que falta pagar e onde registrar cada hora cumprida. É a lei que o Izaquiel escreveu, aplicada ao Cay — e o cumprimento é reconhecido.</p>
+            <ul class="tribunal-sentences-list" id="tribunal-sentences-list"></ul>
+            <h4 class="bemestar-subheading">Aguardando sentença</h4>
+            <ul class="tribunal-sentences-pending-list" id="tribunal-sentences-pending-list"></ul>
+          </section>
           </div>
           <div class="tribunal-page hidden" id="tribunal-page-precedentes">
           <section class="panel bemestar-card bemestar-wide-card tribunal-precedents-card" aria-labelledby="tribunal-precedents-title">
