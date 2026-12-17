@@ -4435,8 +4435,15 @@ function tribunalDefaultLaws() {
       // para a condenação com base na lei.
       { number: 10, text: "Níveis de embriaguez — Nível 1 (permitido): leve, consciente e com controle, dentro da cota da lei." },
       { number: 11, text: "Nível 2 (risco): estado consciente, porém de risco — é o sinal de parar; passar daqui é descumprir a lei." },
-      { number: 12, text: "Nível 3 (inconsciência): nunca. Perder a consciência é a falta mais grave desta lei." }
+      { number: 12, text: "Nível 3 (inconsciência): nunca. Perder a consciência é a falta mais grave desta lei." },
+      // Fase 75 — bebida controlada (regra dele em 2026-12-17, por
+      // exceção aberta com a concordância da Ministra Malaca).
+      { number: 13, text: "Bebida controlada: uma taça em data especial, dentro da cota e no nível 1, sem utilizar veículo, pelo risco — dirigir depois é crime." },
+      { number: 14, text: "Antes da taça, assistir a vídeo sobre bebidas e riscos de pelo menos 5 minutos e registrar; só depois disso a taça está liberada." },
+      { number: 15, text: "Passou do controle ou da cota, ou pegou veículo: crime, com sentença na hora, sem julgamento." }
     ],
+    bebidaControladaVideo: true,
+    riskVideoWatchHistory: [],
     niveisEmbriaguez: true,
     // Fase 43 — lei incompleta fica "em manutenção": continua valendo
     // e impedindo a bebida, só falta completar as informações.
@@ -5358,6 +5365,44 @@ const TRIBUNAL_DECREE_CATEGORIES = {
   prata: { id: "prata", icon: "🥈", label: "🥈 Canetada de prata", appealDays: 15, description: "Vale na hora e NÃO passa por votação imediata. Só cabe recurso dos ministros depois de 15 dias, se acharem brecha na lei." },
   bronze: { id: "bronze", icon: "🥉", label: "🥉 Canetada de bronze", appealDays: 0, description: "Vale na hora E passa pela votação dos 4 ministros nos dias seguintes — manter ou derrubar, como antes." }
 };
+// Fase 75 — bebida controlada com vídeo de riscos (regra dele em
+// 2026-12-17): uma taça em data especial, dentro da cota, sem
+// utilizar veículo pelo risco, e ANTES de beber assistir a um vídeo
+// sobre bebidas e riscos de pelo menos 5 minutos; só depois disso a
+// taça está liberada. Vídeo real do catálogo de Saúde já verificado:
+// "PORQUE VOCÊ DEVERIA PARAR DE BEBER EM 2026", Olá, Ciência!
+// (Lucas Zanandrez), 13min22 — fala inclusive da pressão social no
+// Natal e no Ano Novo. O registro "assisti" fica no histórico da lei.
+const TRIBUNAL_RISK_VIDEO = {
+  title: "PORQUE VOCÊ DEVERIA PARAR DE BEBER EM 2026",
+  channel: "Olá, Ciência! (Lucas Zanandrez)",
+  url: "https://www.youtube.com/watch?v=UW2iQvkLr1k",
+  durationLabel: "13min22",
+  durationSeconds: 802
+};
+const TRIBUNAL_CONTROLLED_DRINK_ARTICLES = [
+  "Bebida controlada: uma taça em data especial, dentro da cota e no nível 1, sem utilizar veículo, pelo risco — dirigir depois é crime.",
+  "Antes da taça, assistir a vídeo sobre bebidas e riscos de pelo menos 5 minutos e registrar; só depois disso a taça está liberada.",
+  "Passou do controle ou da cota, ou pegou veículo: crime, com sentença na hora, sem julgamento."
+];
+function tribunalRiskVideoWatchedOn(law, date) {
+  const list = law && Array.isArray(law.riskVideoWatchHistory) ? law.riskVideoWatchHistory : [];
+  return list.some((entry) => entry && entry.date === date);
+}
+function tribunalRegisterRiskVideo(law, date, now) {
+  if (!law || typeof law !== "object" || !tribunalIsValidDate(date)) return { ok: false, error: "data-invalida" };
+  const list = Array.isArray(law.riskVideoWatchHistory) ? law.riskVideoWatchHistory : [];
+  if (list.some((entry) => entry && entry.date === date)) {
+    return { ok: true, outcome: "ja-registrado", law };
+  }
+  const entry = {
+    date,
+    watchedAt: now instanceof Date ? now.toISOString() : new Date().toISOString(),
+    videoTitle: TRIBUNAL_RISK_VIDEO.title,
+    videoUrl: TRIBUNAL_RISK_VIDEO.url
+  };
+  return { ok: true, outcome: "registrado", entry, law: { ...law, riskVideoWatchHistory: [...list, entry] } };
+}
 function tribunalDecreeCategory(decree) {
   const category = decree && typeof decree === "object" ? decree.category : decree;
   return TRIBUNAL_DECREE_CATEGORIES[category] ? category : "bronze";
@@ -5396,12 +5441,15 @@ function tribunalDecreeStatusLine(decree, today) {
   if (!decree || typeof decree !== "object") return "";
   const label = tribunalDecreeCategoryLabel(decree);
   const since = decree.effectiveDate ? ` desde ${tribunalFormatDate(decree.effectiveDate)}` : "";
+  const exceptionNote = decree.exception && decree.exception.by === "malaca"
+    ? " Exceção aberta com a concordância da Ministra Malaca, sem cancelar a votação em andamento."
+    : "";
   if (decree.status === "valendo-sem-votacao") {
     const appealDate = tribunalDecreeAppealDate(decree);
     const days = TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(decree)].appealDays;
     return tribunalDecreeAppealAvailable(decree, today)
-      ? `${label} valendo${since}, sem votação — o prazo de ${days} dias passou: recurso dos ministros liberado${appealDate ? ` desde ${tribunalFormatDate(appealDate)}` : ""}. Se um ministro recorrer com motivo, abre a votação de derrubada; se ninguém recorrer, fica definitiva.`
-      : `${label} valendo${since}, sem votação — recurso dos ministros só depois de ${days} dias${appealDate ? `, liberado a partir de ${tribunalFormatDate(appealDate)}` : ""}. Se ninguém recorrer, fica definitiva.`;
+      ? `${label} valendo${since}, sem votação — o prazo de ${days} dias passou: recurso dos ministros liberado${appealDate ? ` desde ${tribunalFormatDate(appealDate)}` : ""}. Se um ministro recorrer com motivo, abre a votação de derrubada; se ninguém recorrer, fica definitiva.${exceptionNote}`
+      : `${label} valendo${since}, sem votação — recurso dos ministros só depois de ${days} dias${appealDate ? `, liberado a partir de ${tribunalFormatDate(appealDate)}` : ""}. Se ninguém recorrer, fica definitiva.${exceptionNote}`;
   }
   if (decree.status === "aguardando-revisao") {
     const appeal = decree.appeal && typeof decree.appeal === "object" ? decree.appeal : null;
@@ -5465,12 +5513,16 @@ function tribunalPresidentDecreeLines(decree) {
 // para proposta (lei que ainda não entrou em vigor continua pelos 3
 // poderes; completar descrição/validade/punição da proposta já tem
 // caminho próprio). A trava de 30 dias NÃO barra: é o veto maior.
-function tribunalPresidentDecree(law, patch, reason, now, today, category) {
+function tribunalPresidentDecree(law, patch, reason, now, today, category, options) {
   if (!law || typeof law !== "object") return { ok: false, error: "lei-invalida" };
   if (law.status !== "ativa") return { ok: false, error: "lei-nao-em-vigor" };
   if (law.pendingChange) return { ok: false, error: "correcao-em-andamento" };
   if (tribunalLawReviewOpen(law)) return { ok: false, error: "revisao-em-andamento" };
-  if (tribunalPresidentDecreeOpen(law)) return { ok: false, error: "canetada-em-revisao" };
+  // Fase 75 — exceção aberta com a concordância da Ministra Malaca:
+  // esclarecimento de ouro pode entrar mesmo com outra canetada em
+  // votação, sem cancelar nem alterar aquela votação.
+  const malacaException = Boolean(options && options.exceptionMalaca === true && category === "ouro");
+  if (tribunalPresidentDecreeOpen(law) && !malacaException) return { ok: false, error: "canetada-em-revisao" };
   if (tribunalPresidentDecreeWaitingAppeal(law)) return { ok: false, error: "canetada-aguardando-recurso" };
   if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) return { ok: false, error: "extincao-em-andamento" };
   const decreeCategory = category === undefined || category === null || category === "" ? "bronze" : category;
@@ -5493,6 +5545,13 @@ function tribunalPresidentDecree(law, patch, reason, now, today, category) {
   const decree = {
     id: `canetada-${tribunalUid()}`, reason: cleanReason, requestedAt, requestedBy: "Presidente Maviael",
     category: decreeCategory, appealDays, appealAvailableDate, appeal: null,
+    exception: malacaException ? {
+      by: "malaca", byLabel: "Malaca — Ministra do Presidente",
+      reason: typeof options.exceptionReason === "string" && options.exceptionReason.trim()
+        ? options.exceptionReason.trim().slice(0, 280)
+        : "Exceção aberta com a concordância da Ministra Malaca para esclarecer a lei sem esperar a votação em andamento terminar.",
+      agreedAt: now instanceof Date ? now.toISOString() : new Date().toISOString()
+    } : null,
     effectiveDate, status: decreeCategory === "bronze" ? "aguardando-revisao" : "valendo-sem-votacao",
     patch: cleanPatch, before, after,
     votes: {}, decidedAt: "", outcome: decreeCategory === "bronze" ? "" : "valendo-sem-votacao"
@@ -5817,11 +5876,12 @@ function tribunalAdvogadoLawSummary(law) {
 }
 function tribunalAdvogadoDecreeNote(law, today) {
   if (!law || typeof law !== "object") return "";
+  const notes = [];
   const waiting = tribunalPresidentDecreeWaitingAppeal(law);
-  if (waiting) return ` Atenção à canetada nesta lei: ${tribunalDecreeStatusLine(waiting, today)} Motivo do Presidente: "${waiting.reason}"`;
+  if (waiting) notes.push(`Atenção à canetada nesta lei: ${tribunalDecreeStatusLine(waiting, today)} Motivo do Presidente: "${waiting.reason}"`);
   const open = tribunalPresidentDecreeOpen(law);
-  if (open) return ` Atenção à canetada nesta lei: ${tribunalDecreeStatusLine(open, today)} Motivo do Presidente: "${open.reason}"`;
-  return "";
+  if (open) notes.push(`Atenção à canetada nesta lei: ${tribunalDecreeStatusLine(open, today)} Motivo do Presidente: "${open.reason}"`);
+  return notes.length ? ` ${notes.join(" ")}` : "";
 }
 function tribunalAdvogadoConsultar(data, input, today) {
   const safe = data && typeof data === "object" ? data : {};
@@ -5869,13 +5929,17 @@ function tribunalAdvogadoConsultar(data, input, today) {
     const law = (chosen && /vinho|taca|bebida|alcool/.test(tribunalAdvogadoLawText(chosen)) ? chosen : null)
       || findLaw(["vinho", "taca", "bebida alcoolica"]) || chosen;
     if (!law) return finish(null, "Presidente, não encontrei lei em vigor sobre bebida no seu Tribunal, então a lei não prevê essa permissão. Quem decide é você, Presidente, pelo seu livre-arbítrio — e, se quiser, isso pode virar proposta de lei ou canetada.", false);
-    const cites = tribunalAdvogadoCiteArticles(law, ["vinho", "taça", "festa", "família", "nível", "dirigir", "semana"], 8);
+    const cites = tribunalAdvogadoCiteArticles(law, ["vinho", "taça", "festa", "família", "nível", "dirigir", "semana", "controlada", "veículo", "vídeo"], 11);
+    const watchedToday = (Array.isArray(law.riskVideoWatchHistory) ? law.riskVideoWatchHistory : []).some((entry) => entry && entry.date === today);
+    const videoNote = watchedToday
+      ? " Condição do vídeo cumprida hoje: você já registrou que assistiu ao vídeo de riscos, então a taça controlada está liberada dentro da cota, sem utilizar veículo."
+      : " Atenção à condição da bebida controlada: antes da taça é obrigatório assistir ao vídeo sobre bebidas e riscos de pelo menos 5 minutos (na página da Lei nº 001, botão \"▶️ Assistir ao vídeo de riscos (5+ min)\") e registrar \"✅ Assisti ao vídeo\"; só depois disso a taça está liberada, dentro da cota e sem utilizar veículo.";
     const alcoholSentence = sentenceLines.find((s) => s.condenacao.lawId === law.id || /sem beber/.test(tribunalAdvogadoNormalize(s.condenacao.penaTexto || "")));
     const quota = Number.isSafeInteger(law.quotaDosesPerMonth) ? ` Cota escrita no campo da lei: ${law.quotaDosesPerMonth} dose(s) por mês.` : "";
     const opening = alcoholSentence
       ? `Presidente, agora não: você está cumprindo sentença desta lei (${alcoholSentence.line}) Enquanto a pena estiver ativa, a taça não está liberada.`
       : `Presidente, pela ${tribunalLawNumberLabel(law.number)} — ${law.title}, a taça só cabe dentro da cota escrita, nunca em festa e nunca até perder o controle.`;
-    return finish(law, `${opening}${quota} O que a lei diz: ${cites.join(" ")} ${tribunalAdvogadoLawSummary(law)} Eu defendo o Izaquiel, que escreveu isso calmo: se for beber dentro da cota, pare no nível 1; nível 2 é sinal de parar.${tribunalAdvogadoDecreeNote(law, today)}`);
+    return finish(law, `${opening}${quota} O que a lei diz: ${cites.join(" ")} ${tribunalAdvogadoLawSummary(law)} Eu defendo o Izaquiel, que escreveu isso calmo: se for beber dentro da cota, pare no nível 1; nível 2 é sinal de parar.${videoNote}${tribunalAdvogadoDecreeNote(law, today)}`);
   }
   // Limpeza / organização.
   if (/limpeza|limpar|organiz|arrum|desorganiz|casa|aparencia/.test(q)) {
@@ -5980,7 +6044,7 @@ function tribunalDayAgenda(data, today) {
       title: available
         ? `${tribunalDecreeCategoryLabel(waiting)} — recurso dos ministros liberado`
         : `${tribunalDecreeCategoryLabel(waiting)} valendo sem votação`,
-      text: `${tribunalLawNumberLabel(law.number)} — ${law.title} · desde ${waiting.effectiveDate ? tribunalFormatDate(waiting.effectiveDate) : "—"} · ${available ? `recurso liberado desde ${tribunalFormatDate(appealDate)}: um ministro pode recorrer com motivo e abrir a votação de derrubada` : `recurso liberado a partir de ${appealDate ? tribunalFormatDate(appealDate) : "—"}`}`
+      text: `${tribunalLawNumberLabel(law.number)} — ${law.title} · desde ${waiting.effectiveDate ? tribunalFormatDate(waiting.effectiveDate) : "—"} · ${available ? `recurso liberado desde ${tribunalFormatDate(appealDate)}: um ministro pode recorrer com motivo e abrir a votação de derrubada` : `recurso liberado a partir de ${appealDate ? tribunalFormatDate(appealDate) : "—"}`}${waiting.exception && waiting.exception.by === "malaca" ? " · exceção aberta com a concordância da Ministra Malaca — as duas frentes ficam abertas, sem fechar nenhuma" : ""}`
     });
   }
   const hearings = (Array.isArray(safe.hearings) ? safe.hearings : [])
@@ -7412,7 +7476,10 @@ function normalizeTribunalData(value) {
     descricao: cleanText(item.descricao, 280), validade: cleanText(item.validade, 140), punicao: cleanText(item.punicao, 280),
     // Fase 43 — selo "em manutenção" (incompleta, mas em vigor) e a
     // marca de que os artigos dos níveis de embriaguez já entraram.
-    emManutencao: item.emManutencao === true, niveisEmbriaguez: item.niveisEmbriaguez === true,
+    emManutencao: item.emManutencao === true, bebidaControladaVideo: item.bebidaControladaVideo === true, riskVideoWatchHistory: Array.isArray(item.riskVideoWatchHistory) ? item.riskVideoWatchHistory : [], niveisEmbriaguez: item.niveisEmbriaguez === true,
+    // Fase 75 — bebida controlada + registro do vídeo de riscos.
+    bebidaControladaVideo: item.bebidaControladaVideo === true,
+    riskVideoWatchHistory: Array.isArray(item.riskVideoWatchHistory) ? item.riskVideoWatchHistory.filter((entry) => entry && typeof entry === "object" && isDate(entry.date)).slice(-60).map((entry) => ({ date: entry.date, watchedAt: typeof entry.watchedAt === "string" ? entry.watchedAt.slice(0, 30) : "", videoTitle: cleanText(entry.videoTitle, 140), videoUrl: cleanText(entry.videoUrl, 200) })) : [],
     startDate: item.startDate, endDate: item.endDate, status: ["ativa", "expirada", "proposta", "extinta"].includes(item.status) ? item.status : "ativa",
     pendingChange: item.pendingChange && typeof item.pendingChange === "object" && typeof item.pendingChange.requestedAt === "string" ? { patch: item.pendingChange.patch && typeof item.pendingChange.patch === "object" ? item.pendingChange.patch : {}, requestedAt: item.pendingChange.requestedAt, reason: cleanText(item.pendingChange.reason, 280), requestedBy: typeof item.pendingChange.requestedBy === "string" ? item.pendingChange.requestedBy.slice(0, 80) : "você", votes: cleanLawVotes(item.pendingChange.votes) } : null,
     history: Array.isArray(item.history) ? item.history.filter((entry) => entry && typeof entry === "object").map((entry) => ({ kind: entry.kind === "canetada" ? "canetada" : entry.kind === "extincao" ? "extincao" : "", requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: typeof entry.requestedBy === "string" ? entry.requestedBy.slice(0, 80) : "você", reason: cleanText(entry.reason, 280), appliedAt: typeof entry.appliedAt === "string" ? entry.appliedAt.slice(0, 30) : "", patch: entry.patch && typeof entry.patch === "object" ? entry.patch : {}, votes: entry.kind === "canetada" ? cleanPresidentVotes(entry.votes) : entry.kind === "extincao" ? cleanExtinctionVotes(entry.votes) : cleanLawVotes(entry.votes), effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", outcome: ["aprovado", "reprovado", "empatado"].includes(entry.outcome) ? entry.outcome : "", decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "" })) : [],
@@ -7440,7 +7507,7 @@ function normalizeTribunalData(value) {
     // versão anterior, versão da canetada, votos da revisão da corte
     // e resultado. Viajam na mesma chave e na mesma tabela
     // tribunal_sync, sem migração. Lei antiga não tem: fica vazia.
-    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "" } : null, effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
+    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "" } : null, exception: entry.exception && typeof entry.exception === "object" && entry.exception.by === "malaca" ? { by: "malaca", byLabel: cleanText(entry.exception.byLabel, 80) || "Malaca — Ministra do Presidente", reason: cleanText(entry.exception.reason, 280), agreedAt: typeof entry.exception.agreedAt === "string" ? entry.exception.agreedAt.slice(0, 30) : "" } : null, effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
     // Fase 64 — extinção por canetada: pedido, votos e resultado.
     // Lei extinta continua guardada (status "extinta") e filtrada
     // das telas; viaja na mesma tribunal_sync, sem migração.
@@ -7481,6 +7548,52 @@ function normalizeTribunalData(value) {
           { number: next + 2, text: "Nível 2 (risco): estado consciente, porém de risco — é o sinal de parar; passar daqui é descumprir a lei." },
           { number: next + 3, text: "Nível 3 (inconsciência): nunca. Perder a consciência é a falta mais grave desta lei." }
         ].slice(0, 20);
+      }
+    }
+    // Fase 75 — bebida controlada (pedido dele em 2026-12-17, por
+    // exceção aberta com a concordância da Ministra Malaca, mesmo
+    // com a canetada anterior da Lei nº 001 ainda em votação — a
+    // votação em andamento não é cancelada nem alterada). Entra como
+    // canetada de ouro de esclarecimento: vale na hora, sem votação,
+    // recurso dos ministros só depois de 30 dias (a partir de
+    // 16/01/2027). Só entra uma vez (marca bebidaControladaVideo):
+    // se um dia a corte derrubar no recurso ou ele tirar os artigos,
+    // a escolha é respeitada e nada volta sozinho.
+    if (raw.bebidaControladaVideo !== true) {
+      law.bebidaControladaVideo = true;
+      const hasRule = law.articles.some((article) => article.text.includes("Bebida controlada"));
+      if (!hasRule) {
+        const snapshotOf = (articles) => ({
+          title: law.title, text: law.text, descricao: law.descricao,
+          validade: law.validade, punicao: law.punicao,
+          articles: articles.map((article) => ({ number: article.number, text: article.text })),
+          quotaDosesPerMonth: law.quotaDosesPerMonth
+        });
+        const before = snapshotOf(law.articles);
+        const next = law.articles.reduce((max, article) => Math.max(max, article.number), 0);
+        law.articles = [...law.articles,
+          { number: next + 1, text: "Bebida controlada: uma taça em data especial, dentro da cota e no nível 1, sem utilizar veículo, pelo risco — dirigir depois é crime." },
+          { number: next + 2, text: "Antes da taça, assistir a vídeo sobre bebidas e riscos de pelo menos 5 minutos e registrar; só depois disso a taça está liberada." },
+          { number: next + 3, text: "Passou do controle ou da cota, ou pegou veículo: crime, com sentença na hora, sem julgamento." }
+        ].slice(0, 20);
+        const after = snapshotOf(law.articles);
+        const decreeId = "canetada-ouro-bebida-controlada-2026-12-17";
+        if (!law.presidentDecrees.some((entry) => entry && entry.id === decreeId)) {
+          law.presidentDecrees = [...law.presidentDecrees, {
+            id: decreeId,
+            reason: "Esclarecer a bebida controlada: uma taça em data especial, dentro da cota, sem utilizar veículo pelo risco, e antes assistir a vídeo sobre bebidas e riscos de pelo menos 5 minutos; só depois disso a taça está liberada.",
+            requestedAt: "2026-12-17T14:36:47.000Z", requestedBy: "Presidente Maviael",
+            category: "ouro", appealDays: 30, appealAvailableDate: "2027-01-16", appeal: null,
+            exception: {
+              by: "malaca", byLabel: "Malaca — Ministra do Presidente",
+              reason: "Exceção aberta com a concordância da Ministra Malaca: a regra de esperar a votação é de cada dia, mas o esclarecimento entra agora, sem cancelar a votação em andamento dos outros ministros.",
+              agreedAt: "2026-12-17T14:36:47.000Z"
+            },
+            effectiveDate: "2026-12-17", status: "valendo-sem-votacao",
+            patch: { articles: after.articles }, before, after,
+            votes: {}, decidedAt: "", outcome: "valendo-sem-votacao"
+          }];
+        }
       }
     }
   }
@@ -13037,7 +13150,16 @@ function tribunalPresidentDecreeForm(law, today) {
   save.type = "submit";
   save.textContent = "🖊️ Dar a canetada — vale na hora";
   const categoryField = tribunalDecreeCategoryField(`decree-${law.id}`);
-  box.append(titleLabel, titleInput, articlesLabel, articlesBox, addArticle, quotaLabel, quotaInput, ...fieldElements, categoryField.element, reasonLabel, reasonInput, save);
+  // Fase 75 — exceção com a concordância da Ministra Malaca: só
+  // aparece quando outra canetada está em votação nesta lei.
+  const openDecreeNow = tribunalPresidentDecreeOpen(law);
+  const exceptionLabel = document.createElement("label");
+  exceptionLabel.className = "tribunal-decree-exception";
+  const exceptionInput = document.createElement("input");
+  exceptionInput.type = "checkbox";
+  exceptionInput.className = "tribunal-decree-exception-input";
+  exceptionLabel.append(exceptionInput, document.createTextNode(" Exceção aberta com a concordância da Ministra Malaca — esclarecimento de ouro entra agora, sem cancelar a votação em andamento."));
+  box.append(titleLabel, titleInput, articlesLabel, articlesBox, addArticle, quotaLabel, quotaInput, ...fieldElements, categoryField.element, ...(openDecreeNow ? [exceptionLabel] : []), reasonLabel, reasonInput, save);
   box.addEventListener("submit", (event) => {
     event.preventDefault();
     const quotaRaw = quotaInput.value.trim();
@@ -13048,14 +13170,17 @@ function tribunalPresidentDecreeForm(law, today) {
       descricao: fields.descricao.value,
       validade: fields.validade.value,
       punicao: fields.punicao.value
-    }, reasonInput.value, new Date(), today, categoryField.value());
+    }, reasonInput.value, new Date(), today, categoryField.value(), {
+      exceptionMalaca: Boolean(openDecreeNow && exceptionInput.checked),
+      exceptionReason: "Exceção aberta com a concordância da Ministra Malaca: esclarecimento entra agora, sem cancelar a votação em andamento dos outros ministros."
+    });
     if (!result.ok) {
       const messages = {
         "motivo-vazio": "Escreva o motivo da canetada — a corte lê antes de votar.",
         "sem-mudanca": "Nada mudou — altere o título, um artigo, a cota, a descrição, a validade ou a punição para dar a canetada.",
         "correcao-em-andamento": "Há uma correção em votação nesta lei — a canetada espera a corte decidir.",
         "revisao-em-andamento": "Há uma revisão em votação nesta lei — a canetada espera a corte decidir.",
-        "canetada-em-revisao": "Já há uma canetada aguardando votação dos ministros nesta lei.",
+        "canetada-em-revisao": "Já há uma canetada aguardando votação dos ministros nesta lei. Para esclarecimento agora, escolha 🥇 ouro e marque a exceção com a concordância da Ministra Malaca.",
         "canetada-aguardando-recurso": "Já há uma canetada de ouro/prata valendo nesta lei, ainda no prazo de recurso dos ministros.",
         "categoria-invalida": "Escolha a categoria da canetada: ouro, prata ou bronze.",
         "lei-nao-em-vigor": "A canetada vale para lei em vigor. Proposta continua pelos 4 ministros."
@@ -14240,6 +14365,47 @@ function renderTribunal() {
       historiaButton.textContent = "📖 História da bebida";
       historiaButton.addEventListener("click", openTribunalHistoriaBebida);
       lawSectionActions.append(historiaButton);
+      // Fase 75 — bebida controlada: vídeo de riscos antes da taça.
+      const videoBox = document.createElement("div");
+      videoBox.className = "tribunal-risk-video";
+      const videoTitle = document.createElement("p");
+      videoTitle.className = "tribunal-risk-video-title";
+      videoTitle.textContent = "🍷 Bebida controlada — antes da taça, o vídeo de riscos";
+      const videoNote = document.createElement("p");
+      videoNote.className = "tribunal-report-note";
+      const watchedToday = tribunalRiskVideoWatchedOn(law, today);
+      videoNote.textContent = watchedToday
+        ? `✅ Vídeo de riscos assistido e registrado hoje (${tribunalFormatDate(today)}). Taça controlada liberada dentro da cota, sem utilizar veículo.`
+        : `Regra da lei: antes da taça, assistir a vídeo sobre bebidas e riscos de pelo menos 5 minutos e registrar. Só depois disso a taça está liberada — dentro da cota e sem utilizar veículo. Vídeo: \"${TRIBUNAL_RISK_VIDEO.title}\", ${TRIBUNAL_RISK_VIDEO.channel}, ${TRIBUNAL_RISK_VIDEO.durationLabel}.`;
+      const watchLink = document.createElement("a");
+      watchLink.className = "subtle-button tribunal-risk-video-watch";
+      watchLink.href = TRIBUNAL_RISK_VIDEO.url;
+      watchLink.target = "_blank";
+      watchLink.rel = "noopener noreferrer";
+      watchLink.textContent = "▶️ Assistir ao vídeo de riscos (5+ min)";
+      const watchedButton = document.createElement("button");
+      watchedButton.className = "subtle-button tribunal-risk-video-watched";
+      watchedButton.type = "button";
+      watchedButton.textContent = watchedToday ? "✅ Assisti ao vídeo hoje" : "✅ Assisti ao vídeo";
+      watchedButton.disabled = watchedToday;
+      watchedButton.addEventListener("click", () => {
+        const result = tribunalRegisterRiskVideo(law, today, new Date());
+        if (!result.ok) { showToast("Não foi possível registrar o vídeo."); return; }
+        const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
+        if (index >= 0) tribunalData.laws[index] = result.law;
+        saveTribunalData();
+        renderTribunal();
+        showToast("✅ Vídeo de riscos registrado. Taça controlada liberada dentro da cota, sem utilizar veículo.", "success");
+      });
+      videoBox.append(videoTitle, videoNote, watchLink, watchedButton);
+      const watchHistory = Array.isArray(law.riskVideoWatchHistory) ? law.riskVideoWatchHistory : [];
+      if (watchHistory.length) {
+        const historyLine = document.createElement("p");
+        historyLine.className = "tribunal-law-history tribunal-risk-video-history";
+        historyLine.textContent = `Histórico do vídeo de riscos: ${watchHistory.slice(-5).map((entry) => tribunalFormatDate(entry.date)).join(" · ")}`;
+        videoBox.append(historyLine);
+      }
+      lawSectionActions.append(videoBox);
     }
     // Fase 30 — lei proposta: os votos dos 3 poderes, um por dia, em
     // 3 dias. Enquanto não passar, ela não está em vigor.
@@ -14731,7 +14897,7 @@ function renderTribunal() {
     // Fase 52 — botão da canetada: lei em vigor, sem correção,
     // revisão ou outra canetada em andamento. A trava de 30 dias não
     // esconde o botão: a canetada é o veto maior do Presidente.
-    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree && !waitingDecree && !openExtinction) {
+    if (law.status === "ativa" && !law.pendingChange && !openReview && !waitingDecree && !openExtinction) {
       lawSectionActions.append(tribunalPresidentDecreeForm(law, today));
     }
     // Fase 64 — extinguir por canetada: sempre visível na lei em

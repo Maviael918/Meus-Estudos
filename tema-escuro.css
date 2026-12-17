@@ -1856,3 +1856,7 @@ a {
 .tribunal-decree-category.is-bronze { border-color: #c98d54; background: rgb(201 141 84 / 14%); }
 .tribunal-law-book-badge.is-canetada-ouro { background: rgb(212 175 55 / 30%); border-color: var(--tema-ouro); color: var(--tema-ouro-claro); }
 .tribunal-law-book-badge.is-canetada-prata { background: rgb(174 185 198 / 22%); border-color: #aeb9c6; color: #e3e9f0; }
+
+/* Fase 75 — bebida controlada: vídeo de riscos antes da taça. */
+.tribunal-risk-video { border-color: var(--tema-ouro); background: rgb(212 175 55 / 12%); }
+.tribunal-decree-exception { border-color: var(--tema-ouro); background: rgb(212 175 55 / 12%); }
