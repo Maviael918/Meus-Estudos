@@ -1860,3 +1860,7 @@ a {
 /* Fase 75 — bebida controlada: vídeo de riscos antes da taça. */
 .tribunal-risk-video { border-color: var(--tema-ouro); background: rgb(212 175 55 / 12%); }
 .tribunal-decree-exception { border-color: var(--tema-ouro); background: rgb(212 175 55 / 12%); }
+
+/* Fase 76 — exceção de votação no navy/ouro. */
+.tribunal-voting-exception { border-color: var(--tema-ouro); background: rgb(212 175 55 / 12%); }
+.tribunal-voting-exception-confirm { border-color: var(--tema-ouro); background: rgb(212 175 55 / 10%); }
