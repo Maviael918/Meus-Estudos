@@ -5697,11 +5697,34 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
     // Restaura só os campos que a canetada mudou: alteração
     // posterior em outro campo (ex.: durante o prazo de recurso do
     // ouro/prata) não é apagada pela derrubada.
+    // Fase 77 — canetada posterior ainda valendo (ex.: o ouro da
+    // bebida controlada, aberto por exceção com a votação anterior
+    // ainda aberta) NÃO é apagada quando a anterior é derrubada:
+    // campo que a posterior também mudou fica como está, e os
+    // artigos que ela acrescentou são preservados sobre a versão
+    // restaurada, renumerados.
+    const laterInForce = list.slice(index + 1).filter((entry) => entry && entry.status !== "derrubada");
     const restored = { ...law };
     for (const field of Object.keys(decree.patch && typeof decree.patch === "object" ? decree.patch : {})) {
+      if (field === "articles") continue;
+      if (laterInForce.some((entry) => entry.patch && field in entry.patch)) continue;
       if (decree.before && field in decree.before) restored[field] = decree.before[field];
     }
-    if (decree.patch && Array.isArray(decree.patch.articles) && decree.before && typeof decree.before.text === "string") {
+    if (decree.patch && Array.isArray(decree.patch.articles) && decree.before && Array.isArray(decree.before.articles)) {
+      const articles = decree.before.articles.map((article) => ({ number: article.number, text: article.text }));
+      for (const later of laterInForce) {
+        const beforeTexts = new Set(((later.before && later.before.articles) || []).map((article) => article.text));
+        for (const article of (later.after && later.after.articles) || []) {
+          if (beforeTexts.has(article.text)) continue;
+          if (articles.some((entry) => entry.text === article.text)) continue;
+          articles.push({ number: articles.length + 1, text: article.text });
+        }
+      }
+      restored.articles = articles.slice(0, 20);
+      restored.text = articles.length > decree.before.articles.length
+        ? restored.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280)
+        : (typeof decree.before.text === "string" ? decree.before.text : restored.text);
+    } else if (decree.patch && Array.isArray(decree.patch.articles) && decree.before && typeof decree.before.text === "string") {
       restored.text = decree.before.text;
     }
     return { ok: true, outcome: "derrubada", law: { ...restored, presidentDecrees: next, history } };
@@ -7667,6 +7690,27 @@ function normalizeTribunalData(value) {
             votes: {}, decidedAt: "", outcome: "valendo-sem-votacao"
           }];
         }
+      }
+    }
+    // Fase 77 — reparo: em 2026-12-17 a canetada anterior da Lei
+    // nº 001 foi derrubada (2 derrubar, 1 manter, 1 abstenção) e a
+    // restauração apagou os artigos da canetada de ouro da bebida
+    // controlada, que continua valendo. Se o ouro está valendo e os
+    // artigos que ele acrescentou sumiram por causa de uma
+    // derrubada anterior a ele, eles voltam sobre a lei restaurada.
+    const goldIndex = law.presidentDecrees.findIndex((entry) => entry && entry.id === "canetada-ouro-bebida-controlada-2026-12-17" && entry.status === "valendo-sem-votacao");
+    if (goldIndex > 0 && law.presidentDecrees.slice(0, goldIndex).some((entry) => entry && entry.status === "derrubada")) {
+      const gold = law.presidentDecrees[goldIndex];
+      const beforeTexts = new Set(((gold.before && gold.before.articles) || []).map((article) => article.text));
+      let repaired = false;
+      for (const article of (gold.after && gold.after.articles) || []) {
+        if (beforeTexts.has(article.text)) continue;
+        if (law.articles.some((entry) => entry.text === article.text)) continue;
+        law.articles = [...law.articles, { number: law.articles.length + 1, text: article.text }].slice(0, 20);
+        repaired = true;
+      }
+      if (repaired) {
+        law.text = law.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280);
       }
     }
   }
