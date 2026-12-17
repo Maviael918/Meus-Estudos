@@ -186,6 +186,6 @@ describe("Fase 55 — Saúde no lugar do Bem-estar", () => {
   });
 
   it("service worker atualizado para v38", () => {
-    expect(sw).toContain("meus-estudos-v50");
+    expect(sw).toContain("meus-estudos-v51");
   });
 });
