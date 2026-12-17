@@ -956,3 +956,14 @@
 /* Fase 68 — regra dos 20 dias / nenhum processo em aberto. */
 .tribunal-new-law-gate { font-size: 15px; line-height: 1.6; }
 #tribunal-law-create-toggle:disabled, #tribunal-malaca-propose-toggle:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Fase 69 — Minha história para a Malaca. */
+.tribunal-stories-intro, .tribunal-story-empty { font-size: 15px; line-height: 1.6; }
+.tribunal-stories-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
+.tribunal-story { display: grid; gap: 8px; padding: 14px; border: 1px solid #e5ede3; border-left: 6px solid #b8860b; border-radius: 12px; background: #fbfcfa; color: #314438; }
+.tribunal-story-head { font-size: 17px; line-height: 1.4; }
+.tribunal-malaca-story-text { margin: 0; font-size: 15px; line-height: 1.6; white-space: pre-line; }
+.tribunal-story-status { margin: 0; font-size: 14px; line-height: 1.5; }
+.tribunal-story-actions { display: grid; gap: 10px; }
+.tribunal-story-actions .subtle-button { width: 100%; min-height: 52px; font-size: 16px; font-weight: 700; }
+#tribunal-malaca-story-submit { width: 100%; min-height: 56px; font-size: 16px; font-weight: 700; }

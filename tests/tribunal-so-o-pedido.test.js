@@ -85,7 +85,7 @@ describe("Tribunal só o pedido — a tela tem só os blocos pedidos (Fase 23 + 
     expect(positions.every((position) => position >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
     // Fase 29 — a pauta de audiências voltou, por pedido: é o quarto bloco.
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(9); // Fase 52: + Presidente; Fase 65: + Ministério; Fase 66: + Pauta do dia e Precedentes; Fase 67: + Sentenças
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(10); // Fase 69: + Minha história; Fase 52: + Presidente; Fase 65: + Ministério; Fase 66: + Pauta do dia e Precedentes; Fase 67: + Sentenças
     // A sincronização e o aviso de segurança continuam, em uma linha cada.
     expect(tribunalSection).toContain('id="tribunal-sync-status"');
     expect(tribunalSection).toContain('id="tribunal-sync-now"');

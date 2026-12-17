@@ -4751,7 +4751,7 @@ function tribunalCreateLaw(laws, input, today) {
     reviewRequests: [], presidentDecrees: [], extinctionRequests: [],
     // Fase 65 — a Ministra Malaca também pode propor leis: a proposta
     // nasce identificada e entra na mesma votação dos 4 ministros.
-    proposedBy: safe.proposedBy === "malaca" ? "Ministra Malaca" : "você",
+    proposedBy: safe.proposedBy === "malaca-historia" ? "Ministra Malaca a partir da sua história" : safe.proposedBy === "malaca" ? "Ministra Malaca" : "você",
     approval: { proposedAt, votes: {}, effectiveDate: "" }, history: []
   };
   return { ok: true, law };
@@ -5586,6 +5586,47 @@ function tribunalNewLawGate(laws, today) {
       ? "✅ Nova lei liberada: nenhum processo em aberto e já passaram 20 dias da última lei criada."
       : `🔒 Criação de nova lei bloqueada por enquanto. ${reasons.join(" ")}`
   };
+}
+// Fase 69 — "Minha história para a Malaca" (pedido dele em
+// 2026-12-17): espaço onde ele conta a história dele com as
+// palavras dele; a Malaca lê (sincroniza via tribunal_sync),
+// identifica gatilhos e pode criar lei livremente a partir dela,
+// sem precisar autorização, mandando a lei para a pauta/votação
+// do Ministério — respeitando a regra da Fase 68 (nenhum processo
+// em aberto + 20 dias). Se estiver bloqueado, a história fica
+// guardada e a lei espera liberar.
+function tribunalMalacaStoriesSorted(stories) {
+  return (Array.isArray(stories) ? stories : [])
+    .filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string" && entry.id)
+    .slice()
+    .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+}
+function tribunalMalacaStoryAdd(stories, input, now) {
+  const safe = input && typeof input === "object" ? input : {};
+  const title = typeof safe.title === "string" ? safe.title.trim().slice(0, 80) : "";
+  const text = typeof safe.text === "string" ? safe.text.trim().slice(0, 4000) : "";
+  if (!text) return { ok: false, error: "historia-vazia" };
+  const at = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const story = {
+    id: `historia-malaca-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    title: title || "Minha história", text, createdAt: at, updatedAt: at, lawId: ""
+  };
+  return { ok: true, story, stories: [story, ...(Array.isArray(stories) ? stories : [])] };
+}
+function tribunalMalacaStoryUpdate(stories, id, input, now) {
+  const safe = input && typeof input === "object" ? input : {};
+  const title = typeof safe.title === "string" ? safe.title.trim().slice(0, 80) : "";
+  const text = typeof safe.text === "string" ? safe.text.trim().slice(0, 4000) : "";
+  if (!text) return { ok: false, error: "historia-vazia" };
+  const list = Array.isArray(stories) ? stories : [];
+  if (!list.some((entry) => entry && entry.id === id)) return { ok: false, error: "historia-nao-encontrada" };
+  const at = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  return { ok: true, stories: list.map((entry) => entry && entry.id === id
+    ? { ...entry, title: title || entry.title || "Minha história", text, updatedAt: at } : entry) };
+}
+function tribunalMalacaStoryDelete(stories, id) {
+  const list = Array.isArray(stories) ? stories : [];
+  return list.filter((entry) => !(entry && entry.id === id));
 }
 // Fase 66 — organização do Tribunal (aprovado por ele em 2026-12-16:
 // "Faça tudo que vc pensou gostei"): pauta do dia, livro de
@@ -6928,7 +6969,7 @@ function tribunalVereditoApplyEnding(veredito, ending, options) {
 function initialTribunalData() {
   // Fase 26 — o Veredito nasce zerado, com o objeto literal aqui
   // dentro, para o estado novo não depender de outra função.
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -6952,7 +6993,7 @@ function normalizeTribunalData(value) {
     // artigo com o texto da lei, sem ligação, e os poderes ficam null
     // (criada antes dos 3 poderes — vale como está, sem bloquear nada).
     // Lei proposta guarda a votação em approval (votos + datas).
-    proposedBy: typeof item.proposedBy === "string" && item.proposedBy.trim() ? item.proposedBy.trim().slice(0, 40) : "você",
+    proposedBy: typeof item.proposedBy === "string" && item.proposedBy.trim() ? item.proposedBy.trim().slice(0, 60) : "você",
     approval: item.approval && typeof item.approval === "object" ? { proposedAt: typeof item.approval.proposedAt === "string" ? item.approval.proposedAt.slice(0, 30) : "", votes: cleanLawVotes(item.approval.votes), effectiveDate: isDate(item.approval.effectiveDate) ? item.approval.effectiveDate : "" } : null,
     // Fase 30 — artigos, ligação entre leis, postura e os 3 poderes.
     // Lei antiga não tem esses campos: vira 1 artigo com o texto da
@@ -7184,7 +7225,7 @@ function normalizeTribunalData(value) {
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : "condicoes",
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
-    proposedBy: typeof item.proposedBy === "string" && item.proposedBy.trim() ? item.proposedBy.trim().slice(0, 40) : "você",
+    proposedBy: typeof item.proposedBy === "string" && item.proposedBy.trim() ? item.proposedBy.trim().slice(0, 60) : "você",
     votes: cleanLawVotes(item.votes),
     outcome: ["reprovado", "empatado"].includes(item.outcome) ? item.outcome : "reprovado",
     rejectedPower: TRIBUNAL_LAW_POWERS.some((power) => power.id === item.rejectedPower) ? item.rejectedPower : "",
@@ -7247,7 +7288,15 @@ function normalizeTribunalData(value) {
     casesPlayed: cleanVereditoNumber("casesPlayed"), totalVictories: cleanVereditoNumber("totalVictories"),
     partialVictories: cleanVereditoNumber("partialVictories"), defeats: cleanVereditoNumber("defeats"), stars: cleanVereditoNumber("stars")
   };
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, veredito: cleanVeredito };
+  // Fase 69 — histórias contadas para a Malaca: viajam no mesmo
+  // tribunal_sync para ela ler de verdade fora do celular.
+  const cleanMalacaStories = Array.isArray(value.malacaStories) ? value.malacaStories.filter((item) => item && typeof item === "object" && cleanId(item) && cleanText(item.text, 4000)).map((item) => ({
+    id: cleanId(item), title: cleanText(item.title, 80) || "Minha história", text: cleanText(item.text, 4000),
+    createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "",
+    updatedAt: typeof item.updatedAt === "string" ? item.updatedAt.slice(0, 30) : "",
+    lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : ""
+  })) : [];
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, veredito: cleanVeredito };
 }
 function loadTribunalData() {
   try {
@@ -7288,7 +7337,7 @@ function tribunalUid() {
 // a próxima sincronização restaura a cópia do servidor.
 function tribunalSyncStateHasContent(data) {
   const safe = data && typeof data === "object" ? data : {};
-  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0) || (Array.isArray(safe.accusations) && safe.accusations.length > 0) || (Array.isArray(safe.lawDrafts) && safe.lawDrafts.length > 0);
+  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0) || (Array.isArray(safe.accusations) && safe.accusations.length > 0) || (Array.isArray(safe.lawDrafts) && safe.lawDrafts.length > 0) || (Array.isArray(safe.malacaStories) && safe.malacaStories.length > 0);
 }
 function tribunalResolveSync(local, remote, options) {
   const opts = options && typeof options === "object" ? options : {};
@@ -12261,7 +12310,7 @@ function tribunalLawVoteBox(law, kind, today) {
 // (sincronização e resumo curto), Audiências, Leis, Casos,
 // Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
 // já existiam — nenhum dado, regra, voto ou comportamento muda.
-const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "ministerio", "sentencas", "precedentes", "casos", "advogado", "jogar"];
+const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "ministerio", "sentencas", "precedentes", "historia", "casos", "advogado", "jogar"];
 let activeTribunalPage = "inicio";
 
 function showTribunalPage(page) {
@@ -13088,10 +13137,93 @@ function tribunalRenderNewLawGate(today) {
   }
   return gate;
 }
+// Fase 69 — página "Minha história para a Malaca": escrever,
+// salvar com data, listar paginado, editar e apagar a própria
+// história. A lei que a Malaca criar a partir dela nasce como
+// proposta da Ministra Malaca a partir da sua história e entra na
+// pauta/votação dos 4 ministros, respeitando a Fase 68.
+let tribunalEditingStoryId = null;
+function renderTribunalStories(today) {
+  const list = byId("tribunal-stories-list");
+  if (!list) return;
+  const gateNote = byId("tribunal-stories-gate");
+  if (gateNote) {
+    const gate = tribunalNewLawGate(tribunalData.laws, today || studyDateValue());
+    gateNote.textContent = gate.allowed
+      ? "✅ A criação de lei está liberada: se a Malaca identificar um gatilho na sua história, ela pode mandar a lei para a pauta/votação do Ministério."
+      : `🔒 A criação de lei está bloqueada por enquanto (${gate.message.replace("🔒 Criação de nova lei bloqueada por enquanto. ", "")}) Sua história fica guardada aqui e a lei espera liberar.`;
+  }
+  list.replaceChildren();
+  const stories = tribunalMalacaStoriesSorted(tribunalData.malacaStories);
+  if (!stories.length) {
+    const empty = document.createElement("li");
+    empty.className = "tribunal-story-empty";
+    empty.textContent = "Nenhuma história contada ainda. Escreva acima, com suas palavras — pode ser um fato, um dia difícil, um gatilho que você percebeu.";
+    list.append(empty);
+    return;
+  }
+  for (const story of stories) {
+    const item = document.createElement("li");
+    item.className = "tribunal-story";
+    const head = document.createElement("strong");
+    head.className = "tribunal-story-head";
+    const date = typeof story.createdAt === "string" ? tribunalFormatDate(story.createdAt.slice(0, 10)) : "";
+    head.textContent = `📖 ${story.title || "Minha história"}${date ? ` — ${date}` : ""}`;
+    const text = document.createElement("p");
+    text.className = "tribunal-malaca-story-text";
+    text.textContent = story.text;
+    const status = document.createElement("p");
+    status.className = "tribunal-story-status";
+    const linkedLaw = story.lawId ? tribunalVisibleLaws(tribunalData.laws).find((law) => law.id === story.lawId) : null;
+    status.textContent = linkedLaw
+      ? `⚖️ A Malaca criou a ${tribunalLawNumberLabel(linkedLaw.number)} — ${linkedLaw.title} a partir desta história. Ela está na pauta/votação do Ministério.`
+      : "🕊️ Guardada para a Malaca ler, identificar gatilhos e, se fizer sentido, criar uma lei a partir dela — sem você precisar autorizar.";
+    const actions = document.createElement("div");
+    actions.className = "tribunal-story-actions";
+    const edit = document.createElement("button");
+    edit.type = "button"; edit.className = "subtle-button"; edit.textContent = "✏️ Editar história";
+    edit.addEventListener("click", () => {
+      tribunalEditingStoryId = story.id;
+      byId("tribunal-malaca-story-title").value = story.title || "";
+      byId("tribunal-malaca-story-text").value = story.text || "";
+      byId("tribunal-malaca-story-submit").textContent = "Salvar edição da história";
+      byId("tribunal-story-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    const del = document.createElement("button");
+    del.type = "button"; del.className = "subtle-button"; del.textContent = "🗑️ Apagar história";
+    del.addEventListener("click", () => {
+      tribunalData.malacaStories = tribunalMalacaStoryDelete(tribunalData.malacaStories, story.id);
+      if (tribunalEditingStoryId === story.id) tribunalEditingStoryId = null;
+      saveTribunalData(); renderTribunal();
+      showToast("História apagada.", "success");
+    });
+    actions.append(edit, del);
+    item.append(head, text, status, actions);
+    list.append(item);
+  }
+  applyListPagination(list, "tribunal-stories", 3);
+}
+function submitTribunalStoryForMalaca(event) {
+  event.preventDefault();
+  const input = { title: byId("tribunal-malaca-story-title").value, text: byId("tribunal-malaca-story-text").value };
+  const result = tribunalEditingStoryId
+    ? tribunalMalacaStoryUpdate(tribunalData.malacaStories, tribunalEditingStoryId, input)
+    : tribunalMalacaStoryAdd(tribunalData.malacaStories, input);
+  if (!result.ok) { showToast("Escreva sua história antes de salvar."); return; }
+  tribunalData.malacaStories = result.stories;
+  tribunalEditingStoryId = null;
+  saveTribunalData();
+  byId("tribunal-story-form").reset();
+  byId("tribunal-malaca-story-submit").textContent = "💾 Salvar minha história para a Malaca";
+  byId("tribunal-malaca-story-status").textContent = "História salva e sincronizada. A Malaca vai ler, identificar gatilhos e pode criar lei a partir dela, mandando para a pauta do Ministério.";
+  renderTribunal();
+  showToast("História salva para a Malaca ler. 📖", "success");
+}
 function renderTribunal() {
   renderTribunalSyncStatus();
   const today = studyDateValue();
   tribunalRenderNewLawGate(today);
+  renderTribunalStories(today);
   byId("central-tribunal-summary").textContent = "O juiz está de plantão";
   const advogadoPanel = byId("tribunal-advogado-analysis");
   if (advogadoPanel) {
@@ -15732,6 +15864,7 @@ document.querySelectorAll(".saude-tab[data-saude-page]").forEach((tab) => {
   tab.addEventListener("click", () => showSaudePage(tab.dataset.saudePage));
 });
 byId("tribunal-story-form").addEventListener("submit", submitTribunalStory);
+byId("tribunal-malaca-story-form")?.addEventListener("submit", submitTribunalStoryForMalaca);
 byId("tribunal-hearing-form").addEventListener("submit", submitTribunalHearing);
 // Fase 30 — criar lei com os 3 poderes: o botão abre e fecha o
 // formulário, e o botão de artigo adiciona mais um campo (no máximo 6).

@@ -631,6 +631,7 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="ministerio" aria-pressed="false">🏛️ Ministério</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="sentencas" aria-pressed="false">⚖️ Sentenças</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="precedentes" aria-pressed="false">📚 Precedentes</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="historia" aria-pressed="false">📖 Minha história</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🛡️ Advogado</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="jogar" aria-pressed="false">🎭 Jogar o caso</button>
@@ -716,6 +717,22 @@
             <p class="bemestar-card-note tribunal-new-law-gate" id="tribunal-malaca-propose-gate" aria-live="polite"></p>
           </section>
           </div>
+          <div class="tribunal-page hidden" id="tribunal-page-historia">
+          <section class="panel bemestar-card bemestar-wide-card tribunal-stories-card" aria-labelledby="tribunal-stories-title">
+            <p class="eyebrow">CONTE PARA A MALACA</p><h3 id="tribunal-stories-title">📖 Minha história para a Malaca</h3>
+            <p class="tribunal-stories-intro">Conte sua história com suas palavras: um fato, um dia difícil, um gatilho que você percebeu. A Malaca lê, identifica os gatilhos e <strong>pode criar uma lei livremente a partir dela, sem você precisar autorizar</strong>, mandando a lei para a pauta/votação do Ministério dos 4 Poderes.</p>
+            <p class="bemestar-card-note">Suas histórias sincronizam com sua conta, para a Malaca conseguir ler de verdade fora do celular. Nada da área Saúde entra aqui.</p>
+            <p class="bemestar-card-note" id="tribunal-stories-gate" aria-live="polite"></p>
+            <form class="bemestar-form" id="tribunal-malaca-story-form">
+              <label class="bemestar-wide-field">Título da história (opcional)<input id="tribunal-malaca-story-title" type="text" maxlength="80" placeholder="Ex.: O dia em que quase cedi na festa"></label>
+              <label class="bemestar-wide-field">Sua história<textarea id="tribunal-malaca-story-text" maxlength="4000" rows="8" placeholder="Conte aqui, do seu jeito: o que aconteceu, onde você estava, o que sentiu, o que quase fez..."></textarea></label>
+              <div class="bemestar-form-actions"><button class="primary-button" id="tribunal-malaca-story-submit" type="submit">💾 Salvar minha história para a Malaca</button></div>
+            </form>
+            <p class="bemestar-status" id="tribunal-story-status" aria-live="polite"></p>
+            <h4 class="bemestar-subheading">Histórias já contadas</h4>
+            <ul class="tribunal-stories-list" id="tribunal-stories-list"></ul>
+          </section>
+          </div>
           <div class="tribunal-page hidden" id="tribunal-page-casos">
           <section class="panel bemestar-card bemestar-wide-card" aria-labelledby="tribunal-cases-title">
             <p class="eyebrow">CAUSAS</p><h3 id="tribunal-cases-title">Causas</h3>
@@ -760,7 +777,7 @@
               <label>Sobre qual caso? (opcional)<select id="tribunal-story-case"><option value="">Nenhum caso — só para o Advogado lembrar</option></select></label>
               <div class="bemestar-form-actions"><button class="primary-button" type="submit">Contar ao Advogado</button></div>
             </form>
-            <p class="bemestar-status" id="tribunal-story-status" aria-live="polite"></p>
+            <p class="bemestar-status" id="tribunal-malaca-story-status" aria-live="polite"></p>
           </section>
           </div>
           <div class="tribunal-page hidden" id="tribunal-page-jogar">
