@@ -163,6 +163,6 @@ describe("Fase 66 — ficha de cada ministro", () => {
   });
 
   it("cache sobe para v49", () => {
-    expect(sw).toContain("meus-estudos-v51");
+    expect(sw).toContain("meus-estudos-v52");
   });
 });
