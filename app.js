@@ -4892,8 +4892,43 @@ function tribunalHoldHearing(hearing, caseRecord, decision, reason, externalRevi
   let instances = Array.isArray(caseRecord.instances) ? [...caseRecord.instances] : [];
   const pendingInstance = instances.findIndex((entry) => entry && typeof entry === "object" && entry.hearingId === hearing.id && entry.decision == null);
   if (pendingInstance >= 0) instances[pendingInstance] = { ...instances[pendingInstance], decision: finalVerdict, pendingHearing: false };
+  // Fase 71 — julgamento de primeira instância do recurso do
+  // Advogado contra sentença de crime registrado: mantido/negado
+  // mantém a sentença; condições reduz a pena e a multa pela metade
+  // (nunca abaixo do já pago); permitido anula a sentença. O que já
+  // foi pago/cumprido fica no histórico, sem apagar nada.
+  let condenacao = caseRecord.condenacao || null;
+  let julgamentoStatus = caseRecord.julgamentoStatus || "";
+  if (condenacao && condenacao.origem === "crime-registrado" && caseRecord.appeal && caseRecord.appeal.primeiraInstancia === true) {
+    const recurso = { ...(condenacao.recursoAdvogado || {}), decidedAt: decidedOn };
+    if (finalVerdict === "permitido") {
+      condenacao = { ...condenacao, anuladaEm: decidedOn, recursoAdvogado: { ...recurso, status: "anulada", decisao: "anulada" } };
+    } else if (finalVerdict === "condicoes") {
+      const pagas = (Array.isArray(condenacao.pagamentosHoras) ? condenacao.pagamentosHoras : [])
+        .reduce((sum, entry) => sum + (entry && Number.isFinite(entry.horas) && entry.horas > 0 ? entry.horas : 0), 0);
+      const multaNova = Number.isSafeInteger(condenacao.multaHoras) && condenacao.multaHoras > 0
+        ? Math.max(Math.ceil(pagas), Math.ceil(condenacao.multaHoras / 2)) : condenacao.multaHoras;
+      const mesesNovos = Number.isSafeInteger(condenacao.penaMeses) && condenacao.penaMeses > 0
+        ? Math.max(1, Math.ceil(condenacao.penaMeses / 2)) : condenacao.penaMeses;
+      let fimNovo = condenacao.fimPrevisto || "";
+      if (Number.isSafeInteger(mesesNovos) && typeof condenacao.inicio === "string" && /^\d{4}-\d{2}-\d{2}$/.test(condenacao.inicio)) {
+        const base = new Date(`${condenacao.inicio}T12:00:00Z`);
+        base.setUTCMonth(base.getUTCMonth() + mesesNovos);
+        fimNovo = base.toISOString().slice(0, 10);
+      }
+      condenacao = {
+        ...condenacao, multaHoras: multaNova, penaMeses: mesesNovos, fimPrevisto: fimNovo,
+        penaTexto: `${condenacao.penaTexto || ""} Reduzida no julgamento de primeira instância: multa de ${multaNova} horas alternadas.`.trim(),
+        recursoAdvogado: { ...recurso, status: "reduzida", decisao: "reduzida" }
+      };
+    } else {
+      condenacao = { ...condenacao, recursoAdvogado: { ...recurso, status: "mantida", decisao: "mantida" } };
+    }
+    julgamentoStatus = "julgado-primeira-instancia";
+  }
   const updatedCase = {
     ...caseRecord, verdict: finalVerdict, reason: cleanReason, archivedAt: decidedOn, instances,
+    condenacao, julgamentoStatus,
     appeal: { ...(caseRecord.appeal || {}), status: "decidida", outcome: finalDecision, reason: cleanReason, externalReview: cleanExternal, sources: cleanSources, jury }
   };
   return { ok: true, case: updatedCase, hearing: updatedHearing };
@@ -5693,7 +5728,7 @@ function tribunalDayAgenda(data, today) {
     items.push({
       kind: "condenacao", icon: "⚖️", page: "sentencas",
       title: `Sentença ativa — ${tribunalLawNumberLabel(entry.condenacao.lawNumber)} ${entry.condenacao.lawTitle}`,
-      text: `${entry.condenacao.penaTexto || entry.condenacao.punicao || ""}${multaHoras > 0 ? ` Faltam pagar ${horasRestantes} de ${multaHoras} horas alternadas.` : ""}${entry.condenacao.fimPrevisto ? ` Pena até ${tribunalFormatDate(entry.condenacao.fimPrevisto)}.` : ""}`.trim()
+      text: `${entry.condenacao.penaTexto || entry.condenacao.punicao || ""}${multaHoras > 0 ? ` Faltam pagar ${horasRestantes} de ${multaHoras} horas alternadas.` : ""}${entry.condenacao.fimPrevisto ? ` Pena até ${tribunalFormatDate(entry.condenacao.fimPrevisto)}.` : ""}${entry.condenacao.origem === "crime-registrado" ? (entry.condenacao.recursoAdvogado && entry.condenacao.recursoAdvogado.status === "aguardando-julgamento" ? " Recurso do Advogado aguardando julgamento na primeira instância — a sentença continua sendo cumprida." : " Crime registrado: sentença sem julgamento — julgamento só se o Advogado recorrer à primeira instância.") : ""}`.trim()
     });
   }
   return { emDia: items.length === 0, items };
@@ -6033,6 +6068,7 @@ function tribunalPronunciarCondenacao(caseRecord, law, input, today) {
 }
 function tribunalCondenacaoStatus(condenacao, today) {
   if (!condenacao || typeof condenacao !== "object") return "";
+  if (typeof condenacao.anuladaEm === "string" && condenacao.anuladaEm) return "anulada";
   if (typeof condenacao.cumpridaEm === "string" && condenacao.cumpridaEm) return "cumprida";
   // Fase 67 — a sentença tem duas partes: o tempo da pena e a multa
   // em horas alternadas. Só está cumprida quando o prazo terminou E
@@ -6050,7 +6086,9 @@ function tribunalCondenacaoLine(condenacao, today) {
   const status = tribunalCondenacaoStatus(condenacao, today);
   const nivelTexto = [1, 2, 3].includes(condenacao.nivel) ? ` · nível ${condenacao.nivel} de embriaguez` : "";
   const fim = condenacao.fimPrevisto ? ` · pena até ${tribunalFormatDate(condenacao.fimPrevisto)}` : "";
-  const cumprida = status === "cumprida"
+  const cumprida = status === "anulada"
+    ? ` · anulada no julgamento de primeira instância${condenacao.anuladaEm ? ` em ${tribunalFormatDate(condenacao.anuladaEm)}` : ""}`
+    : status === "cumprida"
     ? ` · cumprida${condenacao.cumpridaEm ? ` em ${tribunalFormatDate(condenacao.cumpridaEm)}` : ""}` : " · ativa";
   return `⚖️ Condenação com base na ${tribunalLawNumberLabel(condenacao.lawNumber)} — ${condenacao.lawTitle}: ${condenacao.penaTexto} Gravidade ${TRIBUNAL_GRAVIDADE_LABELS[condenacao.gravidade] || condenacao.gravidade}${nivelTexto}${fim}${cumprida}.`;
 }
@@ -6156,6 +6194,110 @@ function tribunalCasosAguardandoSentenca(data, today) {
     .filter((entry) => entry && !entry.condenacao)
     .map((entry) => ({ caseRecord: entry, law: laws.find((law) => law && law.id === entry.lawId) || null }))
     .filter((entry) => tribunalCanCondenar(entry.caseRecord, entry.law, today, safe.hearings));
+}
+// Fase 71 — crime registrado = sentença na hora (regra dele em
+// 2026-12-17: "quando se comete um crime e ele é registrado deve se
+// pagar sem ter o julgamento. O julgamento é caso o advogado queira
+// recorrer, mas o crime deve ser cumprido ali na íntegra; caso o
+// advogado recorra aí sim vai para o tribunal da primeira
+// instância"). Registrar o descumprimento (cedeu/meio-termo) gera a
+// sentença imediatamente, pela punição escrita da lei e pela
+// gravidade relatada, e ele já começa a pagar em ⚖️ Sentenças —
+// sem abrir julgamento nenhum. Resistir não é crime: sem sentença.
+// O julgamento só existe se o Advogado recorrer, e aí vai para a
+// primeira instância (audiência com júri, fluxo existente), onde a
+// sentença pode ser mantida, reduzida ou anulada — enquanto isso, o
+// cumprimento NÃO para. Casos antigos ficam como estão; a regra
+// vale para registros novos.
+const TRIBUNAL_CRIME_REGISTRADO_REGRA = "Crime registrado = sentença na hora, sem julgamento. Julgamento só se o Advogado recorrer à primeira instância.";
+function tribunalCrimeRegistrado(caseRecord) {
+  return Boolean(caseRecord && typeof caseRecord === "object" && caseRecord.condenacao
+    && caseRecord.condenacao.origem === "crime-registrado");
+}
+function tribunalRegistrarCrimeSentenca(law, accusation, today) {
+  if (!law || typeof law !== "object") return { ok: false, error: "lei-invalida" };
+  if (!accusation || typeof accusation !== "object") return { ok: false, error: "acusacao-invalida" };
+  if (!["cedi", "meio-termo"].includes(accusation.outcome)) return { ok: false, error: "sem-crime" };
+  const date = tribunalIsValidDate(today) ? today
+    : tribunalIsValidDate(accusation.date) ? accusation.date : new Date().toISOString().slice(0, 10);
+  const what = typeof accusation.what === "string" ? accusation.what : "";
+  const type = law.id === TRIBUNAL_ALCOHOL_LAW_ID ? "alcool" : "outro";
+  const base = {
+    id: tribunalUid(), type,
+    description: `Crime registrado — ${law.title}: ${what}`.slice(0, 280),
+    amountCents: null, createdAt: new Date().toISOString(),
+    verdict: "negado", reason: TRIBUNAL_CRIME_REGISTRADO_REGRA, lawId: law.id,
+    argFor: `Contei o que aconteceu por conta própria: ${what}`.slice(0, 280),
+    argAgainst: `A ${law.title} diz: ${law.text || ""}`.slice(0, 280),
+    criteria: tribunalCriteriaScore({ saude: 2, custo: 0, gatilho: accusation.outcome === "cedi" ? 2 : 1, urgencia: 1 }).per,
+    criteriaTotal: 0, votes: [], criteriaInfluence: "",
+    advogadoAnalise: null, blindMode: false, blindVerdict: null, trustedPerson: "",
+    voteDate: "", coherenceJustification: "", coherenceNote: "", diaryCitations: [],
+    appeal: null, storyId: "",
+    nivelEmbriaguez: [1, 2, 3].includes(accusation.nivelEmbriaguez) ? accusation.nivelEmbriaguez : null,
+    condenacao: null, archived: true, archivedAt: date, instance: 1, instances: [],
+    transitoEmJulgado: false, reviewRequests: [],
+    crimeRegistrado: true, julgamentoStatus: "sem-julgamento", accusationId: accusation.id || ""
+  };
+  base.criteriaTotal = tribunalCriteriaScore(base.criteria).total;
+  const pronunciada = tribunalPronunciarCondenacao(base, law, {}, date);
+  let condenacao;
+  if (pronunciada.ok) {
+    condenacao = pronunciada.condenacao;
+  } else {
+    // Lei sem punição escrita: a sentença nasce mesmo assim, sem
+    // inventar pena — fica registrada para ele completar a punição
+    // da lei; nada além do que está escrito é cobrado.
+    const detectada = tribunalDetectGravidade(base.description, base.nivelEmbriaguez);
+    condenacao = {
+      lawId: law.id, lawTitle: law.title, lawNumber: law.number,
+      punicao: "", gravidade: detectada.gravidade, nivel: base.nivelEmbriaguez,
+      penaMeses: null, multaHoras: null,
+      penaTexto: "Punição ainda não escrita nesta lei — complete a punição da lei para a pena ser calculada.",
+      fundamentacao: `Crime registrado contra a ${tribunalLawNumberLabel(law.number)} — ${law.title}. ${TRIBUNAL_CRIME_REGISTRADO_REGRA} A lei ainda não tem punição escrita, então nenhuma pena foi inventada.`,
+      pronunciadaEm: date, inicio: date, fimPrevisto: "", cumpridaEm: "", pagamentosHoras: []
+    };
+  }
+  condenacao = {
+    ...condenacao, origem: "crime-registrado", anuladaEm: "",
+    fundamentacao: `${condenacao.fundamentacao} ${TRIBUNAL_CRIME_REGISTRADO_REGRA}`,
+    recursoAdvogado: { status: "nao-recorrido", argument: "", requestedAt: "", hearingId: "", hearingDate: "", decidedAt: "", decisao: "" }
+  };
+  return { ok: true, condenacao, case: { ...base, condenacao } };
+}
+// O Advogado recorre: só aí abre o julgamento, na primeira
+// instância (audiência com júri de 5, em até 3 dias úteis, fluxo
+// existente). A sentença continua sendo cumprida na íntegra
+// enquanto o recurso espera — recorrer não suspende o pagamento.
+function tribunalAdvogadoRecorrerPrimeiraInstancia(caseRecord, argument, today) {
+  if (!caseRecord || typeof caseRecord !== "object" || !caseRecord.condenacao) return { ok: false, error: "sem-sentenca" };
+  if (!tribunalCrimeRegistrado(caseRecord)) return { ok: false, error: "nao-e-crime-registrado" };
+  const recursoAtual = caseRecord.condenacao.recursoAdvogado || {};
+  if (recursoAtual.status === "aguardando-julgamento") return { ok: false, error: "recurso-ja-aberto" };
+  if (["mantida", "reduzida", "anulada"].includes(recursoAtual.status)) return { ok: false, error: "ja-julgado" };
+  if (typeof caseRecord.condenacao.anuladaEm === "string" && caseRecord.condenacao.anuladaEm) return { ok: false, error: "sentenca-anulada" };
+  if (typeof argument !== "string" || !argument.trim()) return { ok: false, error: "argumento-vazio" };
+  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const cleanArgument = argument.trim().slice(0, 280);
+  const hearingDate = tribunalAddBusinessDays(date, TRIBUNAL_HEARING_MAX_BUSINESS_DAYS);
+  const hearingId = `audiencia-${caseRecord.id}-primeira-instancia`;
+  const hearing = {
+    id: hearingId, caseId: caseRecord.id,
+    caseDescription: typeof caseRecord.description === "string" ? caseRecord.description.slice(0, 280) : "",
+    caseType: typeof caseRecord.type === "string" ? caseRecord.type : "outro",
+    originalVerdict: "negado", argument: cleanArgument,
+    appealDate: date, hearingDate, status: "aguardando",
+    decision: null, reason: "", externalReview: "", sources: "", jury: null, decidedAt: ""
+  };
+  const condenacao = {
+    ...caseRecord.condenacao,
+    recursoAdvogado: { status: "aguardando-julgamento", argument: cleanArgument, requestedAt: date, hearingId, hearingDate, decidedAt: "", decisao: "" }
+  };
+  const updatedCase = {
+    ...caseRecord, condenacao, archived: false, julgamentoStatus: "aguardando-primeira-instancia",
+    appeal: { argument: cleanArgument, hearingDate, status: "aguardando", outcome: null, reason: "", externalReview: "", sources: "", jury: null, primeiraInstancia: true }
+  };
+  return { ok: true, case: updatedCase, hearing, condenacao };
 }
 // Fase 43 — lei "em manutenção": incompleta, mas em vigor. O selo só
 // sinaliza que ainda falta completar as informações; a lei vale
@@ -7172,8 +7314,24 @@ function normalizeTribunalData(value) {
       pagamentosHoras: Array.isArray(item.condenacao.pagamentosHoras)
         ? item.condenacao.pagamentosHoras.filter((entry) => entry && typeof entry === "object" && Number.isFinite(entry.horas) && entry.horas > 0)
           .slice(0, 200).map((entry) => ({ date: isDate(entry.date) ? entry.date : "", horas: Math.min(entry.horas, 1000) }))
-        : []
+        : [],
+      // Fase 71 — sentença de crime registrado e o recurso do
+      // Advogado à primeira instância viajam no sync, sem migração.
+      origem: item.condenacao.origem === "crime-registrado" ? "crime-registrado" : "",
+      anuladaEm: isDate(item.condenacao.anuladaEm) ? item.condenacao.anuladaEm : "",
+      recursoAdvogado: item.condenacao.recursoAdvogado && typeof item.condenacao.recursoAdvogado === "object" ? {
+        status: ["nao-recorrido", "aguardando-julgamento", "mantida", "reduzida", "anulada"].includes(item.condenacao.recursoAdvogado.status) ? item.condenacao.recursoAdvogado.status : "nao-recorrido",
+        argument: cleanText(item.condenacao.recursoAdvogado.argument, 280),
+        requestedAt: isDate(item.condenacao.recursoAdvogado.requestedAt) ? item.condenacao.recursoAdvogado.requestedAt : "",
+        hearingId: typeof item.condenacao.recursoAdvogado.hearingId === "string" ? item.condenacao.recursoAdvogado.hearingId.slice(0, 120) : "",
+        hearingDate: isDate(item.condenacao.recursoAdvogado.hearingDate) ? item.condenacao.recursoAdvogado.hearingDate : "",
+        decidedAt: isDate(item.condenacao.recursoAdvogado.decidedAt) ? item.condenacao.recursoAdvogado.decidedAt : "",
+        decisao: ["mantida", "reduzida", "anulada"].includes(item.condenacao.recursoAdvogado.decisao) ? item.condenacao.recursoAdvogado.decisao : ""
+      } : null
     } : null,
+    crimeRegistrado: item.crimeRegistrado === true,
+    julgamentoStatus: ["sem-julgamento", "aguardando-primeira-instancia", "julgado-primeira-instancia"].includes(item.julgamentoStatus) ? item.julgamentoStatus : "",
+    accusationId: typeof item.accusationId === "string" ? item.accusationId.slice(0, 80) : "",
     archived: item.archived === true,
     archivedAt: isDate(item.archivedAt) ? item.archivedAt : "",
     instance: Number.isSafeInteger(item.instance) && item.instance >= 1 && item.instance <= 3 ? item.instance : 1,
@@ -7197,7 +7355,8 @@ function normalizeTribunalData(value) {
       hearingDate: isDate(item.appeal.hearingDate) ? item.appeal.hearingDate : "",
       externalReview: cleanText(item.appeal.externalReview, 400),
       sources: cleanText(item.appeal.sources, 400),
-      jury: item.appeal.jury && typeof item.appeal.jury === "object" ? { votes: Array.isArray(item.appeal.jury.votes) ? item.appeal.jury.votes.filter((vote) => vote && typeof vote === "object").map((vote) => ({ juror: typeof vote.juror === "string" ? vote.juror.slice(0, 40) : "", vote: ["permitido", "negado", "condicoes"].includes(vote.vote) ? vote.vote : "condicoes", reason: cleanText(vote.reason, 280) })) : [], majority: ["permitido", "negado", "condicoes"].includes(item.appeal.jury.majority) ? item.appeal.jury.majority : null, counts: item.appeal.jury.counts && typeof item.appeal.jury.counts === "object" ? item.appeal.jury.counts : null } : null
+      jury: item.appeal.jury && typeof item.appeal.jury === "object" ? { votes: Array.isArray(item.appeal.jury.votes) ? item.appeal.jury.votes.filter((vote) => vote && typeof vote === "object").map((vote) => ({ juror: typeof vote.juror === "string" ? vote.juror.slice(0, 40) : "", vote: ["permitido", "negado", "condicoes"].includes(vote.vote) ? vote.vote : "condicoes", reason: cleanText(vote.reason, 280) })) : [], majority: ["permitido", "negado", "condicoes"].includes(item.appeal.jury.majority) ? item.appeal.jury.majority : null, counts: item.appeal.jury.counts && typeof item.appeal.jury.counts === "object" ? item.appeal.jury.counts : null } : null,
+      primeiraInstancia: item.appeal.primeiraInstancia === true
     } : null
   })) : [];
   const cleanBreaches = Array.isArray(value.breaches) ? value.breaches.filter((item) => item && typeof item === "object" && cleanId(item)).map((item) => ({
@@ -11656,11 +11815,16 @@ function tribunalMinimalCaseElement(caseRecord, today) {
   // veredito novo da audiência (também vale para audiências decididas
   // antes desta fase, já sincronizadas).
   const decisionReason = display.revealed && decidedHearing && decidedHearing.reason ? decidedHearing.reason : display.reason;
-  decision.textContent = `Decisão do juiz: ${display.label}${decisionReason ? ` — ${decisionReason}` : ""}`;
+  const crimeRegistrado = tribunalCrimeRegistrado(caseRecord);
+  decision.textContent = crimeRegistrado && !decidedHearing
+    ? `Sentença na hora, sem julgamento — ${TRIBUNAL_CRIME_REGISTRADO_REGRA}`
+    : `Decisão do juiz: ${display.label}${decisionReason ? ` — ${decisionReason}` : ""}`;
   item.append(decision);
   const judgmentDate = document.createElement("p");
   judgmentDate.className = "tribunal-judgment-date";
-  judgmentDate.textContent = `Dia do julgamento: ${tribunalJudgmentDateLabel(caseRecord, decidedHearing) || "—"}`;
+  judgmentDate.textContent = crimeRegistrado && !decidedHearing && !(caseRecord.appeal && caseRecord.appeal.status === "aguardando")
+    ? "Julgamento: nenhum — só se o Advogado recorrer à primeira instância"
+    : `Dia do julgamento: ${tribunalJudgmentDateLabel(caseRecord, decidedHearing) || "—"}`;
   item.append(judgmentDate);
   // Fase 32 — selo JULGADO: o caso já foi julgado em audiência, com a
   // data, a decisão do júri e o motivo — para não repetir a audiência
@@ -11674,7 +11838,9 @@ function tribunalMinimalCaseElement(caseRecord, today) {
   }
   const archivedStatus = document.createElement("p");
   archivedStatus.className = "tribunal-archived-status";
-  archivedStatus.textContent = archived
+  archivedStatus.textContent = crimeRegistrado && caseRecord.condenacao && tribunalCondenacaoStatus(caseRecord.condenacao, today) === "ativa"
+    ? "Sentença ativa — cumprindo na íntegra (veja em ⚖️ Sentenças o que falta pagar)"
+    : archived
     ? `Arquivado${caseRecord.archivedAt ? ` em ${tribunalFormatDate(caseRecord.archivedAt)}` : ""}${caseRecord.transitoEmJulgado === true ? " · trânsito em julgado — decisão final, sem mais recursos" : ""}`
     : "Não arquivado — em andamento";
   item.append(archivedStatus);
@@ -11782,6 +11948,7 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     });
     item.append(condenarToggle, condenarBox);
   }
+  if (crimeRegistrado) item.append(tribunalAdvogadoRecursoElement(caseRecord, today));
   if (pendingHearing) {
     const hearingLine = document.createElement("p");
     hearingLine.className = "tribunal-hearing-line";
@@ -11880,7 +12047,7 @@ function tribunalMinimalCaseElement(caseRecord, today) {
     });
     item.append(reportToggle, reportBox);
   }
-  if (archived && caseRecord.transitoEmJulgado !== true) {
+  if (archived && caseRecord.transitoEmJulgado !== true && !crimeRegistrado) {
     const nextLevel = (Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 && caseRecord.instance <= 2 ? caseRecord.instance : 1) + 1;
     const appealBox = document.createElement("div");
     appealBox.className = "tribunal-appeal-box";
@@ -12851,6 +13018,74 @@ function tribunalSentenceSaveCase(updatedCase) {
   renderTribunal();
   return true;
 }
+// Fase 71 — botão do recurso do Advogado (na sentença e no caso):
+// só ele abre o julgamento, na primeira instância. Enquanto o
+// recurso espera, a sentença continua sendo cumprida na íntegra.
+function tribunalAdvogadoRecursoElement(caseRecord, today) {
+  const wrap = document.createElement("div");
+  wrap.className = "tribunal-advogado-recurso";
+  if (!tribunalCrimeRegistrado(caseRecord)) return wrap;
+  const recurso = caseRecord.condenacao.recursoAdvogado || {};
+  const note = document.createElement("p");
+  note.className = "tribunal-report-note tribunal-crime-regra";
+  if (recurso.status === "aguardando-julgamento") {
+    note.textContent = `⚖️ O Advogado recorreu — julgamento na primeira instância marcado para ${tribunalFormatDate(recurso.hearingDate) || "em breve"}. A sentença continua sendo cumprida na íntegra enquanto espera.`;
+    wrap.append(note);
+    return wrap;
+  }
+  if (["mantida", "reduzida", "anulada"].includes(recurso.status)) {
+    note.textContent = recurso.status === "anulada"
+      ? "⚖️ Julgamento de primeira instância: sentença anulada pelo recurso do Advogado."
+      : recurso.status === "reduzida"
+        ? "⚖️ Julgamento de primeira instância: sentença reduzida pelo recurso do Advogado."
+        : "⚖️ Julgamento de primeira instância: sentença mantida.";
+    wrap.append(note);
+    return wrap;
+  }
+  note.textContent = TRIBUNAL_CRIME_REGISTRADO_REGRA;
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.className = "primary-button tribunal-advogado-recorrer-toggle";
+  toggle.textContent = "⚖️ Advogado recorrer — levar à primeira instância";
+  const box = document.createElement("form");
+  box.className = "tribunal-report-box hidden";
+  const label = document.createElement("label");
+  label.textContent = "Argumento do Advogado para recorrer";
+  const input = document.createElement("textarea");
+  input.className = "tribunal-advogado-recurso-argumento";
+  input.maxLength = 280;
+  input.rows = 2;
+  input.placeholder = "Por que a sentença deveria ser revista na primeira instância?";
+  const warn = document.createElement("p");
+  warn.className = "tribunal-report-note";
+  warn.textContent = "Recorrer abre o julgamento na primeira instância, mas não para o cumprimento: a sentença continua sendo paga na íntegra até a decisão.";
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "primary-button";
+  save.textContent = "Recorrer à primeira instância";
+  box.append(label, input, warn, save);
+  box.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const current = tribunalData.cases.find((entry) => entry.id === caseRecord.id);
+    const result = tribunalAdvogadoRecorrerPrimeiraInstancia(current, input.value, today);
+    if (!result.ok) {
+      showToast(result.error === "argumento-vazio" ? "Escreva o argumento do Advogado para recorrer." : "Não foi possível abrir o recurso agora.");
+      return;
+    }
+    tribunalData.cases[tribunalData.cases.findIndex((entry) => entry.id === caseRecord.id)] = result.case;
+    tribunalData.hearings = [...(Array.isArray(tribunalData.hearings) ? tribunalData.hearings : []), result.hearing];
+    saveTribunalData();
+    renderTribunal();
+    showToast(`Recurso do Advogado aberto — julgamento na primeira instância em ${tribunalFormatDate(result.hearing.hearingDate)}. A sentença continua sendo cumprida.`, "success");
+  });
+  toggle.addEventListener("click", () => {
+    const opening = box.classList.contains("hidden");
+    box.classList.toggle("hidden", !opening);
+    toggle.textContent = opening ? "Fechar recurso" : "⚖️ Advogado recorrer — levar à primeira instância";
+  });
+  wrap.append(note, toggle, box);
+  return wrap;
+}
 function renderTribunalSentences(today) {
   const list = byId("tribunal-sentences-list");
   const pendingList = byId("tribunal-sentences-pending-list");
@@ -12861,7 +13096,7 @@ function renderTribunalSentences(today) {
   if (!sentences.length) {
     const empty = document.createElement("li");
     empty.className = "tribunal-sentence-empty";
-    empty.textContent = "Nenhuma sentença ativa. Se um caso for julgado contra o Cay e a condenação for pronunciada com base na lei, a pena e a multa em horas aparecem aqui — com o que falta pagar e onde registrar cada hora cumprida.";
+    empty.textContent = "Nenhuma sentença ativa. Crime registrado = sentença na hora, sem julgamento: a pena e a multa em horas aparecem aqui para pagar, com o que falta e onde registrar cada hora cumprida. Julgamento só se o Advogado recorrer à primeira instância.";
     list.append(empty);
   }
   for (const entry of sentences) {
@@ -12870,7 +13105,7 @@ function renderTribunalSentences(today) {
     li.className = `tribunal-sentence is-${progresso.status}`;
     const head = document.createElement("strong");
     head.className = "tribunal-sentence-head";
-    head.textContent = `${progresso.status === "ativa" ? "🔨 Sentença ativa" : "✅ Sentença cumprida"} — ${tribunalLawNumberLabel(condenacao.lawNumber)} ${condenacao.lawTitle}`;
+    head.textContent = `${progresso.status === "ativa" ? "🔨 Sentença ativa" : progresso.status === "anulada" ? "⚖️ Sentença anulada" : "✅ Sentença cumprida"} — ${tribunalLawNumberLabel(condenacao.lawNumber)} ${condenacao.lawTitle}`;
     const detail = document.createElement("p");
     detail.className = "tribunal-sentence-detail";
     detail.textContent = [
@@ -12967,6 +13202,8 @@ function renderTribunalSentences(today) {
       });
       li.append(doneButton);
     }
+    const sentenceCase = tribunalData.cases.find((item) => item.id === entry.caseId);
+    if (sentenceCase && tribunalCrimeRegistrado(sentenceCase)) li.append(tribunalAdvogadoRecursoElement(sentenceCase, today));
     list.append(li);
   }
   const pending = tribunalCasosAguardandoSentenca(tribunalData, today);
@@ -13804,7 +14041,7 @@ function renderTribunal() {
     }
     const accusationNote = document.createElement("p");
     accusationNote.className = "tribunal-report-note";
-    accusationNote.textContent = "Sem bronca e sem perda de ponto — só registro. O juiz abre um caso e determina uma medida para te ajudar a voltar.";
+    accusationNote.textContent = "Crime registrado = sentença na hora, sem julgamento: se cedeu, a pena da lei nasce agora e você já começa a pagar em ⚖️ Sentenças. Julgamento só se o Advogado recorrer à primeira instância. Se resistiu, não há crime nem sentença — só registro da vitória.";
     const accusationSave = document.createElement("button");
     accusationSave.className = "subtle-button";
     accusationSave.type = "submit";
@@ -13819,22 +14056,27 @@ function renderTribunal() {
       }
       const accusation = result.entry;
       tribunalData.accusations = result.entries;
-      const caseRecord = tribunalAccusationOpenCase(law, accusation, { ...tribunalCarContext(today), pastCases: tribunalData.cases, diary: tribunalData.diary, cases: tribunalData.cases, laws: tribunalData.laws, today });
-      if (caseRecord) {
-        accusation.caseId = caseRecord.id;
-        const reportResult = tribunalReportAdd(tribunalData.diary, { situation: law.id === TRIBUNAL_ALCOHOL_LAW_ID ? "vontade" : "outro", outcome: accusation.outcome, what: accusation.what, caseId: caseRecord.id, date: accusation.date }, today);
-        if (reportResult.ok) {
-          tribunalData.diary = reportResult.entries;
+      // Fase 71 — crime registrado = sentença na hora, sem
+      // julgamento. Resistir não é crime: só diário, sem sentença.
+      const crime = tribunalRegistrarCrimeSentenca(law, accusation, today);
+      const caseRecord = crime.ok ? crime.case : null;
+      if (caseRecord) accusation.caseId = caseRecord.id;
+      const reportResult = tribunalReportAdd(tribunalData.diary, { situation: law.id === TRIBUNAL_ALCOHOL_LAW_ID ? "vontade" : "outro", outcome: accusation.outcome, what: accusation.what, caseId: caseRecord ? caseRecord.id : "", date: accusation.date }, today);
+      if (reportResult.ok) {
+        tribunalData.diary = reportResult.entries;
+        if (caseRecord) {
           const analysis = tribunalAdvogadoAnalise({ type: caseRecord.type, description: caseRecord.description }, { diary: tribunalData.diary, laws: tribunalData.laws, today });
           caseRecord.advogadoAnalise = { text: analysis.text, recommendation: analysis.recommendation, citations: analysis.citations };
           caseRecord.diaryCitations = tribunalDiaryFindRelevant(tribunalData.diary, { type: caseRecord.type, description: caseRecord.description }).slice(0, 3).map((entry) => ({ entryId: entry.id, date: entry.date, text: entry.text }));
         }
-        tribunalData.cases.push(caseRecord);
       }
+      if (caseRecord) tribunalData.cases.push(caseRecord);
       saveTribunalData();
       if (accusation.outcome === "resisti") playSituationSound("bemestar");
       renderTribunal();
-      showToast(`Acusação registrada — o juiz abriu um caso e determinou: ${accusation.measureTitle}, até ${tribunalFormatDate(accusation.dueDate)}. Sem bronca — é para te ajudar a voltar.`, "success");
+      showToast(caseRecord
+        ? `Crime registrado — sentença na hora, sem julgamento: ${caseRecord.condenacao.penaTexto} Comece a cumprir em ⚖️ Sentenças. Julgamento só se o Advogado recorrer à primeira instância.`
+        : "Você resistiu — sem crime, sem sentença. Registro da vitória guardado no diário. O Tribunal reconhece.", "success");
     });
     accusationToggle.addEventListener("click", () => {
       const opening = accusationBox.classList.contains("hidden");

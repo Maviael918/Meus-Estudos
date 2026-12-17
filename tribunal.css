@@ -967,3 +967,9 @@
 .tribunal-story-actions { display: grid; gap: 10px; }
 .tribunal-story-actions .subtle-button { width: 100%; min-height: 52px; font-size: 16px; font-weight: 700; }
 #tribunal-malaca-story-submit { width: 100%; min-height: 56px; font-size: 16px; font-weight: 700; }
+
+/* Fase 71 — crime registrado: sentença na hora, recurso do Advogado */
+.tribunal-sentence.is-anulada { border-left-color: #8a6d1f; opacity: .85; }
+.tribunal-advogado-recurso { display: grid; gap: 8px; }
+.tribunal-advogado-recorrer-toggle { width: 100%; min-height: 52px; font-size: 16px; }
+.tribunal-crime-regra { font-weight: 700; }
