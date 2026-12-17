@@ -105,7 +105,7 @@ describe("Fase 66 — pauta do dia", () => {
     expect(titles).toContain("Hoje vota Leon — Ministro da Ciência");
     expect(titles).toContain("Falta o 4º voto da Malaca");
     expect(titles).toContain("Audiência em 17/12/2026");
-    expect(titles).toContain("Condenação ativa");
+    expect(titles).toContain("Sentença ativa");
     expect(agenda.items[0].lawId).toBe("lei-4");
     expect(html).toContain("📋 Pauta do dia");
     expect(app).toContain("renderTribunalAgenda");
@@ -162,7 +162,7 @@ describe("Fase 66 — ficha de cada ministro", () => {
     expect(html).toContain("tribunal-minister-detail");
   });
 
-  it("cache sobe para v48", () => {
-    expect(sw).toContain("meus-estudos-v48");
+  it("cache sobe para v49", () => {
+    expect(sw).toContain("meus-estudos-v49");
   });
 });

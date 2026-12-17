@@ -936,3 +936,19 @@
 .tribunal-minister-vote.is-favor { border-left-color: #2e7d32; }
 .tribunal-minister-vote.is-contra { border-left-color: #b3261e; }
 .tribunal-minister-vote.is-abstencao { border-left-color: #9e9e9e; }
+
+/* Fase 67 — página de Sentenças: o que pagar e registrar horas. */
+.tribunal-sentences-intro, .tribunal-sentence-empty { font-size: 15px; line-height: 1.6; }
+.tribunal-sentences-list, .tribunal-sentences-pending-list { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 12px; }
+.tribunal-sentence, .tribunal-sentence-pending { display: grid; gap: 8px; padding: 14px; border: 1px solid #e5ede3; border-left-width: 6px; border-radius: 12px; background: #fbfcfa; color: #314438; }
+.tribunal-sentence.is-ativa { border-left-color: #b3261e; }
+.tribunal-sentence.is-cumprida { border-left-color: #2e7d32; }
+.tribunal-sentence-head { font-size: 17px; line-height: 1.4; }
+.tribunal-sentence-detail, .tribunal-sentence-fundamentacao, .tribunal-sentence-multa { margin: 0; font-size: 15px; line-height: 1.6; }
+.tribunal-sentence-multa { font-weight: 700; }
+.tribunal-sentence-bar { height: 18px; border-radius: 999px; background: #e5ede3; overflow: hidden; }
+.tribunal-sentence-bar span { display: block; height: 100%; border-radius: 999px; background: #2e7d32; transition: width .3s ease; }
+.tribunal-sentence-payments { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; line-height: 1.5; }
+.tribunal-sentence-actions { display: grid; gap: 10px; }
+.tribunal-sentence-actions .primary-button, .tribunal-sentence-actions .subtle-button, .tribunal-sentence-done, .tribunal-sentence-pronounce-toggle { width: 100%; min-height: 56px; font-size: 16px; font-weight: 700; }
+.tribunal-sentence-hours-input { width: 100%; min-height: 52px; padding: 10px 12px; font-size: 17px; border-radius: 10px; box-sizing: border-box; }

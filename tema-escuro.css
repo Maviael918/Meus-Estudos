@@ -1834,3 +1834,10 @@ a {
 .tribunal-agenda-copy small, .tribunal-precedent-open small, .tribunal-precedents-intro, .tribunal-minister-role { color: var(--tema-texto-suave); }
 .tribunal-agenda-arrow { color: var(--tema-ouro); }
 .tribunal-minister-vote { border-color: var(--tema-linha); background: var(--tema-cartao); color: var(--tema-texto); }
+
+/* Fase 67 — Sentenças no navy/ouro. */
+.tribunal-sentence, .tribunal-sentence-pending { border-color: var(--tema-linha); background: var(--tema-cartao-2); color: var(--tema-texto); }
+.tribunal-sentence-head { color: var(--tema-ouro-claro); }
+.tribunal-sentences-intro, .tribunal-sentence-detail, .tribunal-sentence-fundamentacao, .tribunal-sentence-payments { color: var(--tema-texto-suave); }
+.tribunal-sentence-bar { background: var(--tema-cartao); }
+.tribunal-sentence-bar span { background: var(--tema-ouro); }

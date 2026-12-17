@@ -264,7 +264,7 @@ describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
     expect(tribunalSection).toContain("não tira ponto por descansar");
     // Quatro blocos panel: leis, causas, audiências (Fase 29) e Advogado —
     // o Veredito continua sendo um div, não um quinto bloco.
-    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(8); // Fase 52: + Presidente; Fase 65: + Ministério; Fase 66: + Pauta do dia e Precedentes
+    expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(9); // Fase 52: + Presidente; Fase 65: + Ministério; Fase 66: + Pauta do dia e Precedentes; Fase 67: + Sentenças
     expect(page).toContain('<link rel="stylesheet" href="tribunal-veredito.css">');
   });
 
@@ -320,6 +320,6 @@ describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
     expect(sw).toContain('"./tribunal-veredito-juiz.webp"');
     expect(sw).toContain('"./tribunal-veredito-advogado.webp"');
     expect(sw).toContain('"./tribunal-veredito-testemunha.webp"');
-    expect(sw).toContain("meus-estudos-v48");
+    expect(sw).toContain("meus-estudos-v49");
   });
 });
