@@ -815,3 +815,39 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
   .finance-central-button { min-height: 56px; }
   .finance-quota-actions { grid-template-columns: 1fr; }
 }
+
+/* Fase 83 — dividir gasto de manutenção em parcelas na cota. */
+.car-installments-field {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #e7ebe4;
+  border-radius: 12px;
+}
+.car-installments-field legend {
+  padding: 0 6px;
+  font: 800 15px Nunito, sans-serif;
+}
+.car-installments-copy,
+.car-installments-preview {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.car-installments-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.car-installments-buttons button {
+  min-height: 52px;
+  border: 2px solid #dfe7dd;
+  border-radius: 10px;
+  background: #fff;
+  font: 800 17px Nunito, sans-serif;
+  cursor: pointer;
+}
+.car-installments-buttons button.is-selected {
+  border-color: #397d53;
+  background: #eaf4e9;
+}
