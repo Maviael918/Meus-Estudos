@@ -197,6 +197,65 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
   line-height: 1;
 }
 
+/* Fase 82 — tocar no ícone ⛽ não abria a janelinha no iPhone: o
+   toque caía no elemento filho (ícone/texto) e não chegava ao
+   botão. Filhos não interceptam mais o toque: qualquer parte do
+   botão grande abre Adicionar gasolina. */
+.car-fuel-button {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.car-fuel-button > * {
+  pointer-events: none;
+}
+
+/* Fase 82 — cotas separadas de combustível e manutenção. */
+.car-budgets-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.car-budget-card {
+  padding: 14px;
+  border: 1px solid #e7ebe4;
+  border-radius: 12px;
+}
+
+.car-budget-card h4 {
+  margin: 0 0 6px;
+  font: 800 17px Nunito, sans-serif;
+}
+
+.car-budget-card > strong {
+  display: block;
+  font-size: 18px;
+}
+
+.car-budget-card p {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.car-budget-card .progress-track {
+  height: 12px;
+}
+
+.car-budget-card .progress-track span.is-warn {
+  background: #d9a514;
+}
+
+.car-budget-card .progress-track span.is-over {
+  background: #c0392b;
+}
+
+@media (max-width: 560px) {
+  .car-budgets-grid { grid-template-columns: 1fr; }
+}
+
 .car-fuel-button-copy {
   display: grid;
   gap: 2px;

@@ -130,6 +130,6 @@ describe("Fase 65 — Ministério dos 4 Poderes", () => {
   });
 
   it("cache sobe para v47", () => {
-    expect(sw).toContain("meus-estudos-v63");
+    expect(sw).toContain("meus-estudos-v64");
   });
 });
