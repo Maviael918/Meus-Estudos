@@ -1488,6 +1488,81 @@ function carMonthPaidCents(records, month) {
 }
 // Fim do bloco puro da Fase 51.
 
+// Fase 82 — cotas do carro separadas (pedido dele em 2026-12-18):
+// combustível e manutenção são cotas distintas, cada uma contando só
+// os gastos pagos da sua categoria no mês. A cota antiga única
+// (monthlyBudgetCents / vehicles.monthly_budget_cents) vira a de
+// combustível sem apagar nada; manutenção nasce sem cota (0) até ele
+// configurar. Sem migração nova: a cota de manutenção sincroniza
+// num marcador dentro de vehicles.expense_types (text[] que já
+// existe), filtrado de todas as telas de tipos/categorias; marcador
+// ausente = aparelho antigo, preserva o valor local (backfill).
+// Bloco puro (sem DOM) para os testes avaliarem direto.
+const CAR_MAINTENANCE_BUDGET_MARKER = "__cota_manutencao_cents__:";
+
+function carBudgetValidCents(value) {
+  const cents = Number(value);
+  return Number.isSafeInteger(cents) && cents > 0 ? cents : 0;
+}
+
+function carCategoryKey(value) {
+  return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("pt-BR").trim();
+}
+
+// Em qual cota o registro conta: "fuel", "maintenance" ou null
+// (seguro, documentação, outros não entram em nenhuma das duas).
+function carRecordBudgetKind(record) {
+  if (!record || typeof record !== "object") return null;
+  const category = carCategoryKey(record.expenseCategory);
+  if (category === "combustivel" || category === "gasolina") return "fuel";
+  if (category === "manutencao" || record.type === "maintenance") return "maintenance";
+  return null;
+}
+
+function carMonthPaidByKindCents(records, month, kind) {
+  return (Array.isArray(records) ? records : [])
+    .filter((record) => record && typeof record.date === "string"
+      && record.date.slice(0, 7) === month && record.status === "paid"
+      && carRecordBudgetKind(record) === kind)
+    .reduce((total, record) => total + (Number.isSafeInteger(Number(record.amountCents)) ? Number(record.amountCents) : 0), 0);
+}
+
+function carBudgetUsage(usedCents, budgetCents) {
+  const used = carBudgetValidCents(usedCents);
+  const budget = carBudgetValidCents(budgetCents);
+  if (!budget) return { usedCents: used, budgetCents: 0, percent: 0, remainingCents: 0, state: "none" };
+  const percent = Math.round(used / budget * 100);
+  return {
+    usedCents: used, budgetCents: budget, percent,
+    remainingCents: budget - used,
+    state: used > budget ? "over" : percent >= 80 ? "warn" : "ok"
+  };
+}
+
+// Lê o marcador da cota de manutenção de expense_types: devolve os
+// tipos limpos e o valor (null = marcador ausente, aparelho antigo).
+function carDecodeExpenseTypes(expenseTypes) {
+  const types = [];
+  let maintenanceBudgetCents = null;
+  for (const name of Array.isArray(expenseTypes) ? expenseTypes : []) {
+    if (typeof name !== "string") continue;
+    if (name.startsWith(CAR_MAINTENANCE_BUDGET_MARKER)) {
+      const raw = name.slice(CAR_MAINTENANCE_BUDGET_MARKER.length);
+      maintenanceBudgetCents = /^\d+$/.test(raw) ? carBudgetValidCents(Number(raw)) : 0;
+      continue;
+    }
+    if (name.trim()) types.push(name);
+  }
+  return { types, maintenanceBudgetCents };
+}
+
+function carEncodeExpenseTypes(expenseTypes, maintenanceBudgetCents) {
+  const { types } = carDecodeExpenseTypes(expenseTypes);
+  return [...types, `${CAR_MAINTENANCE_BUDGET_MARKER}${carBudgetValidCents(maintenanceBudgetCents)}`];
+}
+// Fim do bloco puro da Fase 82.
+
 // Fase 53 — "estou colocando valores do combustível e não está
 // contabilizando na cota" (2026-12-15). Diagnóstico no servidor
 // (só leitura): a conta somava R$ 260 em dezembro (película
@@ -1618,6 +1693,7 @@ function carVehicleSaveSignature(values) {
     values?.model || null,
     values?.plate || null,
     Number(values?.monthlyBudgetCents || 0),
+    Number(values?.maintenanceBudgetCents || 0),
     Array.isArray(values?.expenseTypes) ? values.expenseTypes : []
   ]);
 }
@@ -11496,17 +11572,26 @@ let activeCarRecordId = null;
 let carData = loadCarData();
 
 function initialCarData() {
-  return { vehicle: { ...fixedVehicle }, monthlyBudgetCents: 0, expenseTypes: [...defaultCarExpenseTypes], records: [] };
+  return { vehicle: { ...fixedVehicle }, monthlyBudgetCents: 0, fuelMonthlyBudgetCents: 0, maintenanceMonthlyBudgetCents: 0, expenseTypes: [...defaultCarExpenseTypes], records: [] };
 }
 
 function loadCarData(key = carStorageKey) {
   try {
     const value = JSON.parse(localStorage.getItem(key) || "null");
     if (!value || typeof value !== "object") return initialCarData();
-    const expenseTypes = Array.isArray(value.expenseTypes) ? value.expenseTypes : defaultCarExpenseTypes;
+    const decodedTypes = carDecodeExpenseTypes(Array.isArray(value.expenseTypes) ? value.expenseTypes : defaultCarExpenseTypes);
+    const expenseTypes = decodedTypes.types.length ? decodedTypes.types : defaultCarExpenseTypes;
+    // Fase 82 — cota antiga única vira combustível; manutenção vem
+    // do campo novo ou do marcador, senão nasce sem cota (0).
+    const fuelBudget = carBudgetValidCents(value.fuelMonthlyBudgetCents ?? value.monthlyBudgetCents);
+    const maintenanceBudget = value.maintenanceMonthlyBudgetCents !== undefined
+      ? carBudgetValidCents(value.maintenanceMonthlyBudgetCents)
+      : carBudgetValidCents(decodedTypes.maintenanceBudgetCents);
     return {
       vehicle: { ...fixedVehicle, id: value.vehicle?.id },
-      monthlyBudgetCents: Number.isSafeInteger(Number(value.monthlyBudgetCents)) && Number(value.monthlyBudgetCents) > 0 ? Number(value.monthlyBudgetCents) : 0,
+      monthlyBudgetCents: fuelBudget,
+      fuelMonthlyBudgetCents: fuelBudget,
+      maintenanceMonthlyBudgetCents: maintenanceBudget,
       expenseTypes: [...new Map([...defaultCarExpenseTypes, ...expenseTypes]
         .filter((name) => typeof name === "string" && name.trim())
         .map((name) => [name.trim().toLocaleLowerCase("pt-BR"), name.trim()])).values()],
@@ -11515,6 +11600,14 @@ function loadCarData(key = carStorageKey) {
       })) : []
     };
   } catch { return initialCarData(); }
+}
+
+// Fase 82 — mantém os três campos juntos: monthlyBudgetCents é o
+// espelho legado da cota de combustível (juiz/consultas antigos).
+function setCarBudgets(fuelCents, maintenanceCents) {
+  carData.fuelMonthlyBudgetCents = carBudgetValidCents(fuelCents);
+  carData.monthlyBudgetCents = carData.fuelMonthlyBudgetCents;
+  carData.maintenanceMonthlyBudgetCents = carBudgetValidCents(maintenanceCents);
 }
 
 function saveCarData() {
@@ -11608,12 +11701,31 @@ function renderCarSystem() {
   byId("car-monthly-cost").textContent = formatBRL(monthCost);
   byId("car-debt-total").textContent = formatBRL(debtTotal);
   byId("central-car-summary").textContent = monthCost ? `${formatBRL(monthCost)} gasto neste mês` : "Manutenção, seguro, dívidas e gastos";
-  const budget = carData.monthlyBudgetCents || 0;
-  byId("car-budget-title").textContent = budget ? `${formatBRL(monthCost)} de ${formatBRL(budget)}` : "Defina sua cota mensal";
-  byId("car-budget-description").textContent = budget ? (monthCost > budget ? `Você ultrapassou a cota em ${formatBRL(monthCost - budget)}.` : `Restam ${formatBRL(budget - monthCost)} para este mês.`) : "Use Configurações para definir quanto deseja gastar por mês.";
-  byId("car-budget-progress-label").textContent = budget ? `${formatBRL(monthCost)} / ${formatBRL(budget)}` : formatBRL(monthCost);
-  byId("car-budget-progress").style.width = budget ? `${Math.min(100, monthCost / budget * 100)}%` : "0%";
-  byId("car-budget-amount").value = budget ? (budget / 100).toFixed(2) : "";
+  // Fase 82 — duas cotas separadas, cada uma só com a sua categoria.
+  const renderCarQuota = (prefix, kind, budgetCents, emptyTitle, emptyDescription) => {
+    const used = carMonthPaidByKindCents(carData.records, month, kind);
+    const usage = carBudgetUsage(used, budgetCents);
+    byId(`${prefix}-title`).textContent = usage.budgetCents
+      ? `${formatBRL(used)} de ${formatBRL(usage.budgetCents)} (${usage.percent}%)` : emptyTitle;
+    byId(`${prefix}-description`).textContent = !usage.budgetCents ? emptyDescription
+      : usage.state === "over" ? `🔴 Você ultrapassou esta cota em ${formatBRL(-usage.remainingCents)}.`
+      : usage.state === "warn" ? `🟡 Atenção: já usou ${usage.percent}% desta cota. Restam ${formatBRL(usage.remainingCents)}.`
+      : `🟢 Dentro da cota: restam ${formatBRL(usage.remainingCents)} para este mês.`;
+    byId(`${prefix}-progress-label`).textContent = usage.budgetCents
+      ? `${formatBRL(used)} / ${formatBRL(usage.budgetCents)}` : formatBRL(used);
+    const bar = byId(`${prefix}-progress`);
+    bar.style.width = usage.budgetCents ? `${Math.min(100, usage.percent)}%` : "0%";
+    bar.classList.toggle("is-over", usage.state === "over");
+    bar.classList.toggle("is-warn", usage.state === "warn");
+  };
+  renderCarQuota("car-fuel-budget", "fuel", carData.fuelMonthlyBudgetCents,
+    "Defina sua cota de combustível",
+    "Use Configurações para definir quanto deseja gastar de gasolina por mês.");
+  renderCarQuota("car-maintenance-budget", "maintenance", carData.maintenanceMonthlyBudgetCents,
+    "Defina sua cota de manutenção",
+    "Use Configurações para definir quanto deseja gastar de manutenção por mês.");
+  byId("car-budget-amount").value = carData.fuelMonthlyBudgetCents ? (carData.fuelMonthlyBudgetCents / 100).toFixed(2) : "";
+  byId("car-maintenance-budget-amount").value = carData.maintenanceMonthlyBudgetCents ? (carData.maintenanceMonthlyBudgetCents / 100).toFixed(2) : "";
 
   const next = carData.records.filter((record) => record.status !== "paid").sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
   byId("car-next-item").textContent = next ? carRecordDescription(next) : "Sem pendências";
@@ -16639,7 +16751,9 @@ async function ensureCarCloudVehicle() {
   if (!cloudUser) return null;
   const values = {
     id: carData.vehicle.id, ownerId: cloudUser.id, model: fixedVehicle.model, plate: fixedVehicle.plate,
-    monthlyBudgetCents: carData.monthlyBudgetCents, expenseTypes: carData.expenseTypes
+    monthlyBudgetCents: carData.fuelMonthlyBudgetCents,
+    maintenanceBudgetCents: carData.maintenanceMonthlyBudgetCents,
+    expenseTypes: carEncodeExpenseTypes(carData.expenseTypes, carData.maintenanceMonthlyBudgetCents)
   };
   // Fase 53 — sem mudança nesta sessão, não grava de novo:
   // gravar a cada atualização gerava evento realtime de
@@ -16763,6 +16877,23 @@ async function uploadLocalCarRecords(ownerId, cloud) {
   return { uploaded, failed };
 }
 
+// Fase 82 — aplica veículo da conta: cota antiga = combustível;
+// manutenção vem do marcador em expense_types. Marcador ausente
+// (aparelho antigo ainda não gravou) preserva a cota local — o
+// ensureCarCloudVehicle seguinte sobe o marcador, sem apagar nada.
+function applyCarCloudVehicle(vehicle, { preserveLocalFuel = false, guestData = null } = {}) {
+  carData.vehicle = { ...fixedVehicle, id: vehicle.id };
+  const decoded = carDecodeExpenseTypes(vehicle.expense_types || []);
+  const fuel = preserveLocalFuel
+    ? carData.fuelMonthlyBudgetCents
+    : carBudgetValidCents(vehicle.monthly_budget_cents || guestData?.fuelMonthlyBudgetCents || guestData?.monthlyBudgetCents);
+  const maintenance = decoded.maintenanceBudgetCents !== null
+    ? decoded.maintenanceBudgetCents
+    : (carData.maintenanceMonthlyBudgetCents || guestData?.maintenanceMonthlyBudgetCents || 0);
+  setCarBudgets(fuel, maintenance);
+  return decoded.types;
+}
+
 async function setCarUser(user) {
   const guestData = !carCloudUserId && user ? JSON.parse(JSON.stringify(carData)) : null;
   carCloudUserId = user?.id || null;
@@ -16779,16 +16910,15 @@ async function setCarUser(user) {
   try {
     const cloud = await window.supabaseApp.loadVehicleManagement(user.id);
     if (cloud.vehicle) {
-      carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
-      carData.monthlyBudgetCents = hasAccountData
-        ? carData.monthlyBudgetCents
-        : Number(cloud.vehicle.monthly_budget_cents || guestData?.monthlyBudgetCents || 0);
+      const cloudTypes = applyCarCloudVehicle(cloud.vehicle, { preserveLocalFuel: hasAccountData, guestData });
       carData.expenseTypes = [...new Map([
-        ...(cloud.vehicle.expense_types || []), ...carData.expenseTypes, ...(guestData?.expenseTypes || [])
+        ...cloudTypes, ...carData.expenseTypes, ...(guestData?.expenseTypes || [])
       ].filter((name) => typeof name === "string" && name.trim()).map((name) => [name.trim().toLocaleLowerCase("pt-BR"), name.trim()])).values()];
     } else {
       carData.vehicle = { ...fixedVehicle };
-      carData.monthlyBudgetCents = carData.monthlyBudgetCents || guestData?.monthlyBudgetCents || 0;
+      setCarBudgets(
+        carData.fuelMonthlyBudgetCents || guestData?.fuelMonthlyBudgetCents || guestData?.monthlyBudgetCents,
+        carData.maintenanceMonthlyBudgetCents || guestData?.maintenanceMonthlyBudgetCents);
       carData.expenseTypes = [...new Map([...carData.expenseTypes, ...(guestData?.expenseTypes || [])]
         .map((name) => [name.trim().toLocaleLowerCase("pt-BR"), name.trim()])).values()];
     }
@@ -16850,9 +16980,8 @@ async function refreshCarFromCloud(ownerId) {
   const cloud = await window.supabaseApp.loadVehicleManagement(ownerId);
   if (cloudUser?.id !== ownerId || carCloudUserId !== ownerId) return false;
   if (cloud.vehicle) {
-    carData.vehicle = { ...fixedVehicle, id: cloud.vehicle.id };
-    carData.monthlyBudgetCents = Number(cloud.vehicle.monthly_budget_cents || 0);
-    if (Array.isArray(cloud.vehicle.expense_types)) carData.expenseTypes = cloud.vehicle.expense_types;
+    const cloudTypes = applyCarCloudVehicle(cloud.vehicle);
+    if (Array.isArray(cloud.vehicle.expense_types)) carData.expenseTypes = cloudTypes;
   }
   await ensureCarCloudVehicle();
   // Fase 51 — o 🔄 Atualizar tudo SOBE o registro que só existe
@@ -16864,9 +16993,8 @@ async function refreshCarFromCloud(ownerId) {
     ? await window.supabaseApp.loadVehicleManagement(ownerId) : cloud;
   if (cloudUser?.id !== ownerId || carCloudUserId !== ownerId) return false;
   if (freshCloud.vehicle) {
-    carData.vehicle = { ...fixedVehicle, id: freshCloud.vehicle.id };
-    carData.monthlyBudgetCents = Number(freshCloud.vehicle.monthly_budget_cents || 0);
-    if (Array.isArray(freshCloud.vehicle.expense_types)) carData.expenseTypes = freshCloud.vehicle.expense_types;
+    const freshTypes = applyCarCloudVehicle(freshCloud.vehicle);
+    if (Array.isArray(freshCloud.vehicle.expense_types)) carData.expenseTypes = freshTypes;
   }
   applyCarCloudRecords(freshCloud);
   saveCarData();
@@ -16967,18 +17095,22 @@ byId("car-fuel-amount").addEventListener("keydown", (event) => {
 byId("car-fuel-confirm").addEventListener("click", () => { void saveCarFuelFromModal(); });
 byId("car-budget-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const amountCents = Math.round(Number(byId("car-budget-amount").value || 0) * 100);
-  if (!Number.isSafeInteger(amountCents) || amountCents < 0) { showToast("Informe uma cota mensal válida."); return; }
-  carData.monthlyBudgetCents = amountCents;
+  const fuelCents = Math.round(Number(byId("car-budget-amount").value || 0) * 100);
+  const maintenanceCents = Math.round(Number(byId("car-maintenance-budget-amount").value || 0) * 100);
+  if (!Number.isSafeInteger(fuelCents) || fuelCents < 0
+    || !Number.isSafeInteger(maintenanceCents) || maintenanceCents < 0) {
+    showToast("Informe cotas mensais válidas."); return;
+  }
+  setCarBudgets(fuelCents, maintenanceCents);
   if (!saveCarData()) return;
   try {
     await persistCarCloudSettings();
-    setCarSyncStatus(cloudUser ? "Dados do veículo sincronizados com sua conta." : "Cota mensal salva neste dispositivo.");
-    showToast(cloudUser ? "Cota mensal salva e sincronizada." : "Cota mensal salva neste dispositivo.");
+    setCarSyncStatus(cloudUser ? "Dados do veículo sincronizados com sua conta." : "Cotas salvas neste dispositivo.");
+    showToast(cloudUser ? "Cotas de combustível e manutenção salvas e sincronizadas." : "Cotas de combustível e manutenção salvas neste dispositivo.");
   } catch (error) {
     console.error("Não foi possível sincronizar a cota do veículo.", error);
-    setCarSyncStatus("Cota salva neste dispositivo, mas não sincronizada.", true);
-    showToast("Cota salva neste dispositivo, mas não sincronizada. Tente novamente.");
+    setCarSyncStatus("Cotas salvas neste dispositivo, mas não sincronizadas.", true);
+    showToast("Cotas salvas neste dispositivo, mas não sincronizadas. Tente novamente.");
   }
   renderCarSystem();
 });

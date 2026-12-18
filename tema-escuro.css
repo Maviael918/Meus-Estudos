@@ -1633,6 +1633,15 @@ a {
   background: rgb(212 175 55 / 22%);
 }
 
+.car-budget-card {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 8%);
+}
+
+.car-budget-card h4 {
+  color: var(--tema-ouro-claro);
+}
+
 .car-fuel-fixed-button {
   border-color: var(--tema-ouro);
   background: rgb(212 175 55 / 14%);
