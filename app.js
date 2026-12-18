@@ -5529,12 +5529,17 @@ function tribunalDecreeStatusLine(decree, today) {
   const exceptionNote = decree.exception && decree.exception.by === "malaca"
     ? " Exceção aberta com a concordância da Ministra Malaca, sem cancelar a votação em andamento."
     : "";
+  // Fase 81 — canetada retroativa sobre sentença (decisão dele em
+  // 2026-12-18): a linha diz o efeito, sem esconder o histórico.
+  const retroactiveNote = decree.retroactive === true
+    ? " Efeito retroativo: encerrou a sentença ativa desta lei (anistia retroativa, histórico preservado; multa de horas não é mais devida)."
+    : "";
   if (decree.status === "valendo-sem-votacao") {
     const appealDate = tribunalDecreeAppealDate(decree);
     const days = TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(decree)].appealDays;
     return tribunalDecreeAppealAvailable(decree, today)
-      ? `${label} valendo${since}, sem votação — o prazo de ${days} dias passou: recurso dos ministros liberado${appealDate ? ` desde ${tribunalFormatDate(appealDate)}` : ""}. Se um ministro recorrer com motivo, abre a votação de derrubada; se ninguém recorrer, fica definitiva.${exceptionNote}`
-      : `${label} valendo${since}, sem votação — recurso dos ministros só depois de ${days} dias${appealDate ? `, liberado a partir de ${tribunalFormatDate(appealDate)}` : ""}. Se ninguém recorrer, fica definitiva.${exceptionNote}`;
+      ? `${label} valendo${since}, sem votação — o prazo de ${days} dias passou: recurso dos ministros liberado${appealDate ? ` desde ${tribunalFormatDate(appealDate)}` : ""}. Se um ministro recorrer com motivo, abre a votação de derrubada; se ninguém recorrer, fica definitiva.${exceptionNote}${retroactiveNote}`
+      : `${label} valendo${since}, sem votação — recurso dos ministros só depois de ${days} dias${appealDate ? `, liberado a partir de ${tribunalFormatDate(appealDate)}` : ""}. Se ninguém recorrer, fica definitiva.${exceptionNote}${retroactiveNote}`;
   }
   if (decree.status === "aguardando-revisao") {
     const appeal = decree.appeal && typeof decree.appeal === "object" ? decree.appeal : null;
@@ -5585,6 +5590,9 @@ function tribunalPresidentDecreeLines(decree) {
   };
   const fields = [["title", "Título"], ["descricao", "Descrição"], ["validade", "Validade"], ["punicao", "Punição"], ["articles", "Artigos"], ["quotaDosesPerMonth", "Cota (doses por mês)"]];
   const lines = [];
+  if (decree.retroactive === true) {
+    lines.push("Efeito retroativo — sentença ativa desta lei encerrada por anistia retroativa do Presidente, com histórico preservado; multa de horas não é mais devida.");
+  }
   for (const [field, label] of fields) {
     if (JSON.stringify(before[field] ?? null) === JSON.stringify(after[field] ?? null)) continue;
     lines.push(`${label} — antes: ${show(before[field])}`);
@@ -5643,6 +5651,70 @@ function tribunalPresidentDecree(law, patch, reason, now, today, category, optio
   };
   const list = Array.isArray(law.presidentDecrees) ? [...law.presidentDecrees, decree] : [decree];
   return { ok: true, outcome: decree.status, decree, law: { ...updated, presidentDecrees: list } };
+}
+// Fase 81 — canetada com efeito retroativo sobre sentença
+// (decisão dele em 2026-12-18: "a canetada deveria ter efeito
+// retroativo"). O Presidente pode dar efeito retroativo à
+// canetada: ela alcança a sentença ativa já pronunciada desta lei
+// e a encerra agora, como anistia retroativa — sem apagar nada: a
+// sentença continua no histórico, marcada como encerrada pela
+// canetada retroativa, com data e motivo, e a multa de horas deixa
+// de ser devida. A lei e os artigos não mudam (antes = depois); o
+// que muda é a sentença. Categoria manda no resto, como sempre:
+// ouro/prata valem sem votação e só cabe recurso depois do prazo;
+// bronze passa pela votação dos 4 ministros — e se a corte
+// derrubar, a sentença volta a valer (reparo na leitura dos dados).
+// Pode entrar mesmo com outra canetada de ouro/prata aguardando
+// recurso, porque não mexe no texto da lei.
+function tribunalPresidentRetroactiveDecree(law, cases, reason, now, today, category) {
+  if (!law || typeof law !== "object") return { ok: false, error: "lei-invalida" };
+  if (law.status !== "ativa") return { ok: false, error: "lei-nao-em-vigor" };
+  const decreeCategory = category === undefined || category === null || category === "" ? "ouro" : category;
+  if (!TRIBUNAL_DECREE_CATEGORIES[decreeCategory]) return { ok: false, error: "categoria-invalida" };
+  if (decreeCategory === "bronze" && tribunalPresidentDecreeOpen(law)) return { ok: false, error: "canetada-em-revisao" };
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  if (!cleanReason) return { ok: false, error: "motivo-vazio" };
+  const effectiveDate = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const active = (Array.isArray(cases) ? cases : [])
+    .filter((entry) => entry && entry.condenacao && entry.condenacao.lawId === law.id
+      && tribunalCondenacaoStatus(entry.condenacao, effectiveDate) === "ativa");
+  if (!active.length) return { ok: false, error: "sem-sentenca-ativa" };
+  const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
+  const appealDays = TRIBUNAL_DECREE_CATEGORIES[decreeCategory].appealDays;
+  const snapshot = tribunalLawSnapshot(law);
+  const decree = {
+    id: `canetada-${tribunalUid()}`, reason: cleanReason, requestedAt, requestedBy: "Presidente Maviael",
+    category: decreeCategory, appealDays,
+    appealAvailableDate: appealDays ? tribunalDecreeAppealDate({ category: decreeCategory, effectiveDate }) : "",
+    appeal: null, exception: null,
+    retroactive: true,
+    retroactiveSentenceCaseIds: active.map((entry) => entry.id),
+    effectiveDate, status: decreeCategory === "bronze" ? "aguardando-revisao" : "valendo-sem-votacao",
+    patch: {}, before: snapshot, after: snapshot,
+    votes: {}, decidedAt: "", outcome: decreeCategory === "bronze" ? "" : "valendo-sem-votacao"
+  };
+  const closedIds = new Set(decree.retroactiveSentenceCaseIds);
+  const nextCases = (Array.isArray(cases) ? cases : []).map((entry) => {
+    if (!entry || !closedIds.has(entry.id) || !entry.condenacao) return entry;
+    return {
+      ...entry,
+      condenacao: {
+        ...entry.condenacao,
+        encerradaRetroativaEm: effectiveDate,
+        anistiaRetroativa: {
+          decreeId: decree.id, category: decreeCategory,
+          reason: cleanReason, date: effectiveDate, by: "Presidente Maviael"
+        }
+      }
+    };
+  });
+  const list = Array.isArray(law.presidentDecrees) ? [...law.presidentDecrees, decree] : [decree];
+  return {
+    ok: true, outcome: decree.status, decree,
+    law: { ...law, presidentDecrees: list },
+    cases: nextCases,
+    closedCaseIds: decree.retroactiveSentenceCaseIds
+  };
 }
 // Fase 74 — recurso dos poderes contra canetada de ouro/prata:
 // só depois do prazo (30/15 dias), com ministro identificado e
@@ -6145,8 +6217,10 @@ function tribunalDayAgenda(data, today) {
   // mostra a categoria, a data e quando o recurso libera (ou que já
   // liberou). Não é votação aberta: não pede voto de ninguém.
   for (const law of tribunalVisibleLaws(safe.laws)) {
-    const waiting = tribunalPresidentDecreeWaitingAppeal(law);
-    if (!waiting) continue;
+    // Fase 81 — pode haver mais de uma canetada de ouro/prata
+    // valendo na mesma lei (ex.: bebida controlada + retroativa):
+    // a pauta mostra todas, cada uma com seu prazo de recurso.
+    for (const waiting of (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && entry.status === "valendo-sem-votacao")) {
     const appealDate = tribunalDecreeAppealDate(waiting);
     const available = tribunalDecreeAppealAvailable(waiting, today);
     items.push({
@@ -6155,8 +6229,9 @@ function tribunalDayAgenda(data, today) {
       title: available
         ? `${tribunalDecreeCategoryLabel(waiting)} — recurso dos ministros liberado`
         : `${tribunalDecreeCategoryLabel(waiting)} valendo sem votação`,
-      text: `${tribunalLawNumberLabel(law.number)} — ${law.title} · desde ${waiting.effectiveDate ? tribunalFormatDate(waiting.effectiveDate) : "—"} · ${available ? `recurso liberado desde ${tribunalFormatDate(appealDate)}: um ministro pode recorrer com motivo e abrir a votação de derrubada` : `recurso liberado a partir de ${appealDate ? tribunalFormatDate(appealDate) : "—"}`}${waiting.exception && waiting.exception.by === "malaca" ? " · exceção aberta com a concordância da Ministra Malaca — as duas frentes ficam abertas, sem fechar nenhuma" : ""}`
+      text: `${tribunalLawNumberLabel(law.number)} — ${law.title} · desde ${waiting.effectiveDate ? tribunalFormatDate(waiting.effectiveDate) : "—"} · ${available ? `recurso liberado desde ${tribunalFormatDate(appealDate)}: um ministro pode recorrer com motivo e abrir a votação de derrubada` : `recurso liberado a partir de ${appealDate ? tribunalFormatDate(appealDate) : "—"}`}${waiting.exception && waiting.exception.by === "malaca" ? " · exceção aberta com a concordância da Ministra Malaca — as duas frentes ficam abertas, sem fechar nenhuma" : ""}${waiting.retroactive === true ? " · efeito retroativo: sentença ativa encerrada por anistia retroativa" : ""}`
     });
+    }
   }
   const hearings = (Array.isArray(safe.hearings) ? safe.hearings : [])
     .filter((item) => item && item.status !== "realizada")
@@ -6396,7 +6471,7 @@ function tribunalLawModalData(law, laws, accusations, today, cases) {
     history: (Array.isArray(law.history) ? law.history : []).map((entry) => ({ kind: typeof entry.kind === "string" ? entry.kind : "", requestedAt: entry.requestedAt, reason: entry.reason, outcome: entry.outcome, effectiveDate: entry.effectiveDate, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     // Fase 52 — canetadas do Presidente: motivo, antes/depois, votos
     // da revisão da corte e resultado, para o modal e o histórico.
-    presidentDecrees: (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, effectiveDate: entry.effectiveDate, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {}, category: typeof tribunalDecreeCategory === "function" ? tribunalDecreeCategory(entry) : "bronze", categoryLabel: typeof tribunalDecreeCategoryLabel === "function" ? tribunalDecreeCategoryLabel(entry) : "🥉 Canetada de bronze", appealAvailableDate: typeof tribunalDecreeAppealDate === "function" ? tribunalDecreeAppealDate(entry) : "", appeal: entry.appeal && typeof entry.appeal === "object" ? entry.appeal : null, vigorBadge: typeof tribunalDecreeVigorBadge === "function" ? tribunalDecreeVigorBadge(entry) : null, lines: typeof tribunalPresidentDecreeLines === "function" ? tribunalPresidentDecreeLines(entry) : [] })),
+    presidentDecrees: (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, effectiveDate: entry.effectiveDate, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {}, category: typeof tribunalDecreeCategory === "function" ? tribunalDecreeCategory(entry) : "bronze", categoryLabel: typeof tribunalDecreeCategoryLabel === "function" ? tribunalDecreeCategoryLabel(entry) : "🥉 Canetada de bronze", appealAvailableDate: typeof tribunalDecreeAppealDate === "function" ? tribunalDecreeAppealDate(entry) : "", appeal: entry.appeal && typeof entry.appeal === "object" ? entry.appeal : null, retroactive: entry.retroactive === true, vigorBadge: typeof tribunalDecreeVigorBadge === "function" ? tribunalDecreeVigorBadge(entry) : null, lines: typeof tribunalPresidentDecreeLines === "function" ? tribunalPresidentDecreeLines(entry) : [] })),
     accusations: (Array.isArray(accusations) ? accusations : []).filter((entry) => entry && entry.lawId === law.id).map((entry) => ({ id: entry.id, date: entry.date, what: entry.what, outcome: entry.outcome, measureTitle: entry.measureTitle, dueDate: entry.dueDate })),
     reviewRequests: (Array.isArray(law.reviewRequests) ? law.reviewRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
     extinctionRequests: (Array.isArray(law.extinctionRequests) ? law.extinctionRequests : []).map((entry) => ({ id: entry.id, reason: entry.reason, requestedAt: entry.requestedAt, status: entry.status, outcome: entry.outcome, decidedAt: entry.decidedAt, votes: entry.votes || {} })),
@@ -6530,6 +6605,9 @@ function tribunalPronunciarCondenacao(caseRecord, law, input, today) {
 function tribunalCondenacaoStatus(condenacao, today) {
   if (!condenacao || typeof condenacao !== "object") return "";
   if (typeof condenacao.anuladaEm === "string" && condenacao.anuladaEm) return "anulada";
+  // Fase 81 — encerrada por canetada retroativa do Presidente:
+  // não está ativa nem cumprida; fica no histórico como anistiada.
+  if (typeof condenacao.encerradaRetroativaEm === "string" && condenacao.encerradaRetroativaEm) return "encerrada-retroativa";
   if (typeof condenacao.cumpridaEm === "string" && condenacao.cumpridaEm) return "cumprida";
   // Fase 67 — a sentença tem duas partes: o tempo da pena e a multa
   // em horas alternadas. Só está cumprida quando o prazo terminou E
@@ -6547,7 +6625,9 @@ function tribunalCondenacaoLine(condenacao, today) {
   const status = tribunalCondenacaoStatus(condenacao, today);
   const nivelTexto = [1, 2, 3].includes(condenacao.nivel) ? ` · nível ${condenacao.nivel} de embriaguez` : "";
   const fim = condenacao.fimPrevisto ? ` · pena até ${tribunalFormatDate(condenacao.fimPrevisto)}` : "";
-  const cumprida = status === "anulada"
+  const cumprida = status === "encerrada-retroativa"
+    ? ` · encerrada por canetada retroativa do Presidente (anistia retroativa)${condenacao.encerradaRetroativaEm ? ` em ${tribunalFormatDate(condenacao.encerradaRetroativaEm)}` : ""} — multa de horas não é mais devida`
+    : status === "anulada"
     ? ` · anulada no julgamento de primeira instância${condenacao.anuladaEm ? ` em ${tribunalFormatDate(condenacao.anuladaEm)}` : ""}`
     : status === "cumprida"
     ? ` · cumprida${condenacao.cumpridaEm ? ` em ${tribunalFormatDate(condenacao.cumpridaEm)}` : ""}` : " · ativa";
@@ -6593,13 +6673,16 @@ function tribunalSentencaProgresso(condenacao, today) {
   const multaHoras = condenacao && Number.isSafeInteger(condenacao.multaHoras) && condenacao.multaHoras > 0 ? condenacao.multaHoras : 0;
   const pagamentos = tribunalSentencaPagamentos(condenacao);
   const horasPagas = Math.min(multaHoras, pagamentos.reduce((sum, entry) => sum + entry.horas, 0));
-  const horasRestantes = Math.max(0, multaHoras - horasPagas);
+  const status = tribunalCondenacaoStatus(condenacao, today);
+  // Fase 81 — sentença encerrada por canetada retroativa: a multa
+  // de horas deixa de ser devida (o histórico de pagamentos fica).
+  const horasRestantes = status === "encerrada-retroativa" ? 0 : Math.max(0, multaHoras - horasPagas);
   return {
     multaHoras, horasPagas, horasRestantes, pagamentos,
-    percentual: multaHoras > 0 ? Math.round((horasPagas / multaHoras) * 100) : 100,
+    percentual: status === "encerrada-retroativa" ? 100 : multaHoras > 0 ? Math.round((horasPagas / multaHoras) * 100) : 100,
     prazoTerminou: !condenacao || !tribunalIsValidDate(condenacao.fimPrevisto)
       || (tribunalIsValidDate(today) && today > condenacao.fimPrevisto),
-    status: tribunalCondenacaoStatus(condenacao, today)
+    status
   };
 }
 // Registra horas cumpridas da multa. Não passa do total: se ele
@@ -6612,6 +6695,7 @@ function tribunalRegistrarPagamentoHoras(caseRecord, horas, today) {
   if (!Number.isFinite(quantidade) || quantidade <= 0) return { ok: false, error: "horas-invalidas" };
   const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
   const progresso = tribunalSentencaProgresso(caseRecord.condenacao, date);
+  if (progresso.status === "encerrada-retroativa") return { ok: false, error: "sentenca-encerrada-retroativa" };
   if (progresso.multaHoras <= 0) return { ok: false, error: "sem-multa" };
   if (progresso.horasRestantes <= 0) return { ok: false, error: "multa-ja-paga" };
   const registradas = Math.min(quantidade, progresso.horasRestantes);
@@ -7618,7 +7702,7 @@ function normalizeTribunalData(value) {
     // versão anterior, versão da canetada, votos da revisão da corte
     // e resultado. Viajam na mesma chave e na mesma tabela
     // tribunal_sync, sem migração. Lei antiga não tem: fica vazia.
-    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "" } : null, exception: entry.exception && typeof entry.exception === "object" && entry.exception.by === "malaca" ? { by: "malaca", byLabel: cleanText(entry.exception.byLabel, 80) || "Malaca — Ministra do Presidente", reason: cleanText(entry.exception.reason, 280), agreedAt: typeof entry.exception.agreedAt === "string" ? entry.exception.agreedAt.slice(0, 30) : "" } : null, effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
+    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "" } : null, exception: entry.exception && typeof entry.exception === "object" && entry.exception.by === "malaca" ? { by: "malaca", byLabel: cleanText(entry.exception.byLabel, 80) || "Malaca — Ministra do Presidente", reason: cleanText(entry.exception.reason, 280), agreedAt: typeof entry.exception.agreedAt === "string" ? entry.exception.agreedAt.slice(0, 30) : "" } : null, retroactive: entry.retroactive === true, retroactiveSentenceCaseIds: Array.isArray(entry.retroactiveSentenceCaseIds) ? entry.retroactiveSentenceCaseIds.filter((id) => typeof id === "string" && id).map((id) => id.slice(0, 120)).slice(0, 20) : [], effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
     // Fase 64 — extinção por canetada: pedido, votos e resultado.
     // Lei extinta continua guardada (status "extinta") e filtrada
     // das telas; viaja na mesma tribunal_sync, sem migração.
@@ -7850,6 +7934,16 @@ function normalizeTribunalData(value) {
       // Advogado à primeira instância viajam no sync, sem migração.
       origem: item.condenacao.origem === "crime-registrado" ? "crime-registrado" : "",
       anuladaEm: isDate(item.condenacao.anuladaEm) ? item.condenacao.anuladaEm : "",
+      // Fase 81 — encerramento por canetada retroativa viaja no
+      // sync, sem migração, com data, motivo e qual canetada foi.
+      encerradaRetroativaEm: isDate(item.condenacao.encerradaRetroativaEm) ? item.condenacao.encerradaRetroativaEm : "",
+      anistiaRetroativa: item.condenacao.anistiaRetroativa && typeof item.condenacao.anistiaRetroativa === "object" ? {
+        decreeId: typeof item.condenacao.anistiaRetroativa.decreeId === "string" ? item.condenacao.anistiaRetroativa.decreeId.slice(0, 80) : "",
+        category: ["ouro", "prata", "bronze"].includes(item.condenacao.anistiaRetroativa.category) ? item.condenacao.anistiaRetroativa.category : "ouro",
+        reason: cleanText(item.condenacao.anistiaRetroativa.reason, 280),
+        date: isDate(item.condenacao.anistiaRetroativa.date) ? item.condenacao.anistiaRetroativa.date : "",
+        by: "Presidente Maviael"
+      } : null,
       recursoAdvogado: item.condenacao.recursoAdvogado && typeof item.condenacao.recursoAdvogado === "object" ? {
         status: ["nao-recorrido", "aguardando-julgamento", "mantida", "reduzida", "anulada"].includes(item.condenacao.recursoAdvogado.status) ? item.condenacao.recursoAdvogado.status : "nao-recorrido",
         argument: cleanText(item.condenacao.recursoAdvogado.argument, 280),
@@ -8005,6 +8099,25 @@ function normalizeTribunalData(value) {
     status: item.status === "usada" ? "usada" : "aberta",
     usedDate: isDate(item.usedDate) ? item.usedDate : ""
   })) : [];
+  // Fase 81 — se a corte derrubar uma canetada retroativa (recurso
+  // de ouro/prata ou votação de bronze), o efeito retroativo cai
+  // junto: a sentença encerrada por ela volta a valer, com o
+  // histórico de pagamentos intacto. Reparo na leitura, sem apagar.
+  const derrubadasRetroativas = new Set();
+  for (const law of cleanLaws) {
+    for (const decree of law.presidentDecrees || []) {
+      if (decree && decree.retroactive === true && decree.status === "derrubada") derrubadasRetroativas.add(decree.id);
+    }
+  }
+  if (derrubadasRetroativas.size) {
+    for (const caseRecord of cleanCases) {
+      const condenacao = caseRecord.condenacao;
+      if (condenacao && condenacao.anistiaRetroativa && derrubadasRetroativas.has(condenacao.anistiaRetroativa.decreeId)) {
+        condenacao.encerradaRetroativaEm = "";
+        condenacao.anistiaRetroativa = null;
+      }
+    }
+  }
   return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, lawyerConsultations: cleanLawyerConsultations, votingExceptions: cleanVotingExceptions, veredito: cleanVeredito };
 }
 function loadTribunalData() {
@@ -13922,7 +14035,7 @@ function renderTribunalSentences(today) {
     li.className = `tribunal-sentence is-${progresso.status}`;
     const head = document.createElement("strong");
     head.className = "tribunal-sentence-head";
-    head.textContent = `${progresso.status === "ativa" ? "🔨 Sentença ativa" : progresso.status === "anulada" ? "⚖️ Sentença anulada" : "✅ Sentença cumprida"} — ${tribunalLawNumberLabel(condenacao.lawNumber)} ${condenacao.lawTitle}`;
+    head.textContent = `${progresso.status === "ativa" ? "🔨 Sentença ativa" : progresso.status === "encerrada-retroativa" ? "👑 Sentença encerrada por canetada retroativa" : progresso.status === "anulada" ? "⚖️ Sentença anulada" : "✅ Sentença cumprida"} — ${tribunalLawNumberLabel(condenacao.lawNumber)} ${condenacao.lawTitle}`;
     const detail = document.createElement("p");
     detail.className = "tribunal-sentence-detail";
     detail.textContent = [
@@ -13931,7 +14044,8 @@ function renderTribunalSentences(today) {
       condenacao.penaTexto || condenacao.punicao || "",
       condenacao.penaMeses ? `Tempo da pena: ${condenacao.penaMeses} ${condenacao.penaMeses === 1 ? "mês" : "meses"} sem beber` : "",
       condenacao.fimPrevisto ? `Prazo final da pena: ${tribunalFormatDate(condenacao.fimPrevisto)}${progresso.prazoTerminou ? " (prazo terminado)" : ""}` : "",
-      condenacao.cumpridaEm ? `Cumprida em ${tribunalFormatDate(condenacao.cumpridaEm)}` : ""
+      condenacao.cumpridaEm ? `Cumprida em ${tribunalFormatDate(condenacao.cumpridaEm)}` : "",
+      condenacao.encerradaRetroativaEm ? `Encerrada por canetada retroativa do Presidente (anistia retroativa) em ${tribunalFormatDate(condenacao.encerradaRetroativaEm)}${condenacao.anistiaRetroativa && condenacao.anistiaRetroativa.reason ? ` — motivo: "${condenacao.anistiaRetroativa.reason}"` : ""}. Histórico preservado; multa de horas não é mais devida.` : ""
     ].filter(Boolean).join(" · ");
     li.append(head, detail);
     if (condenacao.fundamentacao) {
@@ -13943,7 +14057,9 @@ function renderTribunalSentences(today) {
     if (progresso.multaHoras > 0) {
       const multa = document.createElement("p");
       multa.className = "tribunal-sentence-multa";
-      multa.textContent = progresso.horasRestantes > 0
+      multa.textContent = progresso.status === "encerrada-retroativa"
+        ? `💰 Multa de ${progresso.multaHoras} horas alternadas: não é mais devida — sentença encerrada por canetada retroativa${progresso.horasPagas > 0 ? ` (${progresso.horasPagas} horas já tinham sido pagas e ficam no histórico)` : ""}.`
+        : progresso.horasRestantes > 0
         ? `💰 Multa: ${progresso.horasPagas} de ${progresso.multaHoras} horas alternadas pagas — faltam ${progresso.horasRestantes} ${progresso.horasRestantes === 1 ? "hora" : "horas"}.`
         : `💰 Multa paga por completo: ${progresso.multaHoras} horas alternadas cumpridas.`;
       const bar = document.createElement("div");
@@ -14768,8 +14884,10 @@ function renderTribunal() {
     }
     // Fase 74 — ouro/prata valendo sem votação: selo, data do
     // recurso e, quando o prazo chega, o botão de recorrer.
-    const waitingDecree = tribunalPresidentDecreeWaitingAppeal(law);
-    if (waitingDecree) {
+    // Fase 81 — todas as canetadas de ouro/prata valendo aparecem
+    // (bebida controlada, retroativa...), cada uma com selo verde
+    // EM VIGOR, motivo e data do recurso.
+    for (const waitingDecree of (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && entry.status === "valendo-sem-votacao")) {
       lawSectionVotes.append(tribunalDecreeAppealForm(law, waitingDecree, today));
     }
     // Fase 64 — extinção aguardando votação: lei ainda em vigor,
