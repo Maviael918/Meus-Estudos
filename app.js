@@ -1563,38 +1563,19 @@ function carEncodeExpenseTypes(expenseTypes, maintenanceBudgetCents) {
 }
 // Fim do bloco puro da Fase 82.
 
-// Fase 83 — só a cota de MANUTENÇÃO pode ser dividida (pedido dele
-// em 2026-12-18): um gasto de manutenção pode entrar na cota em
-// parcelas mensais (ex.: R$ 600 em 3x = R$ 200/mês na cota por 3
-// meses). Combustível nunca divide. O gasto total continua um só
-// registro e um só lançamento em Finanças (vehicle:<id>); a divisão
-// é só para a cota mensal. Sem migração nova: o número de parcelas
-// viaja num marcador invisível no fim da descrição da nuvem
-// ("[parcelas:3]"), retirado de todas as telas ao baixar; registro
-// antigo sem marcador = à vista (backfill seguro).
+// Fase 84 — cota de MANUTENÇÃO é RESERVA mensal (correção dele em
+// 2026-12-18): ele estipula, por exemplo, R$ 50/mês reservados
+// para manutenção. Não é a forma que pagou: cada mês credita a
+// reserva e o gasto de manutenção debita o valor INTEIRO no mês
+// da compra. Peça de R$ 160 com reserva de R$ 50/mês consome a
+// cota de 3 meses e parte do 4º; o saldo fica negativo/adiantado
+// e os meses seguintes vão equilibrando até voltar ao positivo.
+// Combustível continua cota mensal simples (Fase 82), sem reserva.
+// O gasto continua um só registro e um só lançamento em Finanças.
+// Marcador antigo "[parcelas:N]" da Fase 83 é só retirado ao ler,
+// para não aparecer em tela; não divide mais nada.
 // Bloco puro (sem DOM) para os testes avaliarem direto.
 const CAR_INSTALLMENTS_MARKER = /\s*\[parcelas:(\d{1,2})\]\s*$/;
-
-function carValidInstallments(value) {
-  const count = Number(value);
-  return Number.isSafeInteger(count) && count >= 2 && count <= 36 ? count : 1;
-}
-
-// Parcelas só valem para manutenção; combustível e os outros
-// contam inteiros no mês, como sempre.
-function carRecordInstallments(record) {
-  if (carRecordBudgetKind(record) !== "maintenance") return 1;
-  return carValidInstallments(record?.installments);
-}
-
-function carInstallmentAmountCents(totalCents, count, index) {
-  const total = Number.isSafeInteger(Number(totalCents)) ? Number(totalCents) : 0;
-  const parcels = carValidInstallments(count);
-  if (parcels === 1) return total;
-  const base = Math.floor(total / parcels);
-  const remainder = total - base * parcels;
-  return base + (index < remainder ? 1 : 0);
-}
 
 function carMonthDiff(startMonth, month) {
   const start = /^(\d{4})-(\d{2})$/.exec(String(startMonth || ""));
@@ -1603,64 +1584,83 @@ function carMonthDiff(startMonth, month) {
   return (Number(end[1]) - Number(start[1])) * 12 + (Number(end[2]) - Number(start[2]));
 }
 
-// Parcela deste gasto que cai num mês (null = nenhuma neste mês).
-function carRecordInstallmentForMonth(record, month) {
-  const count = carRecordInstallments(record);
-  if (count === 1 || record?.status !== "paid") return null;
-  if (typeof record.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(record.date)) return null;
-  const index = carMonthDiff(record.date.slice(0, 7), month);
-  if (index === null || index < 0 || index >= count) return null;
+function carAddMonths(month, count) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(month || ""));
+  if (!match || !Number.isSafeInteger(count)) return null;
+  const total = Number(match[1]) * 12 + (Number(match[2]) - 1) + count;
+  const year = Math.floor(total / 12);
+  return `${year}-${String(total - year * 12 + 1).padStart(2, "0")}`;
+}
+
+// Quantos meses de reserva um gasto consome: R$ 160 com R$ 50/mês
+// = 3 meses inteiros e R$ 10 do 4º; R$ 200 = 4 meses exatos.
+function carMaintenanceExpenseMonths(amountCents, monthlyCents) {
+  const amount = Number.isSafeInteger(Number(amountCents)) && Number(amountCents) > 0 ? Number(amountCents) : 0;
+  const monthly = carBudgetValidCents(monthlyCents);
+  if (!amount || !monthly) return { fullMonths: 0, remainderCents: 0, months: 0 };
   return {
-    recordId: record.id || null,
-    index: index + 1,
-    count,
-    amountCents: carInstallmentAmountCents(record.amountCents, count, index),
-    totalCents: Number(record.amountCents) || 0
+    fullMonths: Math.floor(amount / monthly),
+    remainderCents: amount % monthly,
+    months: amount / monthly
   };
 }
 
-function carMonthMaintenanceInstallments(records, month) {
-  return (Array.isArray(records) ? records : [])
-    .map((record) => {
-      const parcel = carRecordInstallmentForMonth(record, month);
-      return parcel ? { ...parcel, record } : null;
-    })
-    .filter(Boolean);
+// Saldo da reserva de manutenção até um mês: credita a reserva de
+// cada mês desde o primeiro gasto de manutenção pago (ou do mês
+// atual, se ainda não houve gasto) e debita todos os gastos pagos
+// de manutenção até esse mês, inteiros. Saldo negativo = reserva
+// esgotada/adiantada; monthsToPositive diz quantos créditos
+// mensais faltam para o saldo ficar positivo de novo.
+function carMaintenanceReserve(records, month, monthlyCents) {
+  const monthly = carBudgetValidCents(monthlyCents);
+  const paid = (Array.isArray(records) ? records : []).filter((record) =>
+    record && record.status === "paid" && carRecordBudgetKind(record) === "maintenance"
+    && typeof record.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.date)
+    && record.date.slice(0, 7) <= month);
+  const consumedCents = paid.reduce((total, record) =>
+    total + (Number.isSafeInteger(Number(record.amountCents)) ? Number(record.amountCents) : 0), 0);
+  const startMonth = paid.length
+    ? paid.map((record) => record.date.slice(0, 7)).sort()[0]
+    : month;
+  const monthsCredited = Math.max(1, (carMonthDiff(startMonth, month) ?? 0) + 1);
+  const creditedCents = monthly * monthsCredited;
+  const balanceCents = creditedCents - consumedCents;
+  const monthsToPositive = monthly && balanceCents < 0
+    ? Math.floor(-balanceCents / monthly) + 1 : 0;
+  return {
+    monthlyCents: monthly,
+    startMonth,
+    monthsCredited,
+    creditedCents,
+    consumedCents,
+    balanceCents,
+    monthsConsumed: monthly ? consumedCents / monthly : 0,
+    monthsToPositive,
+    positiveMonth: monthsToPositive ? carAddMonths(month, monthsToPositive) : null,
+    state: !monthly ? "none" : balanceCents < 0 ? "over" : balanceCents === 0 ? "warn" : "ok"
+  };
 }
 
-// Uso da cota no mês já com a divisão: manutenção parcelada conta
-// só a parcela do mês; o resto conta inteiro, como na Fase 82.
+// Uso no mês, inteiro, por categoria (combustível e manutenção).
 function carMonthQuotaByKindCents(records, month, kind) {
-  return (Array.isArray(records) ? records : []).reduce((total, record) => {
-    if (!record || record.status !== "paid" || carRecordBudgetKind(record) !== kind) return total;
-    const parcel = kind === "maintenance" ? carRecordInstallmentForMonth(record, month) : null;
-    if (parcel) return total + parcel.amountCents;
-    if (carRecordInstallments(record) > 1) return total;
-    if (typeof record.date !== "string" || record.date.slice(0, 7) !== month) return total;
-    return total + (Number.isSafeInteger(Number(record.amountCents)) ? Number(record.amountCents) : 0);
-  }, 0);
+  return carMonthPaidByKindCents(records, month, kind);
 }
 
-// Marcador das parcelas na descrição da nuvem: entra ao subir e
-// sai ao baixar, sem aparecer em tela nenhuma.
-function carEncodeInstallmentsDescription(description, record) {
-  const count = carRecordInstallments(record);
-  const clean = String(description || "").replace(CAR_INSTALLMENTS_MARKER, "").trim();
-  if (count === 1) return clean.slice(0, 120);
-  const marker = ` [parcelas:${count}]`;
-  return `${clean.slice(0, 120 - marker.length).trim()}${marker}`;
+// Compatibilidade: marcador da Fase 83 sai da descrição ao ler e
+// nunca mais é gravado; gasto antigo conta inteiro na reserva.
+function carEncodeInstallmentsDescription(description) {
+  return String(description || "").replace(CAR_INSTALLMENTS_MARKER, "").trim().slice(0, 120);
 }
 
 function carDecodeInstallmentsDescription(description, category) {
   const text = typeof description === "string" ? description : "";
-  const match = text.match(CAR_INSTALLMENTS_MARKER);
   const clean = text.replace(CAR_INSTALLMENTS_MARKER, "").trim();
   return {
     description: clean && clean !== category ? clean : null,
-    installments: match ? carValidInstallments(Number(match[1])) : 1
+    installments: 1
   };
 }
-// Fim do bloco puro da Fase 83.
+// Fim do bloco puro da Fase 84.
 
 // Fase 53 — "estou colocando valores do combustível e não está
 // contabilizando na cota" (2026-12-15). Diagnóstico no servidor
@@ -1711,7 +1711,7 @@ function carRecordCloudLabel(type) {
 function carRecordCloudDescription(record) {
   const description = typeof record?.description === "string" ? record.description.trim() : "";
   const category = typeof record?.expenseCategory === "string" ? record.expenseCategory.trim() : "";
-  // Fase 83 — parcelas da manutenção viajam no marcador invisível.
+  // Fase 84 — marcador antigo de parcelas é retirado; nada divide.
   const clean = description || category || carRecordCloudLabel(record?.type);
   return typeof carEncodeInstallmentsDescription === "function"
     ? carEncodeInstallmentsDescription(clean, record)
@@ -11702,11 +11702,9 @@ function loadCarData(key = carStorageKey) {
         const normalized = {
           ...record, expenseCategory: record.expenseCategory || carRecordLabel(record.type)
         };
-        // Fase 83 — registro antigo sem parcelas = à vista; só
-        // manutenção divide, o resto volta a contar inteiro.
-        const installments = carRecordInstallments(normalized);
-        if (installments > 1) normalized.installments = installments;
-        else delete normalized.installments;
+        // Fase 84 — parcelas da Fase 83 não existem mais: o gasto
+        // conta inteiro na reserva de manutenção.
+        delete normalized.installments;
         return normalized;
       }) : []
     };
@@ -11832,16 +11830,35 @@ function renderCarSystem() {
   renderCarQuota("car-fuel-budget", "fuel", carData.fuelMonthlyBudgetCents,
     "Defina sua cota de combustível",
     "Use Configurações para definir quanto deseja gastar de gasolina por mês.");
-  renderCarQuota("car-maintenance-budget", "maintenance", carData.maintenanceMonthlyBudgetCents,
-    "Defina sua cota de manutenção",
-    "Use Configurações para definir quanto deseja gastar de manutenção por mês.");
-  // Fase 83 — parcelas de manutenção que caem neste mês, nomeadas
-  // no cartão da cota: parcela X de Y de qual gasto.
-  const monthParcels = carMonthMaintenanceInstallments(carData.records, month);
-  if (monthParcels.length) {
-    const lines = monthParcels.map((parcel) =>
-      `🧾 Parcela ${parcel.index} de ${parcel.count} de ${carRecordDescription(parcel.record)}: ${formatBRL(parcel.amountCents)} neste mês (total ${formatBRL(parcel.totalCents)}).`);
-    byId("car-maintenance-budget-description").textContent += ` ${lines.join(" ")}`;
+  // Fase 84 — manutenção é reserva mensal: saldo pode ficar
+  // negativo/adiantado e os meses seguintes equilibram.
+  const reserve = carMaintenanceReserve(carData.records, month, carData.maintenanceMonthlyBudgetCents);
+  const monthName = (key) => {
+    const [year, mon] = String(key || "").split("-").map(Number);
+    if (!year || !mon) return key;
+    return new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" })
+      .format(new Date(year, mon - 1, 1));
+  };
+  if (!reserve.monthlyCents) {
+    byId("car-maintenance-budget-title").textContent = "Defina sua reserva de manutenção";
+    byId("car-maintenance-budget-description").textContent =
+      "Use Configurações para definir quanto reserva por mês para manutenção (ex.: R$ 50). Gasto maior consome a reserva dos meses seguintes.";
+    byId("car-maintenance-budget-progress-label").textContent = formatBRL(reserve.consumedCents);
+    byId("car-maintenance-budget-progress").style.width = "0%";
+  } else {
+    byId("car-maintenance-budget-title").textContent =
+      `Saldo da reserva: ${reserve.balanceCents < 0 ? "-" : ""}${formatBRL(Math.abs(reserve.balanceCents))}`;
+    byId("car-maintenance-budget-description").textContent = reserve.balanceCents < 0
+      ? `🔴 Reserva esgotada/adiantada: reserva de ${formatBRL(reserve.monthlyCents)}/mês, já consumiu ${formatBRL(reserve.consumedCents)}. Faltam ${reserve.monthsToPositive} ${reserve.monthsToPositive === 1 ? "mês" : "meses"} de reserva para equilibrar — volta ao positivo em ${monthName(reserve.positiveMonth)}.`
+      : reserve.balanceCents === 0
+        ? `🟡 Reserva zerada: reserva de ${formatBRL(reserve.monthlyCents)}/mês, já consumiu ${formatBRL(reserve.consumedCents)}. O próximo mês credita ${formatBRL(reserve.monthlyCents)} de novo.`
+        : `🟢 Reserva positiva: ${formatBRL(reserve.monthlyCents)}/mês reservados, já consumiu ${formatBRL(reserve.consumedCents)} e restam ${formatBRL(reserve.balanceCents)} de saldo.`;
+    byId("car-maintenance-budget-progress-label").textContent =
+      `${formatBRL(reserve.consumedCents)} consumidos / ${formatBRL(reserve.creditedCents)} reservados`;
+    const reserveBar = byId("car-maintenance-budget-progress");
+    reserveBar.style.width = `${Math.min(100, reserve.creditedCents ? Math.round(reserve.consumedCents / reserve.creditedCents * 100) : 0)}%`;
+    reserveBar.classList.toggle("is-over", reserve.state === "over");
+    reserveBar.classList.toggle("is-warn", reserve.state === "warn");
   }
   byId("car-budget-amount").value = carData.fuelMonthlyBudgetCents ? (carData.fuelMonthlyBudgetCents / 100).toFixed(2) : "";
   byId("car-maintenance-budget-amount").value = carData.maintenanceMonthlyBudgetCents ? (carData.maintenanceMonthlyBudgetCents / 100).toFixed(2) : "";
@@ -11864,10 +11881,12 @@ function renderCarSystem() {
     const item = document.createElement("article"); item.className = "car-record";
     const copy = document.createElement("div"); const title = document.createElement("strong"); title.textContent = carRecordDescription(record);
     const meta = document.createElement("small");
-    const recordParcels = carRecordInstallments(record);
-    const parcelThisMonth = recordParcels > 1 ? carRecordInstallmentForMonth(record, month) : null;
-    const parcelText = recordParcels > 1
-      ? ` · dividido em ${recordParcels}x de ${formatBRL(carInstallmentAmountCents(record.amountCents, recordParcels, 0))} na cota de manutenção${parcelThisMonth ? ` (parcela ${parcelThisMonth.index} de ${parcelThisMonth.count} neste mês)` : ""}`
+    const expenseMonths = carRecordBudgetKind(record) === "maintenance"
+      ? carMaintenanceExpenseMonths(record.amountCents, carData.maintenanceMonthlyBudgetCents) : null;
+    const parcelText = expenseMonths && expenseMonths.months > 1
+      ? ` · consome ${expenseMonths.remainderCents
+        ? `${expenseMonths.fullMonths} ${expenseMonths.fullMonths === 1 ? "mês" : "meses"} de reserva e parte do ${expenseMonths.fullMonths + 1}º`
+        : `${expenseMonths.fullMonths} meses de reserva`}`
       : "";
     meta.textContent = `${record.expenseCategory || carRecordLabel(record.type)} · ${record.date} · ${record.status === "paid" ? "Pago" : "Pendente"}${record.sentToFinance ? " · Finanças" : ""}${parcelText}`;
     copy.append(title, meta);
@@ -11899,8 +11918,6 @@ function editCarRecord(recordId) {
   byId("car-record-date").value = record.date;
   byId("car-record-status").value = record.status;
   byId("car-send-finance").checked = Boolean(record.sentToFinance);
-  setCarRecordInstallments(carRecordInstallments(record));
-  updateCarInstallmentsField();
   byId("car-record-form").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
@@ -11912,52 +11929,6 @@ function resetCarRecordForm() {
   byId("car-record-cancel-edit").classList.add("hidden");
   byId("car-record-date").value = localDateInputValue();
   byId("car-send-finance").checked = true;
-  setCarRecordInstallments(1);
-  updateCarInstallmentsField();
-}
-
-// Fase 83 — campo "dividir na cota" do formulário do registro: só
-// aparece para manutenção (combustível nunca divide), botões
-// grandes de parcelas + outro número, mostrando o valor de cada
-// parcela antes de salvar.
-let carRecordSelectedInstallments = 1;
-
-function carRecordFormIsMaintenance() {
-  return carRecordBudgetKind({
-    type: byId("car-record-type").value,
-    expenseCategory: byId("car-record-category").value
-  }) === "maintenance";
-}
-
-function setCarRecordInstallments(count) {
-  carRecordSelectedInstallments = carValidInstallments(count);
-  const custom = byId("car-record-installments-custom");
-  if (custom) custom.value = [1, 2, 3, 4, 6, 10, 12].includes(carRecordSelectedInstallments)
-    ? "" : String(carRecordSelectedInstallments);
-  document.querySelectorAll("[data-car-installments]").forEach((button) => {
-    const selected = Number(button.dataset.carInstallments) === carRecordSelectedInstallments;
-    button.classList.toggle("is-selected", selected);
-    button.setAttribute("aria-pressed", selected ? "true" : "false");
-  });
-}
-
-function updateCarInstallmentsField() {
-  const field = byId("car-record-installments-field");
-  if (!field) return;
-  const maintenance = carRecordFormIsMaintenance();
-  field.classList.toggle("hidden", !maintenance);
-  const preview = byId("car-record-installments-preview");
-  if (!maintenance) {
-    preview.textContent = "Só a manutenção divide na cota. Combustível conta inteiro no mês.";
-    return;
-  }
-  const amountCents = Math.round(Number(byId("car-record-amount").value || 0) * 100);
-  const count = carRecordSelectedInstallments;
-  preview.textContent = count === 1
-    ? "À vista: o valor inteiro entra na cota de manutenção deste mês."
-    : amountCents > 0
-      ? `${count}x de ${formatBRL(carInstallmentAmountCents(amountCents, count, 0))} — em cada mês, só uma parcela entra na cota de manutenção. O total continua um lançamento só em Finanças.`
-      : `Dividido em ${count}x: em cada mês, só uma parcela entra na cota de manutenção.`;
 }
 
 // Fase 46 — tela da agenda de manutenção (página própria dentro do Meu
@@ -12574,7 +12545,7 @@ async function syncCarRecordFinance(record, shouldSend) {
       dueDate: record.date,
       description: `[Carro] ${carRecordDescription(record)}`,
       status: record.status === "paid" ? "paid" : "pending",
-      notes: `Registro do veículo: ${record.expenseCategory || carRecordLabel(record.type)}${carRecordInstallments(record) > 1 ? ` · dividido em ${carRecordInstallments(record)}x na cota de manutenção` : ""}`,
+      notes: `Registro do veículo: ${record.expenseCategory || carRecordLabel(record.type)}`,
       existingTransactionId: record.financeTransactionId || null
     });
     record.financeTransactionId = result.transactionId;
@@ -17126,8 +17097,8 @@ async function setCarUser(user) {
 function applyCarCloudRecords(cloud) {
   const deletedRecordIds = new Set(cloud.deletedRecordIds || []);
   const recordsById = new Map(cloud.records.map((record) => {
-    // Fase 83 — marcador de parcelas sai da descrição ao baixar;
-    // sem marcador (aparelho antigo) o gasto é à vista.
+    // Fase 84 — marcador antigo de parcelas sai da descrição ao
+    // baixar; o gasto conta inteiro na reserva de manutenção.
     const decoded = carDecodeInstallmentsDescription(
       record.description, record.expense_category || carRecordLabel(record.record_type));
     const local = {
@@ -17141,9 +17112,6 @@ function applyCarCloudRecords(cloud) {
       financeTransactionId: record.finance_transaction_id || null,
       sentToFinance: carRecordFinanceLinkIsActive(record)
     };
-    if (carRecordInstallments({ ...local, installments: decoded.installments }) > 1) {
-      local.installments = decoded.installments;
-    }
     return [record.id, local];
   }));
   const seen = carCloudUserId ? loadCarSyncedIds(carCloudUserId) : new Set();
@@ -17339,14 +17307,9 @@ byId("car-record-form").addEventListener("submit", async (event) => {
     date,
     status: byId("car-record-status").value
   });
-  // Fase 83 — parcelas só na manutenção; editar o gasto (valor,
-  // data ou número de parcelas) recalcula as parcelas futuras,
-  // porque a cota lê sempre do registro atual.
-  if (carRecordBudgetKind(record) === "maintenance" && carRecordSelectedInstallments > 1) {
-    record.installments = carRecordSelectedInstallments;
-  } else {
-    delete record.installments;
-  }
+  // Fase 84 — sem parcelas: gasto de manutenção debita inteiro
+  // da reserva; editar valor/data recalcula o saldo sozinho.
+  delete record.installments;
   if (!isEditing) carData.records.push(record);
   // Fase 53 — nasce/editado pendente antes de qualquer espera e
   // já conta na cota na tela: atualização concorrente não apaga
@@ -17411,27 +17374,6 @@ byId("car-record-form").addEventListener("submit", async (event) => {
   }
 });
 byId("car-record-cancel-edit").addEventListener("click", resetCarRecordForm);
-// Fase 83 — botões grandes de parcelas e prévia do valor por mês.
-document.querySelectorAll("[data-car-installments]").forEach((button) => {
-  button.addEventListener("click", () => {
-    setCarRecordInstallments(Number(button.dataset.carInstallments));
-    updateCarInstallmentsField();
-  });
-});
-byId("car-record-installments-custom").addEventListener("input", (event) => {
-  const count = carValidInstallments(Number(event.currentTarget.value));
-  carRecordSelectedInstallments = count;
-  document.querySelectorAll("[data-car-installments]").forEach((button) => {
-    button.classList.remove("is-selected");
-    button.setAttribute("aria-pressed", "false");
-  });
-  updateCarInstallmentsField();
-});
-for (const id of ["car-record-type", "car-record-category", "car-record-amount"]) {
-  byId(id).addEventListener("input", updateCarInstallmentsField);
-  byId(id).addEventListener("change", updateCarInstallmentsField);
-}
-updateCarInstallmentsField();
 byId("car-records-list").addEventListener("click", (event) => {
   const button = event.target.closest("[data-car-record-action]");
   if (!button) return;
