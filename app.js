@@ -17177,7 +17177,7 @@ byId("bemestar-urge-modal").addEventListener("click", (event) => {
   if (event.target.closest("[data-urge-outcome]")) saveBemestarUrgeOutcome(event);
 });
 byId("bemestar-urge-start").addEventListener("click", startBemestarUrge);
-byId("bemestar-urge-log").addEventListener("click", logBemestarUrgeIntensity);
+byId("bemestar-urge-log-button").addEventListener("click", logBemestarUrgeIntensity);
 byId("bemestar-open-halt").addEventListener("click", () => openBemestarModal("bemestar-halt-modal"));
 byId("bemestar-close-halt").addEventListener("click", () => closeBemestarModal("bemestar-halt-modal"));
 byId("bemestar-halt-modal").addEventListener("click", (event) => {

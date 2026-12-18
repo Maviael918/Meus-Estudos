@@ -58,6 +58,6 @@ describe("Fase 62 — emoji de acerto/erro por 3 segundos", () => {
   });
 
   it("service worker atualizado para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v61");
+    expect(sw).toContain("meus-estudos-v62");
   });
 });

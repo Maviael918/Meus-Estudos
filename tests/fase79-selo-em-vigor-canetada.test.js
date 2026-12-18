@@ -52,7 +52,7 @@ describe("Fase 79 — selo verde EM VIGOR abaixo da canetada", () => {
     expect(dark).toContain(".tribunal-decree-vigor-badge.is-em-vigor");
     expect(dark).toContain(".tribunal-decree-vigor-badge.is-derrubada");
   });
-  it("cache v61", () => {
-    expect(sw).toContain("meus-estudos-v61");
+  it("cache v62", () => {
+    expect(sw).toContain("meus-estudos-v62");
   });
 });
