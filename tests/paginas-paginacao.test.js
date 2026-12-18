@@ -330,6 +330,6 @@ describe("Fase 42 — paginação no resto do sistema", () => {
     expect(darkCss).toContain(".tribunal-tab.is-active");
     expect(darkCss).toContain(".tribunal-overview-row");
     expect(darkCss).toContain(".list-pagination-label");
-    expect(sw).toContain("meus-estudos-v61");
+    expect(sw).toContain("meus-estudos-v62");
   });
 });
