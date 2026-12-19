@@ -70,6 +70,6 @@ describe("Fase 85 — criação bloqueada não esconde o livrinho", () => {
   });
 
   it("cache atualizado para v67", () => {
-    expect(sw).toContain("meus-estudos-v70");
+    expect(sw).toContain("meus-estudos-v71");
   });
 });

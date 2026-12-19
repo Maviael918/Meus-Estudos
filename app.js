@@ -5635,6 +5635,25 @@ const TRIBUNAL_CONTROLLED_DRINK_ARTICLES = [
   "Antes da taça, assistir a vídeo sobre bebidas e riscos de pelo menos 5 minutos e registrar; só depois disso a taça está liberada.",
   "Passou do controle ou da cota, ou pegou veículo: crime, com sentença na hora, sem julgamento."
 ];
+// Fase 89 — cota definida NA LEI (palavras do Presidente em
+// 2026-12-19): "isso é defendido na lei e não mais editado na
+// cota". Bebidas permitidas apenas cerveja e vinho; 1 litro de
+// vinho no mês OU 5 latinhas de cerveja no mês; no máximo 3
+// taças no dia ou 3 latinhas no dia. Não é "dose" solta: o tipo
+// da bebida e a quantidade ficam escritos nos artigos.
+const TRIBUNAL_QUOTA_RULE_TEXT = "Bebidas permitidas: apenas cerveja e vinho. Cota mensal: 1 litro de vinho OU 5 latinhas de cerveja no mês. Teto diário: no máximo 3 taças de vinho ou 3 latinhas de cerveja no dia.";
+const TRIBUNAL_QUOTA_RULE_ARTICLES = [
+  "Bebidas permitidas: apenas cerveja e vinho. Cota mensal: 1 litro de vinho OU 5 latinhas de cerveja no mês.",
+  "Teto diário: no máximo 3 taças de vinho ou 3 latinhas de cerveja no dia, dentro da cota mensal e das demais condições desta lei."
+];
+function tribunalLawQuotaLine(law) {
+  if (law && typeof law.quotaRule === "string" && law.quotaRule.trim()) return `Cota definida na lei: ${law.quotaRule.trim()}`;
+  if (law && Number.isSafeInteger(law.quotaDosesPerMonth)) return `Cota: ${law.quotaDosesPerMonth} ${law.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.`;
+  return "Cota: não definida — vale zero até você ajustar na canetada, em Ações.";
+}
+function tribunalLawQuotaDefined(law) {
+  return Boolean(law && ((typeof law.quotaRule === "string" && law.quotaRule.trim()) || Number.isSafeInteger(law.quotaDosesPerMonth)));
+}
 function tribunalRiskVideoWatchedOn(law, date) {
   const list = law && Array.isArray(law.riskVideoWatchHistory) ? law.riskVideoWatchHistory : [];
   return list.some((entry) => entry && entry.date === date);
@@ -5742,7 +5761,8 @@ function tribunalLawSnapshot(law) {
     validade: typeof safe.validade === "string" ? safe.validade : "",
     punicao: typeof safe.punicao === "string" ? safe.punicao : "",
     articles: (Array.isArray(safe.articles) ? safe.articles : []).filter((entry) => entry && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 140) })),
-    quotaDosesPerMonth: Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null
+    quotaDosesPerMonth: Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null,
+    quotaRule: typeof safe.quotaRule === "string" ? safe.quotaRule.trim().slice(0, 280) : ""
   };
 }
 function tribunalPresidentCleanPatch(patch) {
@@ -5754,6 +5774,7 @@ function tribunalPresidentCleanPatch(patch) {
     if (articles.length) cleanPatch.articles = articles;
   }
   if (safe.quotaDosesPerMonth === null || (Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0)) cleanPatch.quotaDosesPerMonth = safe.quotaDosesPerMonth;
+  if (typeof safe.quotaRule === "string") cleanPatch.quotaRule = safe.quotaRule.trim().slice(0, 280);
   if (typeof safe.descricao === "string") cleanPatch.descricao = safe.descricao.trim().slice(0, 280);
   if (typeof safe.validade === "string") cleanPatch.validade = safe.validade.trim().slice(0, 140);
   if (typeof safe.punicao === "string") cleanPatch.punicao = safe.punicao.trim().slice(0, 280);
@@ -5770,7 +5791,7 @@ function tribunalPresidentDecreeLines(decree) {
     if (Array.isArray(value)) return value.map((article) => `Art. ${article.number}º — ${article.text}`).join(" · ") || "vazio";
     return String(value);
   };
-  const fields = [["title", "Título"], ["descricao", "Descrição"], ["validade", "Validade"], ["punicao", "Punição"], ["articles", "Artigos"], ["quotaDosesPerMonth", "Cota (doses por mês)"]];
+  const fields = [["title", "Título"], ["descricao", "Descrição"], ["validade", "Validade"], ["punicao", "Punição"], ["articles", "Artigos"], ["quotaRule", "Cota definida na lei"], ["quotaDosesPerMonth", "Cota (doses por mês)"]];
   const lines = [];
   if (decree.retroactive === true) {
     lines.push("Efeito retroativo — sentença ativa desta lei encerrada por anistia retroativa do Presidente, com histórico preservado; multa de horas não é mais devida.");
@@ -6309,13 +6330,13 @@ function tribunalAdvogadoConsultar(data, input, today) {
     const law = (chosen && /vinho|taca|bebida|alcool/.test(tribunalAdvogadoLawText(chosen)) ? chosen : null)
       || findLaw(["vinho", "taca", "bebida alcoolica"]) || chosen;
     if (!law) return finish(null, "Presidente, não encontrei lei em vigor sobre bebida no seu Tribunal, então a lei não prevê essa permissão. Quem decide é você, Presidente, pelo seu livre-arbítrio — e, se quiser, isso pode virar proposta de lei ou canetada.", false);
-    const cites = tribunalAdvogadoCiteArticles(law, ["vinho", "taça", "festa", "família", "nível", "dirigir", "semana", "controlada", "veículo", "vídeo"], 11);
+    const cites = tribunalAdvogadoCiteArticles(law, ["vinho", "taça", "cerveja", "latinhas", "litro", "permitidas", "festa", "família", "nível", "dirigir", "semana", "controlada", "veículo", "vídeo"], 13);
     const watchedToday = (Array.isArray(law.riskVideoWatchHistory) ? law.riskVideoWatchHistory : []).some((entry) => entry && entry.date === today);
     const videoNote = watchedToday
       ? " Condição do vídeo cumprida hoje: você já registrou que assistiu ao vídeo de riscos, então a taça controlada está liberada dentro da cota, sem utilizar veículo."
       : " Atenção à condição da bebida controlada: antes da taça é obrigatório assistir ao vídeo sobre bebidas e riscos de pelo menos 5 minutos (na página da Lei nº 001, botão \"▶️ Assistir ao vídeo de riscos (5+ min)\") e registrar \"✅ Assisti ao vídeo\"; só depois disso a taça está liberada, dentro da cota e sem utilizar veículo.";
     const alcoholSentence = sentenceLines.find((s) => s.condenacao.lawId === law.id || /sem beber/.test(tribunalAdvogadoNormalize(s.condenacao.penaTexto || "")));
-    const quota = Number.isSafeInteger(law.quotaDosesPerMonth) ? ` Cota escrita no campo da lei: ${law.quotaDosesPerMonth} dose(s) por mês.` : "";
+    const quota = typeof law.quotaRule === "string" && law.quotaRule.trim() ? ` Cota definida na lei: ${law.quotaRule.trim()} Cota escrita no campo da lei, sem dose solta.` : Number.isSafeInteger(law.quotaDosesPerMonth) ? ` Cota escrita no campo da lei: ${law.quotaDosesPerMonth} dose(s) por mês.` : "";
     const opening = alcoholSentence
       ? `Presidente, agora não: você está cumprindo sentença desta lei (${alcoholSentence.line}) Enquanto a pena estiver ativa, a taça não está liberada.`
       : `Presidente, pela ${tribunalLawNumberLabel(law.number)} — ${law.title}, a taça só cabe dentro da cota escrita, nunca em festa e nunca até perder o controle.`;
@@ -6660,7 +6681,7 @@ function tribunalLawModalData(law, laws, accusations, today, cases) {
     startDate: law.startDate, endDate: law.endDate, status, statusLabel,
     stance: law.stance, stanceLabel: tribunalLawStanceLabel(law.stance),
     articles: (Array.isArray(law.articles) ? law.articles : []).map((article) => ({ number: article.number, text: article.text })),
-    quotaDosesPerMonth: law.quotaDosesPerMonth, linkedLaws: linked,
+    quotaDosesPerMonth: law.quotaDosesPerMonth, quotaRule: typeof law.quotaRule === "string" ? law.quotaRule : "", linkedLaws: linked,
     // Fase 40 — trava de 30 dias: até quando a lei não pode ser
     // alterada (null para proposta ou lei sem data de vigência).
     changeLock: tribunalLawChangeLock(law, today),
@@ -7893,6 +7914,7 @@ function normalizeTribunalData(value) {
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id && id !== item.id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : (item.id === TRIBUNAL_ALCOHOL_LAW_ID ? "negado" : "condicoes"),
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
+    quotaRule: cleanText(item.quotaRule, 280), cotaCervejaVinho20261219: item.cotaCervejaVinho20261219 === true,
     powers: item.powers && typeof item.powers === "object" && TRIBUNAL_LAW_POWERS.filter((power) => power.id !== "malaca").every((power) => item.powers[power.id] && typeof item.powers[power.id] === "object") ? Object.fromEntries(TRIBUNAL_LAW_POWERS.filter((power) => item.powers[power.id] && typeof item.powers[power.id] === "object").map((power) => [power.id, { approved: item.powers[power.id].approved === true, reason: cleanText(item.powers[power.id].reason, 280) }])) : null,
     // Fase 33 — pedidos de revisão da lei: motivo, quem pediu, quando,
     // status (aguardando, mantida, abrir-correcao ou empatada) e os
@@ -8012,6 +8034,70 @@ function normalizeTribunalData(value) {
         law.text = law.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280);
       }
     }
+    // Fase 89 — cota definida NA LEI (palavras do Presidente em
+    // 2026-12-19, pela exceção de esclarecimento aberta por ele
+    // hoje): bebidas permitidas apenas cerveja e vinho; 1 litro
+    // de vinho no mês OU 5 latinhas de cerveja no mês; no máximo
+    // 3 taças ou 3 latinhas no dia. Entra como artigos da lei +
+    // canetada de ouro de esclarecimento no histórico, uma única
+    // vez (marca cotaCervejaVinho20261219): se a corte derrubar
+    // no recurso ou ele mudar depois, nada volta sozinho. As
+    // outras condições (data especial, vídeo de riscos no dia,
+    // nível 1, sem veículo) continuam valendo.
+    if (raw.cotaCervejaVinho20261219 !== true) {
+      law.cotaCervejaVinho20261219 = true;
+      const snapshotQuota = (articles, quotaDosesPerMonth, quotaRule) => ({
+        title: law.title, text: law.text, descricao: law.descricao,
+        validade: law.validade, punicao: law.punicao,
+        articles: articles.map((article) => ({ number: article.number, text: article.text })),
+        quotaDosesPerMonth, quotaRule
+      });
+      const beforeQuota = snapshotQuota(law.articles, law.quotaDosesPerMonth, law.quotaRule || "");
+      for (const text of [
+        "Bebidas permitidas: apenas cerveja e vinho. Cota mensal: 1 litro de vinho OU 5 latinhas de cerveja no mês.",
+        "Teto diário: no máximo 3 taças de vinho ou 3 latinhas de cerveja no dia, dentro da cota mensal e das demais condições desta lei."
+      ]) {
+        if (!law.articles.some((article) => article.text === text)) {
+          const next = law.articles.reduce((max, article) => Math.max(max, article.number), 0);
+          law.articles = [...law.articles, { number: next + 1, text }].slice(0, 20);
+        }
+      }
+      law.quotaRule = "Bebidas permitidas: apenas cerveja e vinho. Cota mensal: 1 litro de vinho OU 5 latinhas de cerveja no mês. Teto diário: no máximo 3 taças de vinho ou 3 latinhas de cerveja no dia.";
+      // Campo numérico reflete a equivalência (5 latinhas/mês)
+      // para a cota não ficar vazia/zero; quem manda é o texto
+      // da lei acima, sem "dose" solta.
+      law.quotaDosesPerMonth = 5;
+      law.text = law.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280);
+      const afterQuota = snapshotQuota(law.articles, law.quotaDosesPerMonth, law.quotaRule);
+      const quotaDecreeId = "canetada-esclarecimento-cota-2026-12-19";
+      const quotaReason = "Esclarecimento do Presidente em 19/12/2026, nas palavras dele: isso é definido na lei e não mais editado na cota. Bebidas permitidas apenas cerveja e vinho: 1 litro de vinho no mês ou 5 latinhas de cerveja no mês, limitando a no máximo 3 taças no dia ou 3 latinhas no dia.";
+      if (!law.presidentDecrees.some((entry) => entry && entry.id === quotaDecreeId)) {
+        law.presidentDecrees = [...law.presidentDecrees, {
+          id: quotaDecreeId, reason: quotaReason,
+          requestedAt: "2026-12-19T11:45:00.000Z", requestedBy: "Presidente Maviael",
+          category: "ouro", appealDays: 30, appealAvailableDate: "2027-01-18", appeal: null,
+          exception: null,
+          clarificationException: {
+            by: "presidente", byLabel: "Presidente Maviael",
+            reason: "Exceção de esclarecimento aberta pelo Presidente: a cota estava vazia; o tipo da bebida permitida e a quantidade ficam definidos na lei, sem dose solta.",
+            openedAt: "2026-12-19T11:45:00.000Z", date: "2026-12-19"
+          },
+          effectiveDate: "2026-12-19", status: "valendo-sem-votacao",
+          patch: { articles: afterQuota.articles, quotaDosesPerMonth: 5, quotaRule: "Bebidas permitidas: apenas cerveja e vinho. Cota mensal: 1 litro de vinho OU 5 latinhas de cerveja no mês. Teto diário: no máximo 3 taças de vinho ou 3 latinhas de cerveja no dia." },
+          before: beforeQuota, after: afterQuota,
+          votes: {}, decidedAt: "", outcome: "valendo-sem-votacao"
+        }];
+      }
+      if (!law.history.some((entry) => entry && typeof entry.reason === "string" && entry.reason.includes("cota definida na lei em 19/12/2026"))) {
+        law.history = [...(Array.isArray(law.history) ? law.history : []), {
+          kind: "canetada", requestedAt: "2026-12-19T11:45:00.000Z", requestedBy: "Presidente Maviael",
+          reason: `Exceção de esclarecimento — cota definida na lei em 19/12/2026: ${"Bebidas permitidas: apenas cerveja e vinho. Cota mensal: 1 litro de vinho OU 5 latinhas de cerveja no mês. Teto diário: no máximo 3 taças de vinho ou 3 latinhas de cerveja no dia."}`,
+          appliedAt: "2026-12-19T11:45:00.000Z",
+          patch: { quotaDosesPerMonth: 5, quotaRule: "Bebidas permitidas: apenas cerveja e vinho. Cota mensal: 1 litro de vinho OU 5 latinhas de cerveja no mês. Teto diário: no máximo 3 taças de vinho ou 3 latinhas de cerveja no dia." },
+          votes: {}, effectiveDate: "2026-12-19", outcome: "aprovado", decidedAt: "2026-12-19T11:45:00.000Z"
+        }];
+      }
+    }
   }
   // Fase 30 — votos dos 3 poderes: cada voto tem decisão, motivo
   // escrito e data (um poder por dia, em 3 dias).
@@ -8071,7 +8157,8 @@ function normalizeTribunalData(value) {
       title: cleanText(safe.title, 80), text: cleanText(safe.text, 280),
       descricao: cleanText(safe.descricao, 280), validade: cleanText(safe.validade, 140), punicao: cleanText(safe.punicao, 280),
       articles: Array.isArray(safe.articles) ? safe.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [],
-      quotaDosesPerMonth: Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null
+      quotaDosesPerMonth: Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null,
+      quotaRule: cleanText(safe.quotaRule, 280)
     };
   }
   function cleanLawSnapshotPatch(patch) {
@@ -8080,6 +8167,7 @@ function normalizeTribunalData(value) {
     if (typeof safe.title === "string" && safe.title.trim()) clean.title = cleanText(safe.title, 80);
     if (Array.isArray(safe.articles) && safe.articles.length) clean.articles = cleanLawSnapshot({ articles: safe.articles }).articles;
     if (safe.quotaDosesPerMonth === null || (Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0)) clean.quotaDosesPerMonth = safe.quotaDosesPerMonth;
+    if (typeof safe.quotaRule === "string") clean.quotaRule = cleanText(safe.quotaRule, 280);
     if (typeof safe.descricao === "string") clean.descricao = cleanText(safe.descricao, 280);
     if (typeof safe.validade === "string") clean.validade = cleanText(safe.validade, 140);
     if (typeof safe.punicao === "string") clean.punicao = cleanText(safe.punicao, 280);
@@ -8739,7 +8827,7 @@ function openTribunalLawModal(law) {
     `Postura: ${data.stanceLabel}.`
   ].filter((line) => line && line !== ""));
   addSection("Artigos", data.articles.map((article) => `Art. ${article.number}º — ${article.text}`));
-  addSection("Cota", [data.quotaDosesPerMonth === null ? "Cota: não definida — vale zero até você ajustar." : `Cota: ${data.quotaDosesPerMonth} ${data.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.`]);
+  addSection("Cota", [tribunalLawQuotaLine(data)]);
   // Fase 40 — trava de 30 dias no modal: até quando a lei não pode
   // ser alterada; vencida a trava, a correção volta a ser possível
   // (passando pelos 3 poderes, um por dia, em 3 dias).
@@ -15112,7 +15200,7 @@ function renderTribunal() {
     // Vazia = zero até ele definir a quantidade.
     const quotaLine = document.createElement("p");
     quotaLine.className = "tribunal-law-quota";
-    quotaLine.textContent = Number.isSafeInteger(law.quotaDosesPerMonth) ? `Cota: ${law.quotaDosesPerMonth} ${law.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.` : "Cota: não definida — vale zero até você ajustar na canetada, em Ações.";
+    quotaLine.textContent = tribunalLawQuotaLine(law);
     lawSectionWhat.append(quotaLine);
     // Fase 87 — relato dele (2026-12-19): falaram da cota vazia, mas
     // ele não via opção nenhuma para colocar a cota. A opção existia
@@ -15127,7 +15215,7 @@ function renderTribunal() {
       const quotaButton = document.createElement("button");
       quotaButton.className = "subtle-button tribunal-law-quota-define";
       quotaButton.type = "button";
-      quotaButton.textContent = Number.isSafeInteger(law.quotaDosesPerMonth) ? "🎯 Ajustar cota da lei" : "🎯 Definir cota da lei";
+      quotaButton.textContent = tribunalLawQuotaDefined(law) ? "🎯 Ajustar cota da lei" : "🎯 Definir cota da lei";
       quotaButton.addEventListener("click", () => {
         const toggle = document.querySelector(".tribunal-president-toggle");
         const quotaInput = document.querySelector(".tribunal-president-quota");
@@ -15146,7 +15234,7 @@ function renderTribunal() {
       });
       lawSectionWhat.append(quotaButton);
       const waitingQuotaDecree = tribunalPresidentDecreeWaitingAppeal(law);
-      if (waitingQuotaDecree && !Number.isSafeInteger(law.quotaDosesPerMonth)) {
+      if (waitingQuotaDecree && !tribunalLawQuotaDefined(law)) {
         // Fase 88 — decisão dele em 2026-12-19: exceção de
         // esclarecimento aberta. Preencher a cota vazia salva
         // agora, mesmo com ouro valendo; o valor é ele quem coloca.

@@ -243,16 +243,16 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     ]).law;
     const data = normalizeTribunalData({ ...initialTribunalData(), laws: [decided] });
     const law = data.laws[0];
-    expect(law.presidentDecrees).toHaveLength(1);
+    expect(law.presidentDecrees).toHaveLength(2); // + esclarecimento da cota (Fase 89)
     expect(law.presidentDecrees[0].status).toBe("mantida");
     expect(law.presidentDecrees[0].before.descricao).toBe(leiSeca().descricao);
     expect(law.presidentDecrees[0].after.descricao).toBe(patch.descricao);
     expect(law.presidentDecrees[0].votes.religiao.decision).toBe("manter");
     expect(law.history[law.history.length - 1].kind).toBe("canetada");
-    expect(law.history[law.history.length - 1].votes.ciencia.decision).toBe("manter");
+    expect(law.history[law.history.length - 2].votes.ciencia.decision).toBe("manter"); // último é o esclarecimento da cota (Fase 89)
     // Lei antiga sem o campo não quebra.
     const old = normalizeTribunalData({ ...initialTribunalData(), laws: [{ ...leiSeca(), presidentDecrees: undefined }] });
-    expect(old.laws[0].presidentDecrees).toEqual([]);
+    expect(old.laws[0].presidentDecrees).toHaveLength(1); // só o esclarecimento da cota (Fase 89)
   });
 
   it("modal traz as canetadas com motivo, antes/depois e votos", () => {
@@ -276,6 +276,6 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     expect(app).toContain("renderTribunalPresident");
     expect(css).toContain(".tribunal-law-decree");
     expect(css).toContain(".tribunal-president-toggle");
-    expect(sw).toContain("meus-estudos-v70");
+    expect(sw).toContain("meus-estudos-v71");
   });
 });
