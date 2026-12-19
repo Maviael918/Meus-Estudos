@@ -123,6 +123,6 @@ describe("Fase 49 — sistema inteiro sincroniza ao abrir/voltar/online", () => 
   });
 
   it("cache novo para o aparelho pegar a correção", () => {
-    expect(sw).toContain("meus-estudos-v66");
+    expect(sw).toContain("meus-estudos-v67");
   });
 });

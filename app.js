@@ -13544,7 +13544,10 @@ function tribunalDecreeVigorBadgeElement(decree) {
   return el;
 }
 function tribunalLawBookBadgeElement(law, today) {
-  const badge = tribunalLawBookBadge(law, today);
+  // Fase 85 — selo nunca derruba o índice: dado estranho numa lei
+  // vira selo simples e as outras leis continuam aparecendo.
+  let badge;
+  try { badge = tribunalLawBookBadge(law, today); } catch { badge = { key: "ativa", label: "📖 Lei" }; }
   const el = document.createElement("span");
   el.className = `tribunal-law-book-badge is-${badge.key}`;
   el.textContent = badge.label;
@@ -14730,8 +14733,11 @@ function renderTribunal() {
   renderTribunalSyncStatus();
   const today = studyDateValue();
   tribunalRenderNewLawGate(today);
-  renderTribunalStories(today);
-  renderTribunalLawyerConsultations();
+  // Fase 85 — histórias/consultas são telas vizinhas: se uma delas
+  // falhar ao desenhar, o livrinho de leis não pode ficar vazio
+  // sobrando só o aviso de bloqueio da criação.
+  try { renderTribunalStories(today); } catch (error) { console.error("Histórias do Tribunal não desenharam.", error); }
+  try { renderTribunalLawyerConsultations(); } catch (error) { console.error("Consultas ao Advogado não desenharam.", error); }
   byId("central-tribunal-summary").textContent = "O juiz está de plantão";
   const advogadoPanel = byId("tribunal-advogado-analysis");
   if (advogadoPanel) {
@@ -14748,7 +14754,10 @@ function renderTribunal() {
   // aparece, em seções — e o índice/criar lei somem até voltar.
   if (tribunalOpenLawId && !tribunalVisibleLaws(tribunalData.laws).some((law) => law.id === tribunalOpenLawId)) tribunalOpenLawId = null;
   const lawBookOpen = Boolean(tribunalOpenLawId);
-  for (const id of ["tribunal-law-book-intro", "tribunal-law-create-toggle", "tribunal-law-drafts"]) {
+  // Fase 85 — o aviso de bloqueio da criação mora junto do botão
+  // "Criar nova lei" no índice; com uma lei aberta ele some também,
+  // para nunca sobrar só a mensagem de bloqueio na tela.
+  for (const id of ["tribunal-law-book-intro", "tribunal-law-create-toggle", "tribunal-law-create-gate", "tribunal-law-drafts"]) {
     const el = byId(id);
     if (el) el.classList.toggle("hidden", lawBookOpen);
   }
@@ -14784,10 +14793,11 @@ function renderTribunal() {
       copy.className = "tribunal-law-book-copy";
       const entryTitle = document.createElement("strong");
       entryTitle.className = "tribunal-law-book-entry-title";
-      entryTitle.textContent = law.title;
+      entryTitle.textContent = law.title || "Lei sem título";
       const shortLine = document.createElement("small");
       shortLine.className = "tribunal-law-book-short";
-      shortLine.textContent = tribunalLawBookShortLine(law, today);
+      try { shortLine.textContent = tribunalLawBookShortLine(law, today); }
+      catch { shortLine.textContent = "toque para abrir a lei."; }
       copy.append(entryTitle, tribunalLawBookBadgeElement(law, today), shortLine);
       const arrow = document.createElement("span");
       arrow.className = "tribunal-law-book-arrow";
@@ -15598,6 +15608,21 @@ function renderTribunal() {
     tribunalLawBookOrderActions(lawSectionActions);
     item.append(tribunalLawBookBackButton());
     lawsList.append(item);
+  }
+  // Fase 85 — rede de segurança do livrinho: existindo lei visível,
+  // a lista nunca fica vazia (o bloqueio de criação é só do botão).
+  if (!lawsList.children.length && visibleLaws.length) {
+    for (const law of visibleLaws) {
+      const item = document.createElement("li");
+      item.className = "tribunal-law tribunal-law-book-entry";
+      const openButton = document.createElement("button");
+      openButton.className = "tribunal-law-book-open";
+      openButton.type = "button";
+      openButton.textContent = `${tribunalLawNumberLabel(law.number)} — ${law.title || "Lei sem título"} ›`;
+      openButton.addEventListener("click", () => { tribunalOpenLawId = law.id; renderTribunal(); });
+      item.append(openButton);
+      lawsList.append(item);
+    }
   }
   // Fase 30 — rascunhos de lei barrados por um dos 3 poderes: ficam
   // aqui para ele retomar e ajustar, com o motivo da reprovação.
@@ -17474,7 +17499,17 @@ byId("tribunal-back-to-central").addEventListener("click", () => showSection("ce
 // Fase 42 — abas das páginas do Tribunal (Início, Audiências, Leis,
 // Casos, Advogado, Jogar o caso).
 document.querySelectorAll(".tribunal-tab[data-tribunal-page]").forEach((tab) => {
-  tab.addEventListener("click", () => showTribunalPage(tab.dataset.tribunalPage));
+  tab.addEventListener("click", () => {
+    // Fase 85 — tocar em "📖 Leis" sempre volta ao índice do
+    // livrinho e redesenha a lista na hora. Antes, uma lei aberta
+    // antes (ou um desenho interrompido) fazia os livros sumirem e
+    // sobrar só o aviso de que a criação está bloqueada.
+    if (tab.dataset.tribunalPage === "leis") {
+      tribunalOpenLawId = null;
+      try { renderTribunal(); } catch (error) { console.error("Livrinho de leis não redesenhou.", error); }
+    }
+    showTribunalPage(tab.dataset.tribunalPage);
+  });
 });
 // Fase 73 — botão grande no Início: consultar o advogado sem caçar aba.
 byId("tribunal-lawyer-open")?.addEventListener("click", () => showTribunalPage("advogado"));
