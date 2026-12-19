@@ -143,6 +143,6 @@ describe("Fase 72 — Consultar meu advogado", () => {
     expect(app).toContain("lawyerConsultations: cleanLawyerConsultations");
   });
   it("cache sobe para v55", () => {
-    expect(sw).toContain("meus-estudos-v72");
+    expect(sw).toContain("meus-estudos-v73");
   });
 });
