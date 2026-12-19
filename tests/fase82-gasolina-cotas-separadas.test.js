@@ -62,6 +62,6 @@ describe("Fase 82 — cotas separadas", () => {
     expect(page).toContain("Cota mensal de combustível");
     expect(page).toContain("Reserva mensal de manutenção");
     expect(app).toContain("setCarBudgets(fuelCents, maintenanceCents)");
-    expect(sw).toContain("meus-estudos-v73");
+    expect(sw).toContain("meus-estudos-v74");
   });
 });
