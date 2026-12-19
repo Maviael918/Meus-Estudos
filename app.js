@@ -703,11 +703,19 @@ const FINANCE_QUICK_INVALID_MESSAGE = "Informe um valor maior que zero. Ex.: 20 
 const FINANCE_QUOTA_WARN_PERCENT = 80;
 
 // Mesmo jeito brasileiro de digitar da Fase 45: "20", "20,50", "20.50",
-// "1.234,56", "R$ 20". Vazio, zero, negativo ou texto retornam null e
-// quem chamou mostra o aviso sem salvar nada.
-function parseFinanceAmountCents(value) {
+// "1.234,56", "R$ 20". Vazio ou texto retornam null e quem chamou mostra
+// o aviso sem salvar nada. Zero e negativo só com allowZero/allowNegative
+// (Fase 90: saldo inicial pode ser zero/negativo, cota do carro pode ser
+// zero); lançamento continua exigindo valor maior que zero.
+function parseFinanceAmountCents(value, options = {}) {
   if (typeof value !== "string") return null;
-  let text = value.trim().replace(/^R\$\s*/i, "").replace(/\s+/g, "");
+  let text = value.trim();
+  const negative = text.startsWith("-");
+  if (negative) {
+    if (!options.allowNegative) return null;
+    text = text.slice(1).trim();
+  }
+  text = text.replace(/^R\$\s*/i, "").replace(/\s+/g, "");
   if (!text) return null;
   if (text.includes(",")) {
     text = text.replace(/\./g, "").replace(",", ".");
@@ -717,8 +725,9 @@ function parseFinanceAmountCents(value) {
   if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
   const [reais, centavos = ""] = text.split(".");
   const amountCents = Number(reais) * 100 + Number(centavos.padEnd(2, "0"));
-  if (!Number.isSafeInteger(amountCents) || amountCents < 1) return null;
-  return amountCents;
+  if (!Number.isSafeInteger(amountCents)) return null;
+  if (amountCents === 0) return options.allowZero ? 0 : null;
+  return negative ? -amountCents : amountCents;
 }
 
 // Chave de comparação sem acento/caixa: "Combustível" e "combustivel"
@@ -3352,7 +3361,7 @@ function financeRouteTransactionRow(item) {
   if (activeFinanceEditId === item.id) {
     const form = document.createElement("form"); form.className = "finance-edit-form"; form.dataset.financeEdit = item.id;
     const descriptionInput = financeInput("text", "description", "Descrição opcional"); descriptionInput.value = item.description || "";
-    const amountInput = financeInput("number", "amount", "Valor", true); amountInput.value = (item.amountCents / 100).toFixed(2);
+    const amountInput = financeInput("number", "amount", "Valor", true); amountInput.value = (item.amountCents / 100).toFixed(2).replace(".", ",");
     const dateInput = financeInput("date", "date", "", true); dateInput.value = item.date;
     const dueInput = financeInput("date", "dueDate"); dueInput.value = item.dueDate || "";
     const options = item.type === "income" ? [["received", "Recebida"], ["forecast", "Prevista"], ["cancelled", "Cancelada"]] : item.type === "expense" ? [["paid", "Paga"], ["pending", "Pendente"], ["cancelled", "Cancelada"]] : [["completed", "Concluída"], ["pending", "Pendente"], ["cancelled", "Cancelada"]];
@@ -3443,10 +3452,18 @@ function financeRouteForm(action, title, fields, submitText = "Salvar") {
 }
 
 function financeInput(type, name, placeholder = "", required = false) {
-  const input = document.createElement("input"); input.type = type; input.name = name;
-  if (placeholder) input.placeholder = placeholder;
+  const input = document.createElement("input"); input.name = name;
+  // Fase 90: valor em R$ (e juros) aceita vírgula brasileira, igual ao
+  // gasto rápido, à gasolina e ao limite da cota: campo de texto com
+  // teclado decimal no iPhone, lido por parseFinanceAmountCents.
+  const decimalText = type === "number" && ["amount", "installmentAmount", "interest"].includes(name);
+  input.type = decimalText ? "text" : type;
+  if (decimalText) {
+    input.inputMode = "decimal"; input.autocomplete = "off";
+    input.placeholder = name === "interest" ? "Ex.: 1,5" : "Ex.: 50,50";
+  } else if (placeholder) input.placeholder = placeholder;
   if (required) input.required = true;
-  if (type === "number") { input.min = "0.01"; input.step = "0.01"; }
+  if (type === "number" && !decimalText) { input.min = "0.01"; input.step = "0.01"; input.inputMode = "numeric"; }
   if (type === "date") input.value = localDateInputValue();
   return input;
 }
@@ -11173,10 +11190,9 @@ byId("finance-route-view").addEventListener("submit", async (event) => {
   if (submitButton?.disabled) return;
   if (submitButton) submitButton.disabled = true;
   const values = new FormData(form);
-  const amount = Number(values.get("amount"));
-  const amountCents = Math.round(amount * 100);
-  if (values.has("amount") && (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(amountCents))) {
-    showToast("Informe um valor válido.");
+  const amountCents = parseFinanceAmountCents(String(values.get("amount") ?? ""));
+  if (values.has("amount") && amountCents === null) {
+    showToast("Informe um valor válido. Ex.: 50 ou 50,50.");
     if (submitButton) submitButton.disabled = false;
     return;
   }
@@ -11228,14 +11244,20 @@ byId("finance-route-view").addEventListener("submit", async (event) => {
     } else if (action === "debt") {
       const count = Number(values.get("installments"));
       const originalAmount = amountCents;
-      const installmentAmountCents = Math.round(Number(values.get("installmentAmount") || 0) * 100) || Math.ceil(originalAmount / count);
+      const installmentRaw = String(values.get("installmentAmount") || "").trim();
+      const installmentParsed = installmentRaw ? parseFinanceAmountCents(installmentRaw) : null;
+      if (installmentRaw && installmentParsed === null) throw new Error("Informe o valor de cada parcela. Ex.: 50 ou 50,50.");
+      const installmentAmountCents = installmentParsed || Math.ceil(originalAmount / count);
+      const interestRaw = String(values.get("interest") || "").trim();
+      const interestPercent = interestRaw ? Number(interestRaw.replace(",", ".")) : 0;
+      if (!Number.isFinite(interestPercent) || interestPercent < 0) throw new Error("Informe os juros mensais. Ex.: 1,5.");
       if (!Number.isInteger(count) || count < 1 || count > 1200) throw new Error("Informe uma quantidade válida de parcelas.");
       if (installmentAmountCents < 1 || installmentAmountCents * (count - 1) >= originalAmount) throw new Error("O valor das parcelas precisa corresponder ao total da dívida.");
       const creditor = String(values.get("creditor")).trim();
       const dueDate = String(values.get("dueDate"));
       if (!dueDate || !values.get("contractedOn")) throw new Error("Informe as datas da contratação e do primeiro vencimento.");
       if (dueDate < String(values.get("contractedOn"))) throw new Error("O vencimento não pode ser anterior à contratação.");
-      const debt = await insertFinanceCloudRow("finance_debts", { id: createFinanceItemId(), creditor, description: String(values.get("description") || "").trim() || null, original_amount_cents: originalAmount, contracted_on: String(values.get("contractedOn")), due_date: dueDate, installment_count: count, installment_amount_cents: installmentAmountCents, monthly_interest_bps: Math.round(Number(values.get("interest") || 0) * 100), status: "active", notes: String(values.get("notes") || "").trim() || null });
+      const debt = await insertFinanceCloudRow("finance_debts", { id: createFinanceItemId(), creditor, description: String(values.get("description") || "").trim() || null, original_amount_cents: originalAmount, contracted_on: String(values.get("contractedOn")), due_date: dueDate, installment_count: count, installment_amount_cents: installmentAmountCents, monthly_interest_bps: Math.round(interestPercent * 100), status: "active", notes: String(values.get("notes") || "").trim() || null });
       const installmentRows = [];
       const [year, month, day] = dueDate.split("-").map(Number);
       for (let index = 0; index < count; index++) {
@@ -11469,9 +11491,8 @@ byId("personal-finance-category").addEventListener("change", renderFinanceSubcat
 byId("finance-account-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = byId("finance-account-name").value.trim();
-  const openingAmount = Number(byId("finance-account-opening").value);
-  const openingBalanceCents = Math.round(openingAmount * 100);
-  if (!name || !Number.isFinite(openingAmount) || !Number.isSafeInteger(openingBalanceCents)) {
+  const openingBalanceCents = parseFinanceAmountCents(byId("finance-account-opening").value, { allowZero: true, allowNegative: true });
+  if (!name || openingBalanceCents === null) {
     showToast("Informe um nome e um saldo inicial válido.");
     return;
   }
@@ -11652,8 +11673,7 @@ byId("personal-finance-form").addEventListener("submit", async (event) => {
   if (submitButton?.disabled) return;
   if (submitButton) submitButton.disabled = true;
   const description = byId("personal-finance-description").value.trim();
-  const amount = Number(byId("personal-finance-amount").value);
-  const amountCents = Math.round(amount * 100);
+  const amountCents = parseFinanceAmountCents(byId("personal-finance-amount").value);
   const date = byId("personal-finance-date").value;
   const dueDate = byId("personal-finance-due-date").value || null;
   const type = byId("personal-finance-type").value;
@@ -11661,7 +11681,7 @@ byId("personal-finance-form").addEventListener("submit", async (event) => {
   const status = byId("personal-finance-status").value;
   const category = personalFinanceCategories.find((item) => item.id === byId("personal-finance-category").value);
   const subcategory = category?.subcategories.find((item) => item.id === byId("personal-finance-subcategory").value);
-  if (!Number.isFinite(amount) || amount <= 0 || !Number.isSafeInteger(amountCents) || !date || !accountId) {
+  if (amountCents === null || !date || !accountId) {
     showToast("Informe um valor válido, uma data e uma conta ativa.");
     if (submitButton) submitButton.disabled = false;
     return;
@@ -11969,8 +11989,8 @@ function renderCarSystem() {
     reserveBar.classList.toggle("is-over", reserve.state === "over");
     reserveBar.classList.toggle("is-warn", reserve.state === "warn");
   }
-  byId("car-budget-amount").value = carData.fuelMonthlyBudgetCents ? (carData.fuelMonthlyBudgetCents / 100).toFixed(2) : "";
-  byId("car-maintenance-budget-amount").value = carData.maintenanceMonthlyBudgetCents ? (carData.maintenanceMonthlyBudgetCents / 100).toFixed(2) : "";
+  byId("car-budget-amount").value = carData.fuelMonthlyBudgetCents ? (carData.fuelMonthlyBudgetCents / 100).toFixed(2).replace(".", ",") : "";
+  byId("car-maintenance-budget-amount").value = carData.maintenanceMonthlyBudgetCents ? (carData.maintenanceMonthlyBudgetCents / 100).toFixed(2).replace(".", ",") : "";
 
   const next = carData.records.filter((record) => record.status !== "paid").sort((a, b) => String(a.date).localeCompare(String(b.date)))[0];
   byId("car-next-item").textContent = next ? carRecordDescription(next) : "Sem pendências";
@@ -12023,7 +12043,7 @@ function editCarRecord(recordId) {
   }
   byId("car-record-category").value = record.expenseCategory || carRecordLabel(record.type);
   byId("car-record-description").value = record.description || "";
-  byId("car-record-amount").value = (Number(record.amountCents) / 100).toFixed(2);
+  byId("car-record-amount").value = (Number(record.amountCents) / 100).toFixed(2).replace(".", ",");
   byId("car-record-date").value = record.date;
   byId("car-record-status").value = record.status;
   byId("car-send-finance").checked = Boolean(record.sentToFinance);
@@ -17437,11 +17457,12 @@ byId("car-fuel-amount").addEventListener("keydown", (event) => {
 byId("car-fuel-confirm").addEventListener("click", () => { void saveCarFuelFromModal(); });
 byId("car-budget-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const fuelCents = Math.round(Number(byId("car-budget-amount").value || 0) * 100);
-  const maintenanceCents = Math.round(Number(byId("car-maintenance-budget-amount").value || 0) * 100);
-  if (!Number.isSafeInteger(fuelCents) || fuelCents < 0
-    || !Number.isSafeInteger(maintenanceCents) || maintenanceCents < 0) {
-    showToast("Informe cotas mensais válidas."); return;
+  const fuelRaw = byId("car-budget-amount").value.trim();
+  const maintenanceRaw = byId("car-maintenance-budget-amount").value.trim();
+  const fuelCents = fuelRaw ? parseFinanceAmountCents(fuelRaw, { allowZero: true }) : 0;
+  const maintenanceCents = maintenanceRaw ? parseFinanceAmountCents(maintenanceRaw, { allowZero: true }) : 0;
+  if (fuelCents === null || maintenanceCents === null) {
+    showToast("Informe cotas mensais válidas. Ex.: 250 ou 250,00. Vazio ou zero fica sem cota."); return;
   }
   setCarBudgets(fuelCents, maintenanceCents);
   if (!saveCarData()) return;
@@ -17478,9 +17499,9 @@ byId("car-type-form").addEventListener("submit", async (event) => {
 
 byId("car-record-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const amountCents = Math.round(Number(byId("car-record-amount").value) * 100);
+  const amountCents = parseFinanceAmountCents(byId("car-record-amount").value);
   const description = byId("car-record-description").value.trim(); const date = byId("car-record-date").value;
-  if (!date || !Number.isSafeInteger(amountCents) || amountCents < 1) { showToast("Informe valor e data."); return; }
+  if (!date || amountCents === null) { showToast("Informe valor e data. Ex.: 50 ou 50,50."); return; }
   const isEditing = activeCarRecordId !== null;
   const record = isEditing
     ? carData.records.find((item) => item.id === activeCarRecordId)

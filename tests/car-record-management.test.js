@@ -26,7 +26,8 @@ describe("vehicle record management", () => {
 
   it("allows saving vehicle records without a description", () => {
     expect(page).toContain("Descrição (opcional)");
-    expect(app).toContain('if (!date || !Number.isSafeInteger(amountCents) || amountCents < 1)');
+    // Fase 90: valor lido com vírgula brasileira; inválido = null, não salva.
+    expect(app).toContain('if (!date || amountCents === null)');
     expect(app).toContain("description: description || null");
     // Fase 53: a migração de descrição opcional nunca foi aplicada
     // na nuvem (description continua NOT NULL lá), então sem

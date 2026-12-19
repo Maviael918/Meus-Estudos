@@ -174,6 +174,6 @@ describe("Fase 45 — botão e janelinha na tela Meu Carro", () => {
   });
 
   it("service worker sobe para v30 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v71");
+    expect(sw).toContain("meus-estudos-v72");
   });
 });
