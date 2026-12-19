@@ -102,6 +102,6 @@ describe("Fase 77 — derrubada preserva canetada de ouro posterior", () => {
   });
 
   it("cache v59", () => {
-    expect(sw).toContain("meus-estudos-v69");
+    expect(sw).toContain("meus-estudos-v70");
   });
 });

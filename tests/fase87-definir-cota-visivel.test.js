@@ -33,10 +33,10 @@ describe("Fase 87 — opção de definir a cota visível na página da lei", () 
 
   it("avisa na tela quando ouro valendo recusa nova canetada", () => {
     expect(app).toContain("tribunal-law-quota-blocked");
-    expect(app).toContain("Preencher a cota vazia antes disso precisa da sua decisão de abrir exceção");
-    // A regra não mudou: nova canetada com ouro aguardando recurso
-    // continua recusada até ele decidir a exceção.
-    expect(app).toContain('if (tribunalPresidentDecreeWaitingAppeal(law)) return { ok: false, error: "canetada-aguardando-recurso" };');
+    // Fase 88: ele decidiu abrir a exceção de esclarecimento para
+    // cota vazia; mudar cota definida/texto continua recusado.
+    expect(app).toContain("Exceção de esclarecimento aberta pelo Presidente");
+    expect(app).toContain('if (tribunalPresidentDecreeWaitingAppeal(law) && !quotaClarification) return { ok: false, error: "canetada-aguardando-recurso" };');
   });
 
   it("nenhum valor de cota é inventado ou preenchido sozinho", () => {
@@ -44,7 +44,7 @@ describe("Fase 87 — opção de definir a cota visível na página da lei", () 
     expect(app).toContain("Cota: não definida — vale zero até você ajustar na canetada, em Ações.");
   });
 
-  it("cache atualizado para v69", () => {
-    expect(sw).toContain("meus-estudos-v69");
+  it("cache atualizado para v70", () => {
+    expect(sw).toContain("meus-estudos-v70");
   });
 });

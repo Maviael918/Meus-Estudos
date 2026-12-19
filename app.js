@@ -5710,6 +5710,9 @@ function tribunalDecreeStatusLine(decree, today) {
     : "";
   // Fase 81 — canetada retroativa sobre sentença (decisão dele em
   // 2026-12-18): a linha diz o efeito, sem esconder o histórico.
+  const clarificationNote = decree.clarificationException && decree.clarificationException.by === "presidente"
+    ? " Exceção de esclarecimento aberta pelo Presidente: preencher campo vazio (a cota), sem mudar regra existente."
+    : "";
   const retroactiveNote = decree.retroactive === true
     ? " Efeito retroativo: encerrou a sentença ativa desta lei (anistia retroativa, histórico preservado; multa de horas não é mais devida)."
     : "";
@@ -5717,14 +5720,14 @@ function tribunalDecreeStatusLine(decree, today) {
     const appealDate = tribunalDecreeAppealDate(decree);
     const days = TRIBUNAL_DECREE_CATEGORIES[tribunalDecreeCategory(decree)].appealDays;
     return tribunalDecreeAppealAvailable(decree, today)
-      ? `${label} valendo${since}, sem votação — o prazo de ${days} dias passou: recurso dos ministros liberado${appealDate ? ` desde ${tribunalFormatDate(appealDate)}` : ""}. Se um ministro recorrer com motivo, abre a votação de derrubada; se ninguém recorrer, fica definitiva.${exceptionNote}${retroactiveNote}`
-      : `${label} valendo${since}, sem votação — recurso dos ministros só depois de ${days} dias${appealDate ? `, liberado a partir de ${tribunalFormatDate(appealDate)}` : ""}. Se ninguém recorrer, fica definitiva.${exceptionNote}${retroactiveNote}`;
+      ? `${label} valendo${since}, sem votação — o prazo de ${days} dias passou: recurso dos ministros liberado${appealDate ? ` desde ${tribunalFormatDate(appealDate)}` : ""}. Se um ministro recorrer com motivo, abre a votação de derrubada; se ninguém recorrer, fica definitiva.${exceptionNote}${clarificationNote}${retroactiveNote}`
+      : `${label} valendo${since}, sem votação — recurso dos ministros só depois de ${days} dias${appealDate ? `, liberado a partir de ${tribunalFormatDate(appealDate)}` : ""}. Se ninguém recorrer, fica definitiva.${exceptionNote}${clarificationNote}${retroactiveNote}`;
   }
   if (decree.status === "aguardando-revisao") {
     const appeal = decree.appeal && typeof decree.appeal === "object" ? decree.appeal : null;
     return appeal
       ? `${label} valendo${since} — recurso de ${appeal.byLabel || "um ministro"} abriu a votação de derrubada: os 4 ministros votam manter ou derrubar.`
-      : `${label} valendo${since} — aguardando a votação dos 4 ministros: manter ou derrubar.`;
+      : `${label} valendo${since} — aguardando a votação dos 4 ministros: manter ou derrubar.${clarificationNote}`;
   }
   if (decree.status === "mantida") return `${label} mantida pela corte${decree.decidedAt ? ` em ${tribunalFormatDate(decree.decidedAt.slice(0, 10))}` : ""}.`;
   if (decree.status === "derrubada") return `${label} derrubada pela corte${decree.decidedAt ? ` em ${tribunalFormatDate(decree.decidedAt.slice(0, 10))}` : ""} — a lei voltou à versão anterior.`;
@@ -5790,13 +5793,6 @@ function tribunalPresidentDecree(law, patch, reason, now, today, category, optio
   if (law.status !== "ativa") return { ok: false, error: "lei-nao-em-vigor" };
   if (law.pendingChange) return { ok: false, error: "correcao-em-andamento" };
   if (tribunalLawReviewOpen(law)) return { ok: false, error: "revisao-em-andamento" };
-  // Fase 75 — exceção aberta com a concordância da Ministra Malaca:
-  // esclarecimento de ouro pode entrar mesmo com outra canetada em
-  // votação, sem cancelar nem alterar aquela votação.
-  const malacaException = Boolean(options && options.exceptionMalaca === true && category === "ouro");
-  if (tribunalPresidentDecreeOpen(law) && !malacaException) return { ok: false, error: "canetada-em-revisao" };
-  if (tribunalPresidentDecreeWaitingAppeal(law)) return { ok: false, error: "canetada-aguardando-recurso" };
-  if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) return { ok: false, error: "extincao-em-andamento" };
   const decreeCategory = category === undefined || category === null || category === "" ? "bronze" : category;
   if (!TRIBUNAL_DECREE_CATEGORIES[decreeCategory]) return { ok: false, error: "categoria-invalida" };
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
@@ -5809,6 +5805,23 @@ function tribunalPresidentDecree(law, patch, reason, now, today, category, optio
     updated.text = cleanPatch.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280);
   }
   const after = tribunalLawSnapshot(updated);
+  // Fase 88 — exceção de esclarecimento (decisão do Presidente em
+  // 2026-12-19): cota vazia/não definida pode ser preenchida por
+  // canetada mesmo com canetada de ouro/prata valendo no prazo de
+  // recurso, porque é preencher campo vazio, não mudar regra
+  // existente. Só vale se a ÚNICA mudança for sair de cota vazia
+  // para um número: mudar cota já definida, texto, artigos ou
+  // qualquer outro campo continua recusado como antes.
+  const quotaClarification = before.quotaDosesPerMonth === null
+    && Number.isSafeInteger(after.quotaDosesPerMonth) && after.quotaDosesPerMonth >= 0
+    && ["title", "descricao", "validade", "punicao", "articles"].every((field) => JSON.stringify(before[field] ?? null) === JSON.stringify(after[field] ?? null));
+  // Fase 75 — exceção aberta com a concordância da Ministra Malaca:
+  // esclarecimento de ouro pode entrar mesmo com outra canetada em
+  // votação, sem cancelar nem alterar aquela votação.
+  const malacaException = Boolean(options && options.exceptionMalaca === true && category === "ouro");
+  if (tribunalPresidentDecreeOpen(law) && !malacaException) return { ok: false, error: "canetada-em-revisao" };
+  if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) return { ok: false, error: "extincao-em-andamento" };
+  if (tribunalPresidentDecreeWaitingAppeal(law) && !quotaClarification) return { ok: false, error: "canetada-aguardando-recurso" };
   if (JSON.stringify(before) === JSON.stringify(after)) return { ok: false, error: "sem-mudanca" };
   const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
   const effectiveDate = tribunalIsValidDate(today) ? today : requestedAt.slice(0, 10);
@@ -5824,12 +5837,20 @@ function tribunalPresidentDecree(law, patch, reason, now, today, category, optio
         : "Exceção aberta com a concordância da Ministra Malaca para esclarecer a lei sem esperar a votação em andamento terminar.",
       agreedAt: now instanceof Date ? now.toISOString() : new Date().toISOString()
     } : null,
+    clarificationException: quotaClarification ? {
+      by: "presidente", byLabel: "Presidente Maviael",
+      reason: "Exceção de esclarecimento aberta pelo Presidente: a cota estava vazia e bloqueava a regra da bebida controlada sem opção visível; preencher campo vazio não muda regra existente.",
+      openedAt: requestedAt, date: effectiveDate
+    } : null,
     effectiveDate, status: decreeCategory === "bronze" ? "aguardando-revisao" : "valendo-sem-votacao",
     patch: cleanPatch, before, after,
     votes: {}, decidedAt: "", outcome: decreeCategory === "bronze" ? "" : "valendo-sem-votacao"
   };
   const list = Array.isArray(law.presidentDecrees) ? [...law.presidentDecrees, decree] : [decree];
-  return { ok: true, outcome: decree.status, decree, law: { ...updated, presidentDecrees: list } };
+  const history = quotaClarification
+    ? [...(Array.isArray(law.history) ? law.history : []), { kind: "canetada", requestedAt, requestedBy: "Presidente Maviael", reason: `Exceção de esclarecimento aberta pelo Presidente em ${effectiveDate.split("-").reverse().join("/")}: cota vazia preenchida por canetada de esclarecimento (${after.quotaDosesPerMonth} dose(s) por mês), sem mudar regra existente. Motivo: "${cleanReason}"`, appliedAt: requestedAt, patch: { quotaDosesPerMonth: after.quotaDosesPerMonth }, votes: {}, effectiveDate, outcome: "aprovado", decidedAt: requestedAt }]
+    : law.history;
+  return { ok: true, outcome: decree.status, decree, law: { ...updated, presidentDecrees: list, history } };
 }
 // Fase 81 — canetada com efeito retroativo sobre sentença
 // (decisão dele em 2026-12-18: "a canetada deveria ter efeito
@@ -7881,7 +7902,7 @@ function normalizeTribunalData(value) {
     // versão anterior, versão da canetada, votos da revisão da corte
     // e resultado. Viajam na mesma chave e na mesma tabela
     // tribunal_sync, sem migração. Lei antiga não tem: fica vazia.
-    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "" } : null, exception: entry.exception && typeof entry.exception === "object" && entry.exception.by === "malaca" ? { by: "malaca", byLabel: cleanText(entry.exception.byLabel, 80) || "Malaca — Ministra do Presidente", reason: cleanText(entry.exception.reason, 280), agreedAt: typeof entry.exception.agreedAt === "string" ? entry.exception.agreedAt.slice(0, 30) : "" } : null, retroactive: entry.retroactive === true, retroactiveSentenceCaseIds: Array.isArray(entry.retroactiveSentenceCaseIds) ? entry.retroactiveSentenceCaseIds.filter((id) => typeof id === "string" && id).map((id) => id.slice(0, 120)).slice(0, 20) : [], effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
+    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "" } : null, exception: entry.exception && typeof entry.exception === "object" && entry.exception.by === "malaca" ? { by: "malaca", byLabel: cleanText(entry.exception.byLabel, 80) || "Malaca — Ministra do Presidente", reason: cleanText(entry.exception.reason, 280), agreedAt: typeof entry.exception.agreedAt === "string" ? entry.exception.agreedAt.slice(0, 30) : "" } : null, clarificationException: entry.clarificationException && typeof entry.clarificationException === "object" && entry.clarificationException.by === "presidente" ? { by: "presidente", byLabel: cleanText(entry.clarificationException.byLabel, 80) || "Presidente Maviael", reason: cleanText(entry.clarificationException.reason, 280), openedAt: typeof entry.clarificationException.openedAt === "string" ? entry.clarificationException.openedAt.slice(0, 30) : "", date: isDate(entry.clarificationException.date) ? entry.clarificationException.date : "" } : null, retroactive: entry.retroactive === true, retroactiveSentenceCaseIds: Array.isArray(entry.retroactiveSentenceCaseIds) ? entry.retroactiveSentenceCaseIds.filter((id) => typeof id === "string" && id).map((id) => id.slice(0, 120)).slice(0, 20) : [], effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
     // Fase 64 — extinção por canetada: pedido, votos e resultado.
     // Lei extinta continua guardada (status "extinta") e filtrada
     // das telas; viaja na mesma tribunal_sync, sem migração.
@@ -15116,16 +15137,28 @@ function renderTribunal() {
         }
         const box = quotaInput.closest("form");
         if (box && box.classList.contains("hidden")) toggle.click();
+        const reasonInput = document.querySelector(".tribunal-president-reason");
+        if (reasonInput && !reasonInput.value.trim() && !Number.isSafeInteger(law.quotaDosesPerMonth)) {
+          reasonInput.value = "Exceção de esclarecimento aberta pelo Presidente: preencher a cota que estava vazia, sem mudar regra existente.";
+        }
         quotaInput.scrollIntoView({ behavior: "smooth", block: "center" });
         quotaInput.focus();
       });
       lawSectionWhat.append(quotaButton);
       const waitingQuotaDecree = tribunalPresidentDecreeWaitingAppeal(law);
-      if (waitingQuotaDecree) {
+      if (waitingQuotaDecree && !Number.isSafeInteger(law.quotaDosesPerMonth)) {
+        // Fase 88 — decisão dele em 2026-12-19: exceção de
+        // esclarecimento aberta. Preencher a cota vazia salva
+        // agora, mesmo com ouro valendo; o valor é ele quem coloca.
+        const quotaBlockNote = document.createElement("p");
+        quotaBlockNote.className = "tribunal-report-note tribunal-law-quota-clarification";
+        quotaBlockNote.textContent = "🎯 Exceção de esclarecimento aberta pelo Presidente: como a cota está vazia, você pode preencher agora, mesmo com a canetada de ouro valendo. Toque em Definir cota, coloque o número (você tinha ditado 1 vinho por mês — cota de 1 dose por mês, se for esse o número), escolha a categoria e salve. Nada é preenchido sozinho.";
+        lawSectionWhat.append(quotaBlockNote);
+      } else if (waitingQuotaDecree) {
         const quotaBlockNote = document.createElement("p");
         quotaBlockNote.className = "tribunal-report-note tribunal-law-quota-blocked";
         const appealDate = tribunalDecreeAppealDate(waitingQuotaDecree);
-        quotaBlockNote.textContent = `⚠️ Atenção, Presidente: com canetada de ouro valendo, a regra atual recusa uma nova canetada até o prazo de recurso${appealDate ? ` (${tribunalFormatDate(appealDate)})` : ""}. Preencher a cota vazia antes disso precisa da sua decisão de abrir exceção — a cota não é preenchida sozinha.`;
+        quotaBlockNote.textContent = `⚠️ Atenção, Presidente: com canetada de ouro valendo, mudar a cota já definida ou o texto da lei continua recusado até o prazo de recurso${appealDate ? ` (${tribunalFormatDate(appealDate)})` : ""}.`;
         lawSectionWhat.append(quotaBlockNote);
       }
     }
