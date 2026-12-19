@@ -271,7 +271,7 @@ describe("Fase 42 — Tribunal em páginas separadas", () => {
     expect(show).toContain('classList.toggle("hidden", name !== normalized)');
     expect(show).toContain('tab.classList.toggle("is-active", active)');
     expect(app).toContain('document.querySelectorAll(".tribunal-tab[data-tribunal-page]")');
-    expect(app).toContain('tab.addEventListener("click", () => showTribunalPage(tab.dataset.tribunalPage));');
+    expect(app).toContain('tab.addEventListener("click", () => {'); // Fase 85: aba Leis volta ao índice antes de mostrar
     expect(app).toContain('showTribunalPage("inicio");');
     // Resumo curto do Início com atalhos, sem dado de saúde nem diário.
     const overview = extractFunction(app, "renderTribunalOverview");
@@ -330,6 +330,6 @@ describe("Fase 42 — paginação no resto do sistema", () => {
     expect(darkCss).toContain(".tribunal-tab.is-active");
     expect(darkCss).toContain(".tribunal-overview-row");
     expect(darkCss).toContain(".list-pagination-label");
-    expect(sw).toContain("meus-estudos-v66");
+    expect(sw).toContain("meus-estudos-v67");
   });
 });

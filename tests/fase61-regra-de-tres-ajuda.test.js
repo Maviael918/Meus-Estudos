@@ -155,7 +155,7 @@ describe("Fase 61 — ajuda ensina a montar a regra de 3", () => {
   });
 
   it("cache do service worker foi atualizado para a fase", () => {
-    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v66"');
+    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v67"');
   });
 });
 

@@ -154,7 +154,7 @@ describe("Fase 56 — página da lei em seções claras", () => {
   it("lei aberta esconde índice/criar lei; lei que sai da lista volta ao índice sozinha", () => {
     expect(app).toContain("if (lawBookOpen) continue;");
     expect(app).toContain("!tribunalVisibleLaws(tribunalData.laws).some((law) => law.id === tribunalOpenLawId)");
-    expect(app).toContain('"tribunal-law-create-toggle", "tribunal-law-drafts"');
+    expect(app).toContain('"tribunal-law-create-toggle", "tribunal-law-create-gate", "tribunal-law-drafts"');
   });
 
   it("validade/punição vazias aparecem como 'não definida ainda', sem inventar", () => {
@@ -263,6 +263,6 @@ describe("Fase 56 — visual do livrinho e cache", () => {
   });
 
   it("service worker atualizado para v38", () => {
-    expect(sw).toContain("meus-estudos-v66");
+    expect(sw).toContain("meus-estudos-v67");
   });
 });
