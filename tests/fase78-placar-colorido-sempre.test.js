@@ -25,6 +25,6 @@ describe("Fase 78 — placar colorido sempre visível", () => {
     expect(css).toContain(".tribunal-law-score-chip.is-contra");
   });
   it("cache v62", () => {
-    expect(sw).toContain("meus-estudos-v67");
+    expect(sw).toContain("meus-estudos-v68");
   });
 });

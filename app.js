@@ -14834,6 +14834,10 @@ function renderTribunal() {
     const lawSectionActions = tribunalLawBookSection("👆 Ações");
     const lawSectionHistory = tribunalLawBookSection("🗂️ Histórico desta lei");
     item.append(lawSectionWhat, lawSectionDetails, lawSectionVotes, lawSectionActions, lawSectionHistory);
+    // Fase 86 — a página da lei entra na lista ANTES de montar as
+    // seções: se alguma parte falhar ao desenhar, a lei continua
+    // visível (nunca sobra só o cabeçalho do livrinho).
+    lawsList.append(item);
     // Fase 43 — selo "em manutenção": lei incompleta, mas em vigor.
     // Continua valendo normalmente (impede, gera acusação e
     // condenação); o selo só avisa que falta completar.
@@ -15087,7 +15091,7 @@ function renderTribunal() {
     // Vazia = zero até ele definir a quantidade.
     const quotaLine = document.createElement("p");
     quotaLine.className = "tribunal-law-quota";
-    quotaLine.textContent = law.quotaDosesPerMonth === null ? "Cota: não definida — vale zero até você ajustar." : `Cota: ${law.quotaDosesPerMonth} ${law.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.`;
+    quotaLine.textContent = Number.isSafeInteger(law.quotaDosesPerMonth) ? `Cota: ${law.quotaDosesPerMonth} ${law.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.` : "Cota: não definida — vale zero até você ajustar na canetada, em Ações.";
     lawSectionWhat.append(quotaLine);
     // Fase 41 — resumo da lei na lista: validade e punição de relance
     // (a descrição completa fica no modal "Ver descrição").
@@ -15584,9 +15588,15 @@ function renderTribunal() {
       lawSectionActions.append(editToggle, editBox);
     }
     // Fase 52 — botão da canetada: lei em vigor, sem correção,
-    // revisão ou outra canetada em andamento. A trava de 30 dias não
+    // revisão ou outra canetada em votação. A trava de 30 dias não
     // esconde o botão: a canetada é o veto maior do Presidente.
-    if (law.status === "ativa" && !law.pendingChange && !openReview && !waitingDecree && !openExtinction) {
+    // Fase 86 — canetada de ouro/prata valendo sem votação NÃO
+    // esconde o botão (é por ele que ele ajusta a cota); quem
+    // bloqueia é só a de bronze em votação (openDecree). Antes,
+    // uma variável fora de escopo (waitingDecree) quebrava o
+    // desenho inteiro da página da lei e sobrava só o cabeçalho
+    // "Constituição pessoal", sem leis, cota nem opções.
+    if (law.status === "ativa" && !law.pendingChange && !openReview && !openDecree && !openExtinction) {
       lawSectionActions.append(tribunalPresidentDecreeForm(law, today));
     }
     // Fase 64 — extinguir por canetada: sempre visível na lei em
@@ -15607,7 +15617,6 @@ function renderTribunal() {
     if (lawSectionHistory.children.length <= 1) lawSectionHistory.classList.add("hidden");
     tribunalLawBookOrderActions(lawSectionActions);
     item.append(tribunalLawBookBackButton());
-    lawsList.append(item);
   }
   // Fase 85 — rede de segurança do livrinho: existindo lei visível,
   // a lista nunca fica vazia (o bloqueio de criação é só do botão).
