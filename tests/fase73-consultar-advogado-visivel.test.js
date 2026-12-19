@@ -30,6 +30,6 @@ describe("Fase 73 — consultar advogado fácil de achar", () => {
     expect(tabs).toHaveLength(11);
   });
   it("cache sobe para v55", () => {
-    expect(sw).toContain("meus-estudos-v71");
+    expect(sw).toContain("meus-estudos-v72");
   });
 });
