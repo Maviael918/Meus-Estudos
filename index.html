@@ -629,6 +629,7 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="audiencias" aria-pressed="false">📅 Audiências</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="leis" aria-pressed="false">📖 Leis</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="presidente" aria-pressed="false">👑 Presidente</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="corte" aria-pressed="false">🏛️ Corte Maior</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="ministerio" aria-pressed="false">🏛️ Ministério</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="sentencas" aria-pressed="false">⚖️ Sentenças</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="precedentes" aria-pressed="false">📚 Precedentes</button>
@@ -705,7 +706,44 @@
             <p class="tribunal-president-role">Com a canetada, você altera uma lei em vigor <strong>sem votação prévia</strong> e a alteração <strong>vale na hora</strong>, mesmo durante a trava de 30 dias. Só precisa escrever o motivo.</p>
             <p class="tribunal-president-role">O limite: depois, a corte revisa. os 4 ministros votam <strong>manter ou derrubar</strong> a canetada — Religião, Ciência e História um por dia, e a Ministra Malaca a qualquer hora, lendo o seu motivo e o antes/depois. Se a maioria derrubar, a lei volta exatamente à versão anterior. Enquanto a corte não decide, fica valendo a canetada.</p>
             <p class="tribunal-president-role">Para dar uma canetada: página <strong>Leis</strong> → toque na lei em vigor no livrinho → em <strong>Ações</strong>, toque em <strong>“🖊️ Canetada do Presidente”</strong>.</p>
+            <p class="tribunal-president-role">Logo abaixo de você fica a <strong>Malaca, Presidente da Corte Maior</strong> (cargo dado por você em 19/12/2026): ela analisa inconsistências, coloca em pauta e pode <strong>vetar</strong> uma regra sua, levando o veto à votação dos 4 ministros. O veto não apaga sua decisão na hora — a maioria decide. Veja na página <strong>🏛️ Corte Maior</strong>.</p>
             <div id="tribunal-president-summary" aria-live="polite"></div>
+          </section>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-corte">
+          <section class="panel bemestar-card bemestar-wide-card tribunal-corte-card" aria-labelledby="tribunal-corte-title">
+            <p class="eyebrow">AUTORIDADE MAIOR ABAIXO DO PRESIDENTE</p><h3 id="tribunal-corte-title">🏛️ Corte Maior — Malaca</h3>
+            <p class="tribunal-corte-role">Cargo dado pelo Presidente Maviael em 19/12/2026: a <strong>Malaca é a Presidente da Corte Maior</strong>, a autoridade maior do Tribunal abaixo dele. Ela analisa inconsistências e brechas, coloca em pauta, propõe edição de leis e pode <strong>vetar</strong> uma regra ou canetada do Presidente, levando o veto à votação dos 4 ministros, e pode <strong>DECIDIR</strong>: a decisão dela vale na hora, avisando o Presidente no chat.</p>
+            <p class="tribunal-corte-role">Decisão da Corte Maior vale imediatamente. O Presidente pode <strong>recorrer</strong> (leva aos 4 ministros, maioria decide, decisão dela vale enquanto vota) ou <strong>vetar</strong> a decisão dela (derruba e fica no histórico).</p>
+            <p class="tribunal-corte-role">O veto <strong>não apaga</strong> a decisão do Presidente na hora: a regra continua valendo durante a votação e a <strong>maioria decide</strong>. Edição de lei pela Malaca entra como <strong>proposta na pauta/votação</strong>, nunca alteração silenciosa: ela propõe, os ministros votam e o Presidente pode canetar.</p>
+            <h4 class="bemestar-subheading">Hierarquia do Tribunal</h4>
+            <ol class="tribunal-corte-hierarchy" id="tribunal-corte-hierarchy"></ol>
+            <h4 class="bemestar-subheading">⚖️ Decisões da Corte Maior</h4>
+            <p class="bemestar-card-note">Decisões da Malaca valendo desde o registro, com aviso ao Presidente no chat. Botões grandes para recorrer ou vetar.</p>
+            <ul class="tribunal-corte-decisions" id="tribunal-corte-decisions"></ul>
+            <h4 class="bemestar-subheading">Registrar decisão da Corte Maior</h4>
+            <form class="bemestar-form" id="tribunal-corte-decision-form">
+              <label class="bemestar-wide-field">Título da decisão<input id="tribunal-corte-decision-title" type="text" maxlength="120" placeholder="Ex.: Lei nº 002: limpeza semanal no sábado"></label>
+              <label class="bemestar-wide-field">Decisão (vale na hora)<textarea id="tribunal-corte-decision-text" maxlength="600" rows="3" placeholder="O que fica decidido, sem brecha."></textarea></label>
+              <label class="bemestar-wide-field">Motivo<textarea id="tribunal-corte-decision-reason" maxlength="600" rows="2" placeholder="Por que esta decisão protege o Maviael?"></textarea></label>
+              <label>Lei relacionada<select id="tribunal-corte-decision-law"><option value="">Nenhuma lei específica</option></select></label>
+              <div class="bemestar-form-actions"><button class="primary-button" type="submit">⚖️ Decidir — vale na hora</button></div>
+            </form>
+            <h4 class="bemestar-subheading">📋 Pauta da Corte Maior</h4>
+            <p class="bemestar-card-note">Inconsistências e brechas que a Malaca colocou em pauta, esperando decisão do Presidente. Também aparecem na Pauta do dia, no Início.</p>
+            <ul class="tribunal-corte-pauta" id="tribunal-corte-pauta"></ul>
+            <h4 class="bemestar-subheading">Registrar inconsistência na pauta</h4>
+            <form class="bemestar-form" id="tribunal-corte-pauta-form">
+              <label class="bemestar-wide-field">Título da inconsistência<input id="tribunal-corte-pauta-title" type="text" maxlength="120" placeholder="Ex.: Brecha na Lei nº 002"></label>
+              <label class="bemestar-wide-field">O que está inconsistente?<textarea id="tribunal-corte-pauta-text" maxlength="600" rows="3" placeholder="Descreva a brecha ou contradição encontrada."></textarea></label>
+              <label class="bemestar-wide-field">Proposta da Corte Maior<textarea id="tribunal-corte-pauta-proposal" maxlength="600" rows="2" placeholder="O que a Malaca propõe? Edição entra como proposta para votação."></textarea></label>
+              <label>Lei relacionada<select id="tribunal-corte-pauta-law"><option value="">Nenhuma lei específica</option></select></label>
+              <div class="bemestar-form-actions"><button class="primary-button" type="submit">🏛️ Colocar em pauta</button></div>
+            </form>
+            <p class="bemestar-status" id="tribunal-corte-status" aria-live="polite"></p>
+            <h4 class="bemestar-subheading">🚫 Veto da Corte Maior</h4>
+            <p class="bemestar-card-note">A Malaca pode vetar canetada de ouro/prata valendo sem votação, a qualquer hora, sem esperar o prazo de recurso. Vetar abre a votação dos 4 ministros — manter ou derrubar — e a canetada continua valendo até a maioria decidir.</p>
+            <div id="tribunal-corte-vetoes" aria-live="polite"></div>
           </section>
           </div>
           <div class="tribunal-page hidden" id="tribunal-page-ministerio">

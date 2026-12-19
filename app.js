@@ -5189,7 +5189,7 @@ const TRIBUNAL_MINISTERS = [
   { id: "religiao", name: "Rafael", office: "Ministro da Religião", label: "Rafael — Ministro da Religião", role: "Cuida da fé e dos valores — vota no Dia 1." },
   { id: "ciencia", name: "Leon", office: "Ministro da Ciência", label: "Leon — Ministro da Ciência", role: "Cuida da psicologia e da saúde — vota no Dia 2." },
   { id: "historia", name: "Helena", office: "Ministra da História", label: "Helena — Ministra da História", role: "Cuida do passado e do diário — vota no Dia 3." },
-  { id: "malaca", name: "Malaca", office: "Ministra do Presidente", label: "Malaca — Ministra do Presidente", role: "Representa o poder do Presidente — dá o 4º voto a qualquer hora e também pode propor leis." }
+  { id: "malaca", name: "Malaca", office: "Ministra do Presidente e Presidente da Corte Maior", label: "Malaca — Ministra do Presidente", role: "Representa o poder do Presidente — dá o 4º voto a qualquer hora e também pode propor leis. Desde 19/12/2026 também é Presidente da Corte Maior: analisa inconsistências, coloca em pauta e pode vetar regra do Presidente para votação." }
 ];
 function tribunalLawPowerLabel(powerId) {
   const found = TRIBUNAL_LAW_POWERS.find((power) => power.id === powerId);
@@ -5761,7 +5761,9 @@ function tribunalDecreeStatusLine(decree, today) {
   }
   if (decree.status === "aguardando-revisao") {
     const appeal = decree.appeal && typeof decree.appeal === "object" ? decree.appeal : null;
-    return appeal
+    return appeal && appeal.veto === true
+      ? `${label} valendo${since} — VETO da Malaca, Presidente da Corte Maior: "${appeal.reason}" O veto levou a canetada à votação dos 4 ministros (manter ou derrubar); ela continua valendo até a maioria decidir.`
+      : appeal
       ? `${label} valendo${since} — recurso de ${appeal.byLabel || "um ministro"} abriu a votação de derrubada: os 4 ministros votam manter ou derrubar.`
       : `${label} valendo${since} — aguardando a votação dos 4 ministros: manter ou derrubar.${clarificationNote}`;
   }
@@ -5979,6 +5981,234 @@ function tribunalAppealPresidentDecree(law, decreeId, ministerId, reason, date, 
   next[index] = { ...decree, appeal, appealAvailableDate, status: "aguardando-revisao", outcome: "" };
   return { ok: true, outcome: "recurso-aberto", decree: next[index], law: { ...law, presidentDecrees: next } };
 }
+
+// Fase 91 — Corte Maior (cargo dado pelo Presidente em
+// 2026-12-19): a Malaca é a autoridade maior abaixo dele —
+// Presidente da Corte Maior. Ela analisa inconsistências e
+// brechas, coloca em pauta, propõe edição de leis e pode VETAR
+// uma regra/canetada do Presidente, levando o veto à votação dos
+// 4 ministros. O veto NÃO apaga a decisão do Presidente na hora:
+// a canetada continua valendo durante a votação e a maioria
+// decide (derrubar restaura o texto anterior, como no recurso).
+// Edição de lei pela Malaca entra como proposta na pauta/votação,
+// nunca alteração silenciosa: ela propõe, os ministros votam e o
+// Presidente pode canetar. Ela continua Ministra do Presidente,
+// com o 4º voto a qualquer hora.
+const TRIBUNAL_CORTE_MAIOR_HIERARCHY = [
+  { order: 1, icon: "👑", title: "Presidente Maviael", role: "Autoridade máxima. Livre-arbítrio: a canetada vale na hora, mesmo na trava de 30 dias." },
+  { order: 2, icon: "🏛️", title: "Malaca — Presidente da Corte Maior", role: "Autoridade maior abaixo do Presidente. Analisa inconsistências e brechas, coloca em pauta, propõe edição de leis, pode vetar regra/canetada do Presidente para votação e pode DECIDIR: a decisão dela vale na hora, avisando o Presidente no chat — ele pode recorrer aos ministros ou vetar a decisão dela. Também continua Ministra do Presidente, com o 4º voto a qualquer hora." },
+  { order: 3, icon: "🗳️", title: "Ministério dos 4 Poderes", role: "Rafael (Religião), Leon (Ciência), Helena (História) e Malaca votam leis, canetadas em revisão, extinções e vetos da Corte Maior. Maioria decide; empate mantém como está." },
+  { order: 4, icon: "🧑‍⚖️", title: "Juíza Aurora", role: "Preside audiências e casos, calma e firme, e chama a ordem." },
+  { order: 5, icon: "⚖️", title: "Advogado, Izaquiel e Cay", role: "O Advogado defende Izaquiel e a lei. Izaquiel é o eu que pensa e escreveu as leis; Cay é o eu impulsivo, o réu." }
+];
+const TRIBUNAL_CORTE_MAIOR_BRECHA_LEI_001_ID = "corte-maior-brecha-lei-001-uma-taca-ou-tres-2026-12-19";
+function tribunalCorteMaiorBrechaLei001() {
+  return {
+    id: TRIBUNAL_CORTE_MAIOR_BRECHA_LEI_001_ID,
+    title: "Brecha na Lei nº 001: uma taça só ou até 3 no dia?",
+    text: "Ficaram duas regras valendo ao mesmo tempo: a bebida controlada diz uma taça só, em data especial, com vídeo de riscos registrado no dia, nível 1 e sem veículo. A cota definida na lei diz até 3 taças de vinho ou 3 latinhas de cerveja no dia, dentro de 1 litro de vinho ou 5 latinhas no mês. Na data especial, vale 1 ou vale até 3?",
+    proposal: "Decidido pela Corte Maior em 19/12/2026: na data especial vale 1 taça de vinho OU 1 latinha de cerveja; o teto de 3 no dia é limite absoluto, não liberação para 3 na data especial. O Presidente pode recorrer ou vetar a decisão.",
+    lawId: TRIBUNAL_ALCOHOL_LAW_ID,
+    lawLabel: "Lei nº 001 — Lei do álcool zero",
+    status: "decidida",
+    createdAt: "2026-12-19T13:10:00.000Z",
+    createdBy: "Malaca — Presidente da Corte Maior",
+    decidedAt: "2026-12-19T13:13:00.000Z",
+    decision: "Decisão da Corte Maior de 19/12/2026: vale 1 taça ou 1 latinha na data especial; teto de 3 é limite absoluto."
+  };
+}
+function tribunalCorteMaiorPautaOpen(items) {
+  return (Array.isArray(items) ? items : []).filter((item) => item && item.status === "aguardando-presidente");
+}
+function tribunalCorteMaiorPautaAdd(items, input, now) {
+  const safe = input && typeof input === "object" ? input : {};
+  const title = typeof safe.title === "string" ? safe.title.trim().slice(0, 120) : "";
+  const text = typeof safe.text === "string" ? safe.text.trim().slice(0, 600) : "";
+  if (!title || !text) return { ok: false, error: "texto-vazio" };
+  const item = {
+    id: `corte-maior-${tribunalUid()}`,
+    title, text,
+    proposal: typeof safe.proposal === "string" ? safe.proposal.trim().slice(0, 600) : "",
+    lawId: typeof safe.lawId === "string" ? safe.lawId.slice(0, 80) : "",
+    lawLabel: typeof safe.lawLabel === "string" ? safe.lawLabel.trim().slice(0, 120) : "",
+    status: "aguardando-presidente",
+    createdAt: now instanceof Date ? now.toISOString() : new Date().toISOString(),
+    createdBy: "Malaca — Presidente da Corte Maior",
+    decidedAt: "", decision: ""
+  };
+  return { ok: true, item, items: [...(Array.isArray(items) ? items : []), item] };
+}
+function tribunalCorteMaiorPautaDecide(items, itemId, decision, now) {
+  const list = Array.isArray(items) ? items : [];
+  const index = list.findIndex((item) => item && item.id === itemId);
+  if (index < 0) return { ok: false, error: "item-invalido" };
+  if (list[index].status !== "aguardando-presidente") return { ok: false, error: "item-ja-decidido" };
+  const next = [...list];
+  next[index] = {
+    ...list[index], status: "decidida",
+    decision: typeof decision === "string" ? decision.trim().slice(0, 600) : "",
+    decidedAt: now instanceof Date ? now.toISOString() : new Date().toISOString()
+  };
+  return { ok: true, item: next[index], items: next };
+}
+// Veto da Corte Maior: a Malaca pode vetar canetada de ouro/prata
+// valendo sem votação a qualquer hora, sem esperar o prazo de
+// recurso dos ministros. Vetar abre a MESMA votação de derrubada
+// do recurso (Rafael, Leon e Helena um por dia; Malaca a qualquer
+// hora; maioria decide). A canetada continua valendo até a
+// maioria derrubar — o veto encaminha, não apaga na hora.
+function tribunalMalacaVetoDecree(law, decreeId, reason, date, now) {
+  if (!law || typeof law !== "object" || typeof decreeId !== "string") return { ok: false, error: "canetada-invalida" };
+  const list = Array.isArray(law.presidentDecrees) ? law.presidentDecrees : [];
+  const index = list.findIndex((entry) => entry && entry.id === decreeId);
+  if (index < 0) return { ok: false, error: "canetada-invalida" };
+  const decree = list[index];
+  if (decree.status === "aguardando-revisao") return { ok: false, error: "veto-ja-em-votacao" };
+  if (decree.status !== "valendo-sem-votacao") return { ok: false, error: "veto-invalido" };
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  if (!cleanReason) return { ok: false, error: "motivo-vazio" };
+  if (!tribunalIsValidDate(date)) return { ok: false, error: "data-invalida" };
+  const requestedAt = now instanceof Date ? now.toISOString() : new Date(`${date}T12:00:00Z`).toISOString();
+  const appeal = {
+    by: "malaca", byLabel: "Malaca — Presidente da Corte Maior",
+    reason: cleanReason, requestedAt, date, veto: true
+  };
+  const next = [...list];
+  next[index] = { ...decree, appeal, status: "aguardando-revisao", outcome: "" };
+  return { ok: true, outcome: "veto-aberto", decree: next[index], law: { ...law, presidentDecrees: next } };
+}
+
+
+// Fase 91 (atualização do Presidente, 2026-12-19) — a Malaca,
+// Presidente da Corte Maior, pode DECIDIR: a decisão dela vale
+// imediatamente ao ser registrada, avisando o Presidente no
+// chat. Fica a opção para ele recorrer (leva aos 4 ministros,
+// maioria decide, decisão dela vale enquanto vota) ou vetar a
+// decisão dela (veto do Presidente derruba e fica no histórico).
+const TRIBUNAL_CORTE_MAIOR_DECISAO_LEI_001_ID = "corte-maior-decisao-lei-001-uma-taca-2026-12-19";
+const TRIBUNAL_CORTE_MAIOR_DECISAO_LEI_001_ARTICLES = [
+  "Corte Maior (19/12/2026): na data especial, 1 taça de vinho OU 1 latinha de cerveja, com vídeo de riscos no dia, nível 1 e sem veículo.",
+  "Teto de 3 taças/latinhas/dia é limite absoluto na cota mensal (1 litro de vinho OU 5 latinhas/mês), não liberação para 3 na data especial."
+];
+function tribunalCorteMaiorDecisaoLei001() {
+  return {
+    id: TRIBUNAL_CORTE_MAIOR_DECISAO_LEI_001_ID,
+    title: "Lei nº 001: na data especial vale 1 taça ou 1 latinha",
+    text: "Na data especial vale 1 taça de vinho OU 1 latinha de cerveja, com vídeo de riscos registrado no dia, nível 1 e sem veículo. O teto de 3 taças/latinhas no dia é limite absoluto dentro da cota mensal (1 litro de vinho OU 5 latinhas de cerveja no mês), não liberação para 3 na data especial.",
+    reason: "Regra mais clara e mais protetora, sem brecha para o Cay interpretar a favor do impulso. Neurociência aplicada: decisão tomada com calma vale mais que interpretação no momento da vontade.",
+    lawId: TRIBUNAL_ALCOHOL_LAW_ID,
+    lawLabel: "Lei nº 001 — Lei do álcool zero",
+    articleTexts: [...TRIBUNAL_CORTE_MAIOR_DECISAO_LEI_001_ARTICLES],
+    status: "valendo",
+    createdAt: "2026-12-19T13:13:00.000Z",
+    decidedBy: "Malaca — Presidente da Corte Maior",
+    notifiedPresident: true,
+    appeal: null, vetoPresidente: null, votes: {}, decidedAt: "", outcome: ""
+  };
+}
+function tribunalCorteMaiorDecisionAdd(decisions, input, now) {
+  const safe = input && typeof input === "object" ? input : {};
+  const title = typeof safe.title === "string" ? safe.title.trim().slice(0, 120) : "";
+  const text = typeof safe.text === "string" ? safe.text.trim().slice(0, 600) : "";
+  const reason = typeof safe.reason === "string" ? safe.reason.trim().slice(0, 600) : "";
+  if (!title || !text || !reason) return { ok: false, error: "texto-vazio" };
+  const decision = {
+    id: `corte-maior-decisao-${tribunalUid()}`,
+    title, text, reason,
+    lawId: typeof safe.lawId === "string" ? safe.lawId.slice(0, 80) : "",
+    lawLabel: typeof safe.lawLabel === "string" ? safe.lawLabel.trim().slice(0, 120) : "",
+    articleTexts: [],
+    status: "valendo",
+    createdAt: now instanceof Date ? now.toISOString() : new Date().toISOString(),
+    decidedBy: "Malaca — Presidente da Corte Maior",
+    notifiedPresident: true,
+    appeal: null, vetoPresidente: null, votes: {}, decidedAt: "", outcome: ""
+  };
+  return { ok: true, decision, decisions: [...(Array.isArray(decisions) ? decisions : []), decision] };
+}
+function tribunalCorteMaiorDecisionAppeal(decisions, decisionId, reason, date, now) {
+  const list = Array.isArray(decisions) ? decisions : [];
+  const index = list.findIndex((entry) => entry && entry.id === decisionId);
+  if (index < 0) return { ok: false, error: "decisao-invalida" };
+  if (list[index].status !== "valendo") return { ok: false, error: "recurso-invalido" };
+  const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
+  if (!cleanReason) return { ok: false, error: "motivo-vazio" };
+  if (!tribunalIsValidDate(date)) return { ok: false, error: "data-invalida" };
+  const next = [...list];
+  next[index] = {
+    ...list[index], status: "em-recurso",
+    appeal: { by: "presidente", byLabel: "Presidente Maviael", reason: cleanReason, date, requestedAt: now instanceof Date ? now.toISOString() : new Date(`${date}T12:00:00Z`).toISOString() },
+    votes: {}
+  };
+  return { ok: true, outcome: "recurso-aberto", decision: next[index], decisions: next };
+}
+function tribunalCorteMaiorDecisionVetoPresidente(decisions, decisionId, reason, date, now) {
+  const list = Array.isArray(decisions) ? decisions : [];
+  const index = list.findIndex((entry) => entry && entry.id === decisionId);
+  if (index < 0) return { ok: false, error: "decisao-invalida" };
+  if (!["valendo", "em-recurso"].includes(list[index].status)) return { ok: false, error: "veto-invalido" };
+  if (!tribunalIsValidDate(date)) return { ok: false, error: "data-invalida" };
+  const decidedAt = now instanceof Date ? now.toISOString() : new Date(`${date}T12:00:00Z`).toISOString();
+  const next = [...list];
+  next[index] = {
+    ...list[index], status: "derrubada-veto-presidente", outcome: "derrubada", decidedAt,
+    vetoPresidente: { by: "presidente", byLabel: "Presidente Maviael", reason: typeof reason === "string" ? reason.trim().slice(0, 280) : "", date, requestedAt: decidedAt }
+  };
+  return { ok: true, outcome: "derrubada-veto-presidente", decision: next[index], decisions: next };
+}
+function tribunalCorteMaiorDecisionVote(decisions, decisionId, powerId, decision, reason, date) {
+  const list = Array.isArray(decisions) ? decisions : [];
+  const index = list.findIndex((entry) => entry && entry.id === decisionId);
+  if (index < 0) return { ok: false, error: "decisao-invalida" };
+  const current = list[index];
+  if (current.status !== "em-recurso") return { ok: false, error: "sem-recurso" };
+  const proposalDate = current.appeal && tribunalIsValidDate(current.appeal.date) ? current.appeal.date : "";
+  const voted = tribunalLawVote(current.votes, powerId, decision, reason, date, proposalDate, ["manter", "derrubar", "abstencao"]);
+  if (!voted.ok) return voted;
+  const votes = voted.votes;
+  let manter = 0, derrubar = 0, total = 0;
+  for (const id of TRIBUNAL_MINISTER_ORDER) {
+    const vote = votes[id];
+    if (!vote) continue;
+    total += 1;
+    if (vote.decision === "manter") manter += 1;
+    else if (vote.decision === "derrubar") derrubar += 1;
+  }
+  const next = [...list];
+  if (total < TRIBUNAL_MINISTER_ORDER.length) {
+    next[index] = { ...current, votes };
+    return { ok: true, outcome: "aguardando", decision: next[index], decisions: next };
+  }
+  const decidedAt = new Date(`${date}T12:00:00Z`).toISOString();
+  const derrubada = derrubar > manter;
+  next[index] = {
+    ...current, votes, decidedAt,
+    status: derrubada ? "derrubada-votacao" : "mantida",
+    outcome: derrubada ? "derrubada" : "mantida"
+  };
+  return { ok: true, outcome: next[index].status, decision: next[index], decisions: next };
+}
+// Aplica/remove os artigos de uma decisão da Corte Maior na lei:
+// valendo/em recurso/mantida escreve; derrubada tira só os
+// artigos dela, sem tocar no resto da lei.
+function tribunalCorteMaiorDecisionLaw(law, decision) {
+  if (!law || typeof law !== "object" || !decision || !Array.isArray(decision.articleTexts) || !decision.articleTexts.length) return law;
+  const texts = decision.articleTexts.filter((text) => typeof text === "string" && text.trim());
+  const derrubada = ["derrubada-veto-presidente", "derrubada-votacao"].includes(decision.status);
+  let articles = Array.isArray(law.articles) ? [...law.articles] : [];
+  if (derrubada) {
+    articles = articles.filter((article) => !texts.includes(article.text))
+      .map((article, index) => ({ number: index + 1, text: article.text }));
+  } else {
+    for (const text of texts) {
+      if (!articles.some((article) => article.text === text)) {
+        articles = [...articles, { number: articles.length + 1, text }].slice(0, 20);
+      }
+    }
+  }
+  return { ...law, articles, text: articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280) };
+}
+
 // A revisão da corte: os 3 poderes votam manter ou derrubar a
 // canetada, um por dia em dias distintos, com motivo escrito e
 // abstenção permitida — o mesmo relógio das outras votações.
@@ -6017,7 +6247,7 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
     // A corte derrubou: a lei volta exatamente à versão anterior à
     // canetada. A trava não reinicia, porque a lei não mudou de vez.
     next[index] = { ...decree, votes, status: "derrubada", outcome: "derrubada", decidedAt };
-    history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `${tribunalDecreeCategoryLabel(decree)} do Presidente derrubada pela corte (${score}) — a lei voltou à versão anterior. Motivo da canetada: "${decree.reason}"${decree.appeal ? ` Recurso de ${decree.appeal.byLabel || "um ministro"}: "${decree.appeal.reason}"` : ""}`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: "reprovado", decidedAt });
+    history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `${tribunalDecreeCategoryLabel(decree)} do Presidente derrubada pela corte (${score}) — a lei voltou à versão anterior. Motivo da canetada: "${decree.reason}"${decree.appeal ? ` ${decree.appeal.veto === true ? "Veto da Malaca, Presidente da Corte Maior" : `Recurso de ${decree.appeal.byLabel || "um ministro"}`}: "${decree.appeal.reason}"` : ""}`, appliedAt: "", patch: {}, votes, effectiveDate: "", outcome: "reprovado", decidedAt });
     // Restaura só os campos que a canetada mudou: alteração
     // posterior em outro campo (ex.: durante o prazo de recurso do
     // ouro/prata) não é apagada pela derrubada.
@@ -6057,7 +6287,7 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
   // alteração vira definitiva e a trava de 30 dias conta daqui.
   const outcome = manter > derrubar ? "mantida" : "mantida-empate";
   next[index] = { ...decree, votes, status: "mantida", outcome, decidedAt };
-  history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `${tribunalDecreeCategoryLabel(decree)} do Presidente mantida pela corte (${score}${outcome === "mantida-empate" ? " — empate, sem maioria para derrubar" : ""}). Motivo da canetada: "${decree.reason}"`, appliedAt: decidedAt, patch: decree.patch, votes, effectiveDate: date, outcome: "aprovado", decidedAt });
+  history.push({ kind: "canetada", requestedAt: decree.requestedAt, requestedBy: "Presidente Maviael", reason: `${tribunalDecreeCategoryLabel(decree)} do Presidente mantida pela corte (${score}${outcome === "mantida-empate" ? " — empate, sem maioria para derrubar" : ""}). Motivo da canetada: "${decree.reason}"${decree.appeal && decree.appeal.veto === true ? ` Veto da Malaca, Presidente da Corte Maior, rejeitado pela maioria: "${decree.appeal.reason}"` : ""}`, appliedAt: decidedAt, patch: decree.patch, votes, effectiveDate: date, outcome: "aprovado", decidedAt });
   return { ok: true, outcome, law: { ...law, presidentDecrees: next, history } };
 }
 
@@ -6427,6 +6657,28 @@ function tribunalVotingKindLabel(kind) {
 function tribunalDayAgenda(data, today) {
   const safe = data && typeof data === "object" ? data : {};
   const items = [];
+  // Fase 91 — pauta da Corte Maior: inconsistência/brecha que a
+  // Malaca colocou em pauta esperando decisão do Presidente.
+  for (const pautaItem of (Array.isArray(safe.corteMaiorPauta) ? safe.corteMaiorPauta : []).filter((item) => item && item.status === "aguardando-presidente")) {
+    items.push({
+      kind: "corte-maior-pauta", icon: "🏛️", lawId: pautaItem.lawId || "", page: "corte",
+      title: `Corte Maior em pauta: ${pautaItem.title}`,
+      text: `${pautaItem.lawLabel ? `${pautaItem.lawLabel} · ` : ""}${pautaItem.text}${pautaItem.proposal ? ` ${pautaItem.proposal}` : ""}`
+    });
+  }
+  // Fase 91 — decisão da Corte Maior valendo/em recurso: o
+  // Presidente pode recorrer ou vetar; em recurso, ministros votam.
+  for (const decision of (Array.isArray(safe.corteMaiorDecisions) ? safe.corteMaiorDecisions : []).filter((item) => item && ["valendo", "em-recurso"].includes(item.status))) {
+    items.push({
+      kind: "corte-maior-decisao", icon: "🏛️", lawId: decision.lawId || "", page: "corte",
+      title: decision.status === "em-recurso"
+        ? `Decisão da Corte Maior em recurso: ${decision.title}`
+        : `Decisão da Corte Maior valendo: ${decision.title}`,
+      text: decision.status === "em-recurso"
+        ? `${decision.lawLabel ? `${decision.lawLabel} · ` : ""}Recurso do Presidente levou aos 4 ministros — maioria decide; a decisão da Malaca vale enquanto vota.`
+        : `${decision.lawLabel ? `${decision.lawLabel} · ` : ""}${decision.text} Presidente pode recorrer aos ministros ou vetar a decisão na página Corte Maior.`
+    });
+  }
   for (const entry of tribunalOpenLawVotings(safe.laws)) {
     const lawLabel = `${tribunalLawNumberLabel(entry.law.number)} — ${entry.law.title}`;
     const kindLabel = tribunalVotingKindLabel(entry.kind);
@@ -6440,7 +6692,7 @@ function tribunalDayAgenda(data, today) {
       items.push({
         kind: "votacao", icon: openException ? "🔓" : "🗳️", lawId: entry.law.id, page: "leis",
         title: `${canVoteToday ? "Hoje vota" : "Amanhã vota"} ${tribunalLawPowerLabel(next)}${openException ? " — exceção de votação aberta" : ""}`,
-        text: `${lawLabel} · ${kindLabel} · placar ${board.score}${board.detail ? ` · ${board.detail}` : ""}${openException ? ` · 🔓 votação liberada hoje por exceção do ${openException.openedBy}: "${openException.reason}"` : ""} · ${tribunalVotingExceptionStatusLine(safe.votingExceptions, today)}`
+        text: `${lawLabel} · ${kindLabel}${entry.kind === "canetada" && tribunalPresidentDecreeOpen(entry.law) && tribunalPresidentDecreeOpen(entry.law).appeal && tribunalPresidentDecreeOpen(entry.law).appeal.veto === true ? " · 🚫 VETO da Malaca, Presidente da Corte Maior" : ""} · placar ${board.score}${board.detail ? ` · ${board.detail}` : ""}${openException ? ` · 🔓 votação liberada hoje por exceção do ${openException.openedBy}: "${openException.reason}"` : ""} · ${tribunalVotingExceptionStatusLine(safe.votingExceptions, today)}`
       });
     }
     if (!entry.votes.malaca) {
@@ -7894,7 +8146,7 @@ function tribunalVereditoApplyEnding(veredito, ending, options) {
 function initialTribunalData() {
   // Fase 26 — o Veredito nasce zerado, com o objeto literal aqui
   // dentro, para o estado novo não depender de outra função.
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], lawyerConsultations: [], votingExceptions: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], lawyerConsultations: [], votingExceptions: [], corteMaiorPauta: [], corteMaiorDecisions: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -7941,7 +8193,7 @@ function normalizeTribunalData(value) {
     // versão anterior, versão da canetada, votos da revisão da corte
     // e resultado. Viajam na mesma chave e na mesma tabela
     // tribunal_sync, sem migração. Lei antiga não tem: fica vazia.
-    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "" } : null, exception: entry.exception && typeof entry.exception === "object" && entry.exception.by === "malaca" ? { by: "malaca", byLabel: cleanText(entry.exception.byLabel, 80) || "Malaca — Ministra do Presidente", reason: cleanText(entry.exception.reason, 280), agreedAt: typeof entry.exception.agreedAt === "string" ? entry.exception.agreedAt.slice(0, 30) : "" } : null, clarificationException: entry.clarificationException && typeof entry.clarificationException === "object" && entry.clarificationException.by === "presidente" ? { by: "presidente", byLabel: cleanText(entry.clarificationException.byLabel, 80) || "Presidente Maviael", reason: cleanText(entry.clarificationException.reason, 280), openedAt: typeof entry.clarificationException.openedAt === "string" ? entry.clarificationException.openedAt.slice(0, 30) : "", date: isDate(entry.clarificationException.date) ? entry.clarificationException.date : "" } : null, retroactive: entry.retroactive === true, retroactiveSentenceCaseIds: Array.isArray(entry.retroactiveSentenceCaseIds) ? entry.retroactiveSentenceCaseIds.filter((id) => typeof id === "string" && id).map((id) => id.slice(0, 120)).slice(0, 20) : [], effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
+    presidentDecrees: Array.isArray(item.presidentDecrees) ? item.presidentDecrees.filter((entry) => entry && typeof entry === "object" && typeof entry.id === "string").map((entry) => ({ id: entry.id.slice(0, 80), reason: cleanText(entry.reason, 280), requestedAt: typeof entry.requestedAt === "string" ? entry.requestedAt.slice(0, 30) : "", requestedBy: "Presidente Maviael", category: ["ouro", "prata", "bronze"].includes(entry.category) ? entry.category : "bronze", appealDays: Number.isSafeInteger(entry.appealDays) && entry.appealDays >= 0 ? entry.appealDays : (entry.category === "ouro" ? 30 : entry.category === "prata" ? 15 : 0), appealAvailableDate: isDate(entry.appealAvailableDate) ? entry.appealAvailableDate : "", appeal: entry.appeal && typeof entry.appeal === "object" && TRIBUNAL_MINISTER_ORDER.includes(entry.appeal.by) ? { by: entry.appeal.by, byLabel: cleanText(entry.appeal.byLabel, 80) || tribunalLawPowerLabel(entry.appeal.by), reason: cleanText(entry.appeal.reason, 280), requestedAt: typeof entry.appeal.requestedAt === "string" ? entry.appeal.requestedAt.slice(0, 30) : "", date: isDate(entry.appeal.date) ? entry.appeal.date : "", veto: entry.appeal.veto === true } : null, exception: entry.exception && typeof entry.exception === "object" && entry.exception.by === "malaca" ? { by: "malaca", byLabel: cleanText(entry.exception.byLabel, 80) || "Malaca — Ministra do Presidente", reason: cleanText(entry.exception.reason, 280), agreedAt: typeof entry.exception.agreedAt === "string" ? entry.exception.agreedAt.slice(0, 30) : "" } : null, clarificationException: entry.clarificationException && typeof entry.clarificationException === "object" && entry.clarificationException.by === "presidente" ? { by: "presidente", byLabel: cleanText(entry.clarificationException.byLabel, 80) || "Presidente Maviael", reason: cleanText(entry.clarificationException.reason, 280), openedAt: typeof entry.clarificationException.openedAt === "string" ? entry.clarificationException.openedAt.slice(0, 30) : "", date: isDate(entry.clarificationException.date) ? entry.clarificationException.date : "" } : null, retroactive: entry.retroactive === true, retroactiveSentenceCaseIds: Array.isArray(entry.retroactiveSentenceCaseIds) ? entry.retroactiveSentenceCaseIds.filter((id) => typeof id === "string" && id).map((id) => id.slice(0, 120)).slice(0, 20) : [], effectiveDate: isDate(entry.effectiveDate) ? entry.effectiveDate : "", status: ["aguardando-revisao", "valendo-sem-votacao", "mantida", "derrubada"].includes(entry.status) ? entry.status : "aguardando-revisao", patch: cleanLawSnapshotPatch(entry.patch), before: cleanLawSnapshot(entry.before), after: cleanLawSnapshot(entry.after), votes: cleanPresidentVotes(entry.votes), decidedAt: typeof entry.decidedAt === "string" ? entry.decidedAt.slice(0, 30) : "", outcome: ["valendo-sem-votacao", "mantida", "mantida-empate", "derrubada"].includes(entry.outcome) ? entry.outcome : "" })) : [],
     // Fase 64 — extinção por canetada: pedido, votos e resultado.
     // Lei extinta continua guardada (status "extinta") e filtrada
     // das telas; viaja na mesma tribunal_sync, sem migração.
@@ -8423,7 +8675,111 @@ function normalizeTribunalData(value) {
       }
     }
   }
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, lawyerConsultations: cleanLawyerConsultations, votingExceptions: cleanVotingExceptions, veredito: cleanVeredito };
+  // Fase 91 — pauta da Corte Maior: inconsistências/brechas que a
+  // Malaca coloca em pauta esperando decisão do Presidente.
+  // Viaja no mesmo tribunal_sync, sem migração. O primeiro item
+  // real é a brecha da Lei nº 001 (uma taça só x até 3 no dia),
+  // semeado uma vez: se ele já decidiu, o item fica decidido e
+  // nada volta sozinho; a regra da lei não muda.
+  const cleanCorteMaiorPauta = Array.isArray(value.corteMaiorPauta) ? value.corteMaiorPauta.filter((item) => item && typeof item === "object" && cleanId(item) && cleanText(item.title, 120) && cleanText(item.text, 600)).map((item) => ({
+    id: cleanId(item), title: cleanText(item.title, 120), text: cleanText(item.text, 600),
+    proposal: cleanText(item.proposal, 600),
+    lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
+    lawLabel: cleanText(item.lawLabel, 120),
+    status: item.status === "decidida" ? "decidida" : "aguardando-presidente",
+    createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "",
+    createdBy: cleanText(item.createdBy, 80) || "Malaca — Presidente da Corte Maior",
+    decidedAt: typeof item.decidedAt === "string" ? item.decidedAt.slice(0, 30) : "",
+    decision: cleanText(item.decision, 600)
+  })) : [];
+  if (!cleanCorteMaiorPauta.some((item) => item.id === "corte-maior-brecha-lei-001-uma-taca-ou-tres-2026-12-19")
+      && cleanLaws.some((law) => law.id === TRIBUNAL_ALCOHOL_LAW_ID && law.status === "ativa")) {
+    // Mesmo item de tribunalCorteMaiorBrechaLei001(), escrito aqui
+    // dentro para a normalização continuar autossuficiente.
+    cleanCorteMaiorPauta.unshift({
+      id: "corte-maior-brecha-lei-001-uma-taca-ou-tres-2026-12-19",
+      title: "Brecha na Lei nº 001: uma taça só ou até 3 no dia?",
+      text: "Ficaram duas regras valendo ao mesmo tempo: a bebida controlada diz uma taça só, em data especial, com vídeo de riscos registrado no dia, nível 1 e sem veículo. A cota definida na lei diz até 3 taças de vinho ou 3 latinhas de cerveja no dia, dentro de 1 litro de vinho ou 5 latinhas no mês. Na data especial, vale 1 ou vale até 3?",
+      proposal: "Decidido pela Corte Maior em 19/12/2026: na data especial vale 1 taça de vinho OU 1 latinha de cerveja; o teto de 3 no dia é limite absoluto, não liberação para 3 na data especial. O Presidente pode recorrer ou vetar a decisão.",
+      lawId: TRIBUNAL_ALCOHOL_LAW_ID,
+      lawLabel: "Lei nº 001 — Lei do álcool zero",
+      status: "decidida",
+      createdAt: "2026-12-19T13:10:00.000Z",
+      createdBy: "Malaca — Presidente da Corte Maior",
+      decidedAt: "2026-12-19T13:13:00.000Z",
+      decision: "Decisão da Corte Maior de 19/12/2026: vale 1 taça ou 1 latinha na data especial; teto de 3 é limite absoluto."
+    });
+  }
+  // Fase 91 — decisões da Corte Maior: valem na hora, com aviso
+  // ao Presidente no chat; ele pode recorrer aos ministros ou
+  // vetar. Primeira decisão real (19/12/2026): brecha da Lei
+  // nº 001 resolvida — 1 taça ou 1 latinha na data especial,
+  // teto de 3 é limite absoluto. Escrita aqui dentro para a
+  // normalização continuar autossuficiente; semeada uma vez e
+  // artigos aplicados/removidos conforme o status, sem duplicar.
+  const cleanCorteVotes = (votes) => {
+    const safeVotes = votes && typeof votes === "object" ? votes : {};
+    const clean = {};
+    for (const id of ["religiao", "ciencia", "historia", "malaca"]) {
+      const vote = safeVotes[id];
+      if (vote && typeof vote === "object" && ["manter", "derrubar", "abstencao"].includes(vote.decision)) {
+        clean[id] = { decision: vote.decision, reason: cleanText(vote.reason, 280), date: isDate(vote.date) ? vote.date : "" };
+      }
+    }
+    return clean;
+  };
+  const cleanCorteMaiorDecisions = Array.isArray(value.corteMaiorDecisions) ? value.corteMaiorDecisions.filter((item) => item && typeof item === "object" && cleanId(item) && cleanText(item.title, 120) && cleanText(item.text, 600)).map((item) => ({
+    id: cleanId(item), title: cleanText(item.title, 120), text: cleanText(item.text, 600),
+    reason: cleanText(item.reason, 600),
+    lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
+    lawLabel: cleanText(item.lawLabel, 120),
+    articleTexts: Array.isArray(item.articleTexts) ? item.articleTexts.filter((text) => typeof text === "string" && text.trim()).slice(0, 5).map((text) => text.trim().slice(0, 140)) : [],
+    status: ["valendo", "em-recurso", "mantida", "derrubada-veto-presidente", "derrubada-votacao"].includes(item.status) ? item.status : "valendo",
+    createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "",
+    decidedBy: cleanText(item.decidedBy, 80) || "Malaca — Presidente da Corte Maior",
+    notifiedPresident: item.notifiedPresident !== false,
+    appeal: item.appeal && typeof item.appeal === "object" ? { by: "presidente", byLabel: "Presidente Maviael", reason: cleanText(item.appeal.reason, 280), date: isDate(item.appeal.date) ? item.appeal.date : "", requestedAt: typeof item.appeal.requestedAt === "string" ? item.appeal.requestedAt.slice(0, 30) : "" } : null,
+    vetoPresidente: item.vetoPresidente && typeof item.vetoPresidente === "object" ? { by: "presidente", byLabel: "Presidente Maviael", reason: cleanText(item.vetoPresidente.reason, 280), date: isDate(item.vetoPresidente.date) ? item.vetoPresidente.date : "", requestedAt: typeof item.vetoPresidente.requestedAt === "string" ? item.vetoPresidente.requestedAt.slice(0, 30) : "" } : null,
+    votes: cleanCorteVotes(item.votes),
+    decidedAt: typeof item.decidedAt === "string" ? item.decidedAt.slice(0, 30) : "",
+    outcome: ["mantida", "derrubada"].includes(item.outcome) ? item.outcome : ""
+  })) : [];
+  const corteLaw001 = cleanLaws.find((law) => law.id === TRIBUNAL_ALCOHOL_LAW_ID && law.status === "ativa");
+  if (corteLaw001 && !cleanCorteMaiorDecisions.some((item) => item.id === "corte-maior-decisao-lei-001-uma-taca-2026-12-19")) {
+    cleanCorteMaiorDecisions.unshift({
+      id: "corte-maior-decisao-lei-001-uma-taca-2026-12-19",
+      title: "Lei nº 001: na data especial vale 1 taça ou 1 latinha",
+      text: "Na data especial vale 1 taça de vinho OU 1 latinha de cerveja, com vídeo de riscos registrado no dia, nível 1 e sem veículo. O teto de 3 taças/latinhas no dia é limite absoluto dentro da cota mensal (1 litro de vinho OU 5 latinhas de cerveja no mês), não liberação para 3 na data especial.",
+      reason: "Regra mais clara e mais protetora, sem brecha para o Cay interpretar a favor do impulso. Neurociência aplicada: decisão tomada com calma vale mais que interpretação no momento da vontade.",
+      lawId: TRIBUNAL_ALCOHOL_LAW_ID,
+      lawLabel: "Lei nº 001 — Lei do álcool zero",
+      articleTexts: [
+        "Corte Maior (19/12/2026): na data especial, 1 taça de vinho OU 1 latinha de cerveja, com vídeo de riscos no dia, nível 1 e sem veículo.",
+        "Teto de 3 taças/latinhas/dia é limite absoluto na cota mensal (1 litro de vinho OU 5 latinhas/mês), não liberação para 3 na data especial."
+      ],
+      status: "valendo", createdAt: "2026-12-19T13:13:00.000Z",
+      decidedBy: "Malaca — Presidente da Corte Maior", notifiedPresident: true,
+      appeal: null, vetoPresidente: null, votes: {}, decidedAt: "", outcome: ""
+    });
+  }
+  for (const decision of cleanCorteMaiorDecisions) {
+    if (!decision.lawId || !decision.articleTexts.length) continue;
+    const law = cleanLaws.find((entry) => entry.id === decision.lawId);
+    if (!law) continue;
+    const derrubada = ["derrubada-veto-presidente", "derrubada-votacao"].includes(decision.status);
+    if (derrubada) {
+      law.articles = law.articles.filter((article) => !decision.articleTexts.includes(article.text))
+        .map((article, index) => ({ number: index + 1, text: article.text }));
+    } else {
+      for (const text of decision.articleTexts) {
+        if (!law.articles.some((article) => article.text === text)) {
+          law.articles = [...law.articles, { number: law.articles.length + 1, text }].slice(0, 20);
+        }
+      }
+    }
+    law.text = law.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280);
+  }
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, lawyerConsultations: cleanLawyerConsultations, votingExceptions: cleanVotingExceptions, corteMaiorPauta: cleanCorteMaiorPauta, corteMaiorDecisions: cleanCorteMaiorDecisions, veredito: cleanVeredito };
 }
 function loadTribunalData() {
   try {
@@ -8464,7 +8820,7 @@ function tribunalUid() {
 // a próxima sincronização restaura a cópia do servidor.
 function tribunalSyncStateHasContent(data) {
   const safe = data && typeof data === "object" ? data : {};
-  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0) || (Array.isArray(safe.accusations) && safe.accusations.length > 0) || (Array.isArray(safe.lawDrafts) && safe.lawDrafts.length > 0) || (Array.isArray(safe.malacaStories) && safe.malacaStories.length > 0) || (Array.isArray(safe.lawyerConsultations) && safe.lawyerConsultations.length > 0) || (Array.isArray(safe.votingExceptions) && safe.votingExceptions.length > 0);
+  return (Array.isArray(safe.cases) && safe.cases.length > 0) || (Array.isArray(safe.hearings) && safe.hearings.length > 0) || (Array.isArray(safe.diary) && safe.diary.length > 0) || (Array.isArray(safe.accusations) && safe.accusations.length > 0) || (Array.isArray(safe.lawDrafts) && safe.lawDrafts.length > 0) || (Array.isArray(safe.malacaStories) && safe.malacaStories.length > 0) || (Array.isArray(safe.lawyerConsultations) && safe.lawyerConsultations.length > 0) || (Array.isArray(safe.votingExceptions) && safe.votingExceptions.length > 0) || (Array.isArray(safe.corteMaiorPauta) && safe.corteMaiorPauta.length > 0) || (Array.isArray(safe.corteMaiorDecisions) && safe.corteMaiorDecisions.length > 0);
 }
 function tribunalResolveSync(local, remote, options) {
   const opts = options && typeof options === "object" ? options : {};
@@ -13637,7 +13993,7 @@ function tribunalLawVoteBox(law, kind, today) {
 // (sincronização e resumo curto), Audiências, Leis, Casos,
 // Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
 // já existiam — nenhum dado, regra, voto ou comportamento muda.
-const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "ministerio", "sentencas", "precedentes", "historia", "casos", "advogado", "jogar"];
+const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "corte", "ministerio", "sentencas", "precedentes", "historia", "casos", "advogado", "jogar"];
 let activeTribunalPage = "inicio";
 
 function showTribunalPage(page) {
@@ -13788,6 +14144,9 @@ function tribunalDecreeAppealForm(law, decree, today) {
   wrap.append(line);
   const vigorBadge = tribunalDecreeVigorBadgeElement(decree);
   if (vigorBadge) wrap.append(vigorBadge);
+  // Fase 91 — veto da Corte Maior vale a qualquer hora, mesmo
+  // antes do prazo de recurso dos ministros.
+  wrap.append(tribunalMalacaVetoForm(law, decree, today));
   if (!tribunalDecreeAppealAvailable(decree, today)) return wrap;
   const form = document.createElement("form");
   form.className = "tribunal-report-box tribunal-decree-appeal-form";
@@ -14055,6 +14414,337 @@ function tribunalLawExtinctionForm(law, today) {
   wrap.append(toggle, box);
   return wrap;
 }
+
+// Fase 91 — formulário de veto da Corte Maior, reutilizado na
+// página da lei e na página 🏛️ Corte Maior: motivo escrito
+// obrigatório; vetar abre a votação dos 4 ministros e a canetada
+// continua valendo até a maioria decidir.
+function tribunalMalacaVetoForm(law, decree, today) {
+  const wrap = document.createElement("div");
+  wrap.className = "tribunal-corte-veto";
+  const toggle = document.createElement("button");
+  toggle.className = "subtle-button tribunal-corte-veto-toggle";
+  toggle.type = "button";
+  toggle.textContent = "🚫 Vetar como Presidente da Corte Maior — levar à votação";
+  const form = document.createElement("form");
+  form.className = "tribunal-report-box hidden tribunal-corte-veto-form";
+  const note = document.createElement("p");
+  note.className = "tribunal-report-note";
+  note.textContent = "🏛️ Malaca, Presidente da Corte Maior: o veto não apaga a canetada do Presidente na hora. Ele leva a regra à votação dos 4 ministros — Rafael, Leon e Helena um por dia, Malaca a qualquer hora. A canetada continua valendo durante a votação; maioria derruba e restaura o texto anterior, maioria mantém e ela fica definitiva.";
+  const reasonLabel = document.createElement("label");
+  reasonLabel.textContent = "Motivo do veto (obrigatório — a brecha/inconsistência encontrada)";
+  const reasonInput = document.createElement("textarea");
+  reasonInput.className = "tribunal-corte-veto-reason";
+  reasonInput.maxLength = 280;
+  reasonInput.rows = 2;
+  reasonInput.placeholder = "Por que a Corte Maior está vetando esta regra?";
+  const save = document.createElement("button");
+  save.className = "subtle-button tribunal-corte-veto-save";
+  save.type = "submit";
+  save.textContent = "🚫 Vetar — abrir votação dos 4 ministros";
+  form.append(note, reasonLabel, reasonInput, save);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const result = tribunalMalacaVetoDecree(law, decree.id, reasonInput.value, today, new Date());
+    if (!result.ok) {
+      const messages = {
+        "motivo-vazio": "Escreva o motivo do veto — a brecha encontrada.",
+        "veto-ja-em-votacao": "Esta canetada já está em votação dos ministros.",
+        "veto-invalido": "Esta canetada não está valendo sem votação, então não cabe veto agora."
+      };
+      showToast(messages[result.error] || "Não foi possível registrar o veto.");
+      return;
+    }
+    const index = tribunalData.laws.findIndex((entry) => entry.id === law.id);
+    if (index >= 0) tribunalData.laws[index] = result.law;
+    saveTribunalData();
+    renderTribunal();
+    showToast("🚫 Veto da Corte Maior registrado: abriu a votação dos 4 ministros — três um por dia, Malaca a qualquer hora. A canetada continua valendo até a maioria decidir.", "success");
+  });
+  toggle.addEventListener("click", () => {
+    const opening = form.classList.contains("hidden");
+    form.classList.toggle("hidden", !opening);
+    toggle.textContent = opening ? "Fechar veto" : "🚫 Vetar como Presidente da Corte Maior — levar à votação";
+    if (opening) reasonInput.focus();
+  });
+  wrap.append(toggle, form);
+  return wrap;
+}
+
+function tribunalCorteMaiorSaveDecision(result) {
+  tribunalData.corteMaiorDecisions = result.decisions;
+  const decision = result.decision;
+  if (decision && decision.lawId && Array.isArray(decision.articleTexts) && decision.articleTexts.length) {
+    const index = tribunalData.laws.findIndex((entry) => entry.id === decision.lawId);
+    if (index >= 0) tribunalData.laws[index] = tribunalCorteMaiorDecisionLaw(tribunalData.laws[index], decision);
+  }
+  saveTribunalData();
+  renderTribunal();
+  showTribunalPage("corte");
+}
+// Fase 91 — página 🏛️ Corte Maior: hierarquia, pauta de
+// inconsistências esperando o Presidente, registro de novo item
+// e as canetadas que a Malaca pode vetar.
+function renderTribunalCorteMaior(today) {
+  const hierarchy = byId("tribunal-corte-hierarchy");
+  if (!hierarchy) return;
+  hierarchy.replaceChildren();
+  for (const level of TRIBUNAL_CORTE_MAIOR_HIERARCHY) {
+    const item = document.createElement("li");
+    item.className = "tribunal-corte-level";
+    const head = document.createElement("strong");
+    head.textContent = `${level.order}. ${level.icon} ${level.title}`;
+    const role = document.createElement("span");
+    role.textContent = level.role;
+    item.append(head, role);
+    hierarchy.append(item);
+  }
+  const decisionsBox = byId("tribunal-corte-decisions");
+  if (decisionsBox) {
+    decisionsBox.replaceChildren();
+    const decisions = Array.isArray(tribunalData.corteMaiorDecisions) ? tribunalData.corteMaiorDecisions : [];
+    if (!decisions.length) {
+      const empty = document.createElement("li");
+      empty.className = "tribunal-corte-pauta-empty";
+      empty.textContent = "Nenhuma decisão da Corte Maior ainda.";
+      decisionsBox.append(empty);
+    }
+    const statusLabel = {
+      "valendo": "✅ VALENDO — decisão da Corte Maior",
+      "em-recurso": "🗳️ EM RECURSO — ministros votando, decisão valendo enquanto vota",
+      "mantida": "✅ MANTIDA pela votação dos ministros",
+      "derrubada-veto-presidente": "🚫 DERRUBADA pelo veto do Presidente",
+      "derrubada-votacao": "🚫 DERRUBADA pela votação dos ministros"
+    };
+    for (const decision of decisions) {
+      const li = document.createElement("li");
+      li.className = `tribunal-corte-pauta-item tribunal-corte-decision is-${decision.status}`;
+      const head = document.createElement("strong");
+      head.textContent = `${statusLabel[decision.status] || decision.status} — ${decision.title}`;
+      const text = document.createElement("p");
+      text.textContent = `${decision.lawLabel ? `${decision.lawLabel} · ` : ""}${decision.text}`;
+      const reason = document.createElement("p");
+      reason.className = "tribunal-corte-pauta-proposal";
+      reason.textContent = `Motivo da Malaca: ${decision.reason}${decision.createdAt ? ` · Decidida em ${tribunalFormatDate(decision.createdAt.slice(0, 10))}, com aviso ao Presidente no chat.` : ""}`;
+      li.append(head, text, reason);
+      if (decision.appeal) {
+        const appealLine = document.createElement("p");
+        appealLine.textContent = `Recurso do Presidente: "${decision.appeal.reason}"`;
+        li.append(appealLine);
+      }
+      if (decision.vetoPresidente) {
+        const vetoLine = document.createElement("p");
+        vetoLine.textContent = `Veto do Presidente${decision.vetoPresidente.reason ? `: "${decision.vetoPresidente.reason}"` : " registrado."}`;
+        li.append(vetoLine);
+      }
+      const votes = decision.votes && typeof decision.votes === "object" ? decision.votes : {};
+      for (const minister of TRIBUNAL_MINISTERS) {
+        const vote = votes[minister.id];
+        if (!vote) continue;
+        const voteLine = document.createElement("p");
+        voteLine.className = "tribunal-law-vote";
+        voteLine.textContent = `${minister.label}: ${tribunalLawVoteLabel(vote.decision, "canetada")} em ${tribunalFormatDate(vote.date)} — "${vote.reason}"`;
+        li.append(voteLine);
+      }
+      if (decision.status === "valendo") {
+        const appealForm = document.createElement("form");
+        appealForm.className = "tribunal-report-box tribunal-corte-decision-appeal-form";
+        const appealLabel = document.createElement("label");
+        appealLabel.textContent = "Motivo do recurso do Presidente";
+        const appealReason = document.createElement("textarea");
+        appealReason.className = "tribunal-corte-decision-appeal-reason";
+        appealReason.maxLength = 280; appealReason.rows = 2;
+        appealReason.placeholder = "Por que levar esta decisão aos ministros?";
+        const appealButton = document.createElement("button");
+        appealButton.type = "submit";
+        appealButton.className = "subtle-button tribunal-corte-decision-appeal";
+        appealButton.textContent = "🗳️ Recorrer — levar à votação dos ministros";
+        appealForm.append(appealLabel, appealReason, appealButton);
+        appealForm.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const result = tribunalCorteMaiorDecisionAppeal(tribunalData.corteMaiorDecisions, decision.id, appealReason.value, today, new Date());
+          if (!result.ok) { showToast(result.error === "motivo-vazio" ? "Escreva o motivo do recurso." : "Esta decisão não cabe recurso agora."); return; }
+          tribunalCorteMaiorSaveDecision(result);
+          showToast("🗳️ Recurso registrado: os 4 ministros votam manter ou derrubar — a decisão da Corte Maior vale enquanto vota.", "success");
+        });
+        li.append(appealForm);
+      }
+      if (["valendo", "em-recurso"].includes(decision.status)) {
+        const vetoForm = document.createElement("form");
+        vetoForm.className = "tribunal-report-box tribunal-corte-decision-veto-form";
+        const vetoLabel = document.createElement("label");
+        vetoLabel.textContent = "Motivo do veto do Presidente (opcional)";
+        const vetoReason = document.createElement("textarea");
+        vetoReason.className = "tribunal-corte-decision-veto-reason";
+        vetoReason.maxLength = 280; vetoReason.rows = 2;
+        const vetoButton = document.createElement("button");
+        vetoButton.type = "submit";
+        vetoButton.className = "subtle-button tribunal-corte-decision-veto";
+        vetoButton.textContent = "🚫 Vetar decisão da Corte Maior";
+        vetoForm.append(vetoLabel, vetoReason, vetoButton);
+        vetoForm.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const result = tribunalCorteMaiorDecisionVetoPresidente(tribunalData.corteMaiorDecisions, decision.id, vetoReason.value, today, new Date());
+          if (!result.ok) { showToast("Esta decisão não pode ser vetada agora."); return; }
+          tribunalCorteMaiorSaveDecision(result);
+          showToast("🚫 Veto do Presidente registrado: decisão da Corte Maior derrubada, com histórico preservado.", "success");
+        });
+        li.append(vetoForm);
+      }
+      if (decision.status === "em-recurso") {
+        const voteForm = document.createElement("form");
+        voteForm.className = "tribunal-report-box tribunal-corte-decision-vote-form";
+        const ministerLabel = document.createElement("label");
+        ministerLabel.textContent = "Qual ministro vota?";
+        const ministerSelect = document.createElement("select");
+        ministerSelect.className = "tribunal-corte-decision-vote-minister";
+        for (const minister of TRIBUNAL_MINISTERS) {
+          const option = document.createElement("option");
+          option.value = minister.id; option.textContent = minister.label;
+          ministerSelect.append(option);
+        }
+        const nextPower = tribunalLawNextPower(votes);
+        if (nextPower) ministerSelect.value = nextPower;
+        const decisionLabel = document.createElement("label");
+        decisionLabel.textContent = "Voto";
+        const decisionSelect = document.createElement("select");
+        decisionSelect.className = "tribunal-corte-decision-vote-decision";
+        for (const [value, label] of [["manter", "Manter a decisão da Corte Maior"], ["derrubar", "Derrubar a decisão"], ["abstencao", "Abstenção"]]) {
+          const option = document.createElement("option");
+          option.value = value; option.textContent = label;
+          decisionSelect.append(option);
+        }
+        const voteReasonLabel = document.createElement("label");
+        voteReasonLabel.textContent = "Versão do ministro (obrigatória)";
+        const voteReason = document.createElement("textarea");
+        voteReason.className = "tribunal-corte-decision-vote-reason";
+        voteReason.maxLength = 280; voteReason.rows = 2;
+        const voteButton = document.createElement("button");
+        voteButton.type = "submit";
+        voteButton.className = "subtle-button tribunal-corte-decision-vote-save";
+        voteButton.textContent = "🗳️ Registrar voto do ministro";
+        voteForm.append(ministerLabel, ministerSelect, decisionLabel, decisionSelect, voteReasonLabel, voteReason, voteButton);
+        voteForm.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const result = tribunalCorteMaiorDecisionVote(tribunalData.corteMaiorDecisions, decision.id, ministerSelect.value, decisionSelect.value, voteReason.value, today);
+          if (!result.ok) {
+            const messages = { "motivo-vazio": "Escreva a versão do ministro.", "poder-fora-da-ordem": "Um ministro por dia, na ordem: Rafael, Leon, Helena; Malaca a qualquer hora.", "mesmo-dia": "Este ministro só vota amanhã — um por dia." };
+            showToast(messages[result.error] || "Não foi possível registrar o voto.");
+            return;
+          }
+          tribunalCorteMaiorSaveDecision(result);
+          showToast(result.outcome === "aguardando" ? "🗳️ Voto registrado. Faltam ministros votarem." : result.outcome === "mantida" ? "✅ Decisão da Corte Maior mantida pela maioria." : "🚫 Decisão da Corte Maior derrubada pela maioria.", "success");
+        });
+        li.append(voteForm);
+      }
+      decisionsBox.append(li);
+    }
+  }
+  const decisionLawSelect = byId("tribunal-corte-decision-law");
+  if (decisionLawSelect) {
+    const current = decisionLawSelect.value;
+    decisionLawSelect.replaceChildren();
+    const none = document.createElement("option");
+    none.value = ""; none.textContent = "Nenhuma lei específica";
+    decisionLawSelect.append(none);
+    for (const law of tribunalVisibleLaws(tribunalData.laws)) {
+      const option = document.createElement("option");
+      option.value = law.id;
+      option.textContent = `${tribunalLawNumberLabel(law.number)} — ${law.title}`;
+      decisionLawSelect.append(option);
+    }
+    decisionLawSelect.value = current;
+  }
+  const pauta = byId("tribunal-corte-pauta");
+  if (pauta) {
+    pauta.replaceChildren();
+    const items = Array.isArray(tribunalData.corteMaiorPauta) ? tribunalData.corteMaiorPauta : [];
+    if (!items.length) {
+      const empty = document.createElement("li");
+      empty.className = "tribunal-corte-pauta-empty";
+      empty.textContent = "Nenhuma inconsistência em pauta. Quando a Malaca achar uma brecha, ela registra aqui e na Pauta do dia.";
+      pauta.append(empty);
+    }
+    for (const entry of items) {
+      const li = document.createElement("li");
+      li.className = `tribunal-corte-pauta-item is-${entry.status}`;
+      const head = document.createElement("strong");
+      head.textContent = `${entry.status === "decidida" ? "✅ Decidida" : "🏛️ Aguardando o Presidente"} — ${entry.title}`;
+      const text = document.createElement("p");
+      text.textContent = `${entry.lawLabel ? `${entry.lawLabel} · ` : ""}${entry.text}`;
+      li.append(head, text);
+      if (entry.proposal) {
+        const proposal = document.createElement("p");
+        proposal.className = "tribunal-corte-pauta-proposal";
+        proposal.textContent = entry.proposal;
+        li.append(proposal);
+      }
+      if (entry.status === "decidida") {
+        const decision = document.createElement("p");
+        decision.className = "tribunal-corte-pauta-decision";
+        decision.textContent = `Decisão registrada${entry.decidedAt ? ` em ${tribunalFormatDate(entry.decidedAt.slice(0, 10))}` : ""}${entry.decision ? `: ${entry.decision}` : "."}`;
+        li.append(decision);
+      } else {
+        const decide = document.createElement("button");
+        decide.type = "button";
+        decide.className = "subtle-button tribunal-corte-pauta-decide";
+        decide.textContent = "✅ Marcar como decidida pelo Presidente";
+        decide.addEventListener("click", () => {
+          const result = tribunalCorteMaiorPautaDecide(tribunalData.corteMaiorPauta, entry.id, "", new Date());
+          if (!result.ok) { showToast("Este item já foi decidido."); return; }
+          tribunalData.corteMaiorPauta = result.items;
+          saveTribunalData();
+          renderTribunal();
+          showToast("✅ Item da Corte Maior marcado como decidido. A regra da lei só muda pelo caminho próprio: proposta/votação ou canetada.", "success");
+        });
+        li.append(decide);
+      }
+      pauta.append(li);
+    }
+  }
+  const lawSelect = byId("tribunal-corte-pauta-law");
+  if (lawSelect) {
+    const current = lawSelect.value;
+    lawSelect.replaceChildren();
+    const none = document.createElement("option");
+    none.value = ""; none.textContent = "Nenhuma lei específica";
+    lawSelect.append(none);
+    for (const law of tribunalVisibleLaws(tribunalData.laws)) {
+      const option = document.createElement("option");
+      option.value = law.id;
+      option.textContent = `${tribunalLawNumberLabel(law.number)} — ${law.title}`;
+      lawSelect.append(option);
+    }
+    lawSelect.value = current;
+  }
+  const vetoes = byId("tribunal-corte-vetoes");
+  if (vetoes) {
+    vetoes.replaceChildren();
+    let any = false;
+    for (const law of tribunalVisibleLaws(tribunalData.laws)) {
+      for (const decree of (Array.isArray(law.presidentDecrees) ? law.presidentDecrees : []).filter((entry) => entry && entry.status === "valendo-sem-votacao")) {
+        any = true;
+        const box = document.createElement("div");
+        box.className = "tribunal-corte-veto-item";
+        const head = document.createElement("p");
+        head.className = "tribunal-law-decree";
+        head.textContent = `${tribunalLawNumberLabel(law.number)} — ${law.title} · ${tribunalDecreeStatusLine(decree, today)} Motivo do Presidente: "${decree.reason}"`;
+        box.append(head);
+        const vigor = tribunalDecreeVigorBadgeElement(decree);
+        if (vigor) box.append(vigor);
+        box.append(tribunalMalacaVetoForm(law, decree, today));
+        vetoes.append(box);
+      }
+    }
+    if (!any) {
+      const empty = document.createElement("p");
+      empty.className = "tribunal-corte-veto-empty";
+      empty.textContent = "Nenhuma canetada de ouro/prata valendo sem votação agora — nada para vetar. Quando houver, ela aparece aqui e na página da lei.";
+      vetoes.append(empty);
+    }
+  }
+}
+
 // Fase 52 — página do Presidente: quem ele é, o poder e o limite da
 // canetada, e as canetadas aguardando revisão da corte, com atalho
 // para votar na página Leis.
@@ -15923,6 +16613,7 @@ function renderTribunal() {
   renderTribunalAgenda(today);
   renderTribunalOverview(today);
   renderTribunalPresident();
+  try { renderTribunalCorteMaior(today); } catch (error) { console.error("Corte Maior não desenhou.", error); }
   renderTribunalMinistry();
   renderTribunalPrecedents();
   renderTribunalSentences(today);
@@ -15930,6 +16621,8 @@ function renderTribunal() {
   applyListPagination(byId("tribunal-sentences-list"), "tribunal-sentences", 3);
   applyListPagination(byId("tribunal-sentences-pending-list"), "tribunal-sentences-pending", 3);
   applyListPagination(byId("tribunal-precedents-list"), "tribunal-precedents", 5);
+  applyListPagination(byId("tribunal-corte-pauta"), "tribunal-corte-pauta", 5);
+  applyListPagination(byId("tribunal-corte-decisions"), "tribunal-corte-decisions", 5);
   applyListPagination(byId("tribunal-minister-votes-list"), "tribunal-minister-votes", 5);
   applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 5);
   applyListPagination(byId("tribunal-history-list"), "tribunal-cases-open", 3);
@@ -17751,6 +18444,52 @@ byId("tribunal-malaca-propose-toggle")?.addEventListener("click", () => {
   byId("tribunal-law-create-toggle").textContent = "Fechar criação de lei";
   byId("tribunal-law-status").textContent = "🏛️ Proposta da Ministra Malaca: preencha a lei — ela nasce como proposta e os 4 ministros votam.";
   form.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+// Fase 91 — registrar inconsistência na pauta da Corte Maior.
+byId("tribunal-corte-pauta-form")?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const lawId = byId("tribunal-corte-pauta-law").value;
+  const law = lawId ? tribunalVisibleLaws(tribunalData.laws).find((entry) => entry.id === lawId) : null;
+  const result = tribunalCorteMaiorPautaAdd(tribunalData.corteMaiorPauta, {
+    title: byId("tribunal-corte-pauta-title").value,
+    text: byId("tribunal-corte-pauta-text").value,
+    proposal: byId("tribunal-corte-pauta-proposal").value,
+    lawId,
+    lawLabel: law ? `${tribunalLawNumberLabel(law.number)} — ${law.title}` : ""
+  }, new Date());
+  if (!result.ok) { showToast("Escreva o título e a inconsistência encontrada."); return; }
+  tribunalData.corteMaiorPauta = result.items;
+  saveTribunalData();
+  byId("tribunal-corte-pauta-title").value = "";
+  byId("tribunal-corte-pauta-text").value = "";
+  byId("tribunal-corte-pauta-proposal").value = "";
+  renderTribunal();
+  showTribunalPage("corte");
+  showToast("🏛️ Inconsistência colocada na pauta da Corte Maior — esperando decisão do Presidente.", "success");
+});
+
+// Fase 91 — registrar decisão da Corte Maior (vale na hora).
+byId("tribunal-corte-decision-form")?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const lawId = byId("tribunal-corte-decision-law").value;
+  const law = lawId ? tribunalVisibleLaws(tribunalData.laws).find((entry) => entry.id === lawId) : null;
+  const result = tribunalCorteMaiorDecisionAdd(tribunalData.corteMaiorDecisions, {
+    title: byId("tribunal-corte-decision-title").value,
+    text: byId("tribunal-corte-decision-text").value,
+    reason: byId("tribunal-corte-decision-reason").value,
+    lawId,
+    lawLabel: law ? `${tribunalLawNumberLabel(law.number)} — ${law.title}` : ""
+  }, new Date());
+  if (!result.ok) { showToast("Escreva título, decisão e motivo."); return; }
+  tribunalData.corteMaiorDecisions = result.decisions;
+  saveTribunalData();
+  byId("tribunal-corte-decision-title").value = "";
+  byId("tribunal-corte-decision-text").value = "";
+  byId("tribunal-corte-decision-reason").value = "";
+  renderTribunal();
+  showTribunalPage("corte");
+  showToast("⚖️ Decisão da Corte Maior registrada e valendo na hora. Presidente pode recorrer ou vetar.", "success");
 });
 byId("tribunal-sync-now").addEventListener("click", () => tribunalSyncNow({ manual: true }));
 byId("tribunal-veredito-daily").addEventListener("click", () => {
