@@ -4935,7 +4935,7 @@ function tribunalCreateLaw(laws, input, today) {
   const stance = TRIBUNAL_LAW_STANCES.includes(safe.stance) ? safe.stance : "condicoes";
   const startDate = tribunalIsValidDate(safe.startDate) ? safe.startDate : "";
   const endDate = tribunalIsValidDate(safe.endDate) ? safe.endDate : "";
-  const articles = Array.isArray(safe.articles) ? safe.articles.filter((item) => typeof item === "string" && item.trim()).slice(0, 20).map((item, index) => ({ number: index + 1, text: item.trim().slice(0, 140) })) : [];
+  const articles = Array.isArray(safe.articles) ? safe.articles.filter((item) => typeof item === "string" && item.trim()).slice(0, 20).map((item, index) => ({ number: index + 1, text: item.trim().slice(0, 280) })) : [];
   const linkedLawIds = Array.isArray(safe.linkedLawIds) ? [...new Set(safe.linkedLawIds.filter((id) => typeof id === "string" && existing.some((item) => item && item.id === id)))] : [];
   // Cota de doses por mês: campo ajustável, nunca fixo no código.
   // Vazio (null) = zero até ele definir a quantidade.
@@ -5521,7 +5521,7 @@ function tribunalRequestLawChange(law, patch, now, reason, today) {
   if (typeof patch.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(patch.endDate)) cleanPatch.endDate = patch.endDate;
   if (typeof patch.title === "string" && patch.title.trim()) cleanPatch.title = patch.title.trim().slice(0, 80);
   if (Array.isArray(patch.articles)) {
-    const articles = patch.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 140) }));
+    const articles = patch.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 280) }));
     if (articles.length) cleanPatch.articles = articles;
   }
   if (patch.quotaDosesPerMonth === null || (Number.isSafeInteger(patch.quotaDosesPerMonth) && patch.quotaDosesPerMonth >= 0)) cleanPatch.quotaDosesPerMonth = patch.quotaDosesPerMonth;
@@ -5779,7 +5779,7 @@ function tribunalLawSnapshot(law) {
     descricao: typeof safe.descricao === "string" ? safe.descricao : "",
     validade: typeof safe.validade === "string" ? safe.validade : "",
     punicao: typeof safe.punicao === "string" ? safe.punicao : "",
-    articles: (Array.isArray(safe.articles) ? safe.articles : []).filter((entry) => entry && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 140) })),
+    articles: (Array.isArray(safe.articles) ? safe.articles : []).filter((entry) => entry && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 280) })),
     quotaDosesPerMonth: Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null,
     quotaRule: typeof safe.quotaRule === "string" ? safe.quotaRule.trim().slice(0, 280) : ""
   };
@@ -5789,7 +5789,7 @@ function tribunalPresidentCleanPatch(patch) {
   const cleanPatch = {};
   if (typeof safe.title === "string" && safe.title.trim()) cleanPatch.title = safe.title.trim().slice(0, 80);
   if (Array.isArray(safe.articles)) {
-    const articles = safe.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 140) }));
+    const articles = safe.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: entry.text.trim().slice(0, 280) }));
     if (articles.length) cleanPatch.articles = articles;
   }
   if (safe.quotaDosesPerMonth === null || (Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0)) cleanPatch.quotaDosesPerMonth = safe.quotaDosesPerMonth;
@@ -6207,6 +6207,50 @@ function tribunalCorteMaiorDecisionLaw(law, decision) {
     }
   }
   return { ...law, articles, text: articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280) };
+}
+
+// Fase 92 — lei proposta pela Malaca a pedido expresso do
+// Presidente em 19/12/2026 ("Quero que ela entre agora"), com
+// exceção dele à trava de criação (Fase 68) só para esta lei.
+// A regra geral da trava não muda: a proposta entra agora e
+// segue a votação normal dos 4 ministros (Rafael Dia 1, Leon
+// Dia 2, Helena Dia 3, Malaca 4º voto a qualquer hora — já
+// registrado aprovando, com versão escrita). Só vigora se a
+// maioria aprovar. Semeada uma vez na normalização (mesmo
+// padrão das Fases 89/91), sem duplicar e sem ressuscitar se
+// for rejeitada/extinta: o marcador
+// leiOuvirAmanhaRegistrada20261219 fica gravado nos dados.
+const TRIBUNAL_LEI_OUVIR_AMANHA_ID = "lei-ouvir-amanha-antes-de-agir-hoje-2026-12-19";
+const TRIBUNAL_LEI_OUVIR_AMANHA_TITLE = "Lei de ouvir amanhã antes de agir hoje";
+function tribunalLeiOuvirAmanhaProposal(number) {
+  const articles = [
+    { number: 1, text: "Diante de vontade forte, raiva, compra fora do plano, mensagem no impulso ou vontade de mudar uma regra na hora, nenhuma decisão é executada sem pausa." },
+    { number: 2, text: "Na pausa, o Presidente responde 3 perguntas, nem que seja por áudio: 1) Quem está pedindo isso agora? 2) Qual é a intenção dessa versão? 3) O que o Maviael de amanhã vai achar disso?" },
+    { number: 3, text: "A pausa é proporcional: coisa pequena, 10 minutos. Coisa grande ou que mexe com dinheiro, bebida ou outra pessoa, dorme uma noite." },
+    { number: 4, text: "O livre-arbítrio continua do Presidente. Se depois da pausa ele decidir fazer, faz sabendo a consequência. A lei não prende; garante que quem decide é ele inteiro, não só a versão daquele momento." }
+  ];
+  return {
+    id: TRIBUNAL_LEI_OUVIR_AMANHA_ID,
+    number: Number.isSafeInteger(number) && number >= 1 ? number : 4,
+    title: TRIBUNAL_LEI_OUVIR_AMANHA_TITLE,
+    text: articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280),
+    reason: "Proposta da Malaca a pedido do Presidente Maviael em 19/12/2026, com exceção dele à trava de criação só para esta lei.",
+    descricao: "as versões do Maviael agem em situações diferentes sem conversar uma com a outra, e depois vem a versão que se arrepende; esta lei traz a versão de amanhã para antes da decisão, encenando os próprios pensamentos (framing dele, não ficção).",
+    validade: "a partir da aprovação na votação, até revisão/extinção pelo processo do Tribunal",
+    punicao: "sem punição pesada; se quebrar, abre caso no Tribunal, ele conta o que aquela versão queria e repara o que der para reparar; o erro vira aprendizado registrado, não culpa.",
+    startDate: "2026-12-19", endDate: "2027-12-19", status: "proposta",
+    pendingChange: null, articles, linkedLawIds: [], stance: "condicoes",
+    quotaDosesPerMonth: null, quotaRule: "", emManutencao: false,
+    bebidaControladaVideo: false, riskVideoWatchHistory: [], niveisEmbriaguez: false,
+    proposedBy: "Malaca — Ministra do Presidente/Presidente da Corte Maior",
+    approval: {
+      proposedAt: "2026-12-19T13:37:00.000Z",
+      votes: { malaca: { decision: "aprovado", reason: "Pausa proporcional protege o livre-arbítrio e traz a versão que se arrepende para antes da ação, sem punição pesada. Aprovo.", date: "2026-12-19" } },
+      effectiveDate: ""
+    },
+    powers: null, reviewRequests: [], presidentDecrees: [], extinctionRequests: [],
+    history: [{ kind: "", requestedAt: "2026-12-19T13:37:00.000Z", requestedBy: "Presidente Maviael", reason: "Ordem do Presidente em 19/12/2026: \"Quero que ela entre agora\". Exceção à trava de criação só para esta lei; votação normal dos 4 ministros.", appliedAt: "", patch: {}, votes: {}, effectiveDate: "", outcome: "", decidedAt: "" }]
+  };
 }
 
 // A revisão da corte: os 3 poderes votam manter ou derrubar a
@@ -8146,7 +8190,7 @@ function tribunalVereditoApplyEnding(veredito, ending, options) {
 function initialTribunalData() {
   // Fase 26 — o Veredito nasce zerado, com o objeto literal aqui
   // dentro, para o estado novo não depender de outra função.
-  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], lawyerConsultations: [], votingExceptions: [], corteMaiorPauta: [], corteMaiorDecisions: [], veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
+  return { version: 1, causesVersion: 1, updatedAt: null, laws: tribunalDefaultLaws(), cases: [], breaches: [], hearings: [], diary: [], accusations: [], lawDrafts: [], malacaStories: [], lawyerConsultations: [], votingExceptions: [], corteMaiorPauta: [], corteMaiorDecisions: [], leiOuvirAmanhaRegistrada20261219: false, veredito: { xp: 0, coins: 0, streak: 0, lastDailyDate: "", casesPlayed: 0, totalVictories: 0, partialVictories: 0, defeats: 0, stars: 0 } };
 }
 function normalizeTribunalData(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return initialTribunalData();
@@ -8179,7 +8223,7 @@ function normalizeTribunalData(value) {
     // Lei antiga não tem esses campos: vira 1 artigo com o texto da
     // lei, sem ligação, e os poderes ficam null (criada antes dos 3
     // poderes — vale como está, sem bloquear nada).
-    articles: Array.isArray(item.articles) && item.articles.length ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [{ number: 1, text: cleanText(item.text, 140) || "Lei" }],
+    articles: Array.isArray(item.articles) && item.articles.length ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 280) })) : [{ number: 1, text: cleanText(item.text, 280) || "Lei" }],
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id && id !== item.id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : (item.id === TRIBUNAL_ALCOHOL_LAW_ID ? "negado" : "condicoes"),
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
@@ -8425,7 +8469,7 @@ function normalizeTribunalData(value) {
     return {
       title: cleanText(safe.title, 80), text: cleanText(safe.text, 280),
       descricao: cleanText(safe.descricao, 280), validade: cleanText(safe.validade, 140), punicao: cleanText(safe.punicao, 280),
-      articles: Array.isArray(safe.articles) ? safe.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [],
+      articles: Array.isArray(safe.articles) ? safe.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 280) })) : [],
       quotaDosesPerMonth: Number.isSafeInteger(safe.quotaDosesPerMonth) && safe.quotaDosesPerMonth >= 0 ? safe.quotaDosesPerMonth : null,
       quotaRule: cleanText(safe.quotaRule, 280)
     };
@@ -8562,7 +8606,7 @@ function normalizeTribunalData(value) {
     descricao: cleanText(item.descricao, 280), validade: cleanText(item.validade, 140), punicao: cleanText(item.punicao, 280),
     emManutencao: item.emManutencao === true,
     startDate: isDate(item.startDate) ? item.startDate : "", endDate: isDate(item.endDate) ? item.endDate : "",
-    articles: Array.isArray(item.articles) ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 140) })) : [],
+    articles: Array.isArray(item.articles) ? item.articles.filter((entry) => entry && typeof entry === "object" && typeof entry.text === "string" && entry.text.trim()).slice(0, 20).map((entry, index) => ({ number: Number.isSafeInteger(entry.number) && entry.number >= 1 ? entry.number : index + 1, text: cleanText(entry.text, 280) })) : [],
     linkedLawIds: Array.isArray(item.linkedLawIds) ? [...new Set(item.linkedLawIds.filter((id) => typeof id === "string" && id))].map((id) => id.slice(0, 80)) : [],
     stance: TRIBUNAL_LAW_STANCES.includes(item.stance) ? item.stance : "condicoes",
     quotaDosesPerMonth: Number.isSafeInteger(item.quotaDosesPerMonth) && item.quotaDosesPerMonth >= 0 ? item.quotaDosesPerMonth : null,
@@ -8733,7 +8777,7 @@ function normalizeTribunalData(value) {
     reason: cleanText(item.reason, 600),
     lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
     lawLabel: cleanText(item.lawLabel, 120),
-    articleTexts: Array.isArray(item.articleTexts) ? item.articleTexts.filter((text) => typeof text === "string" && text.trim()).slice(0, 5).map((text) => text.trim().slice(0, 140)) : [],
+    articleTexts: Array.isArray(item.articleTexts) ? item.articleTexts.filter((text) => typeof text === "string" && text.trim()).slice(0, 5).map((text) => text.trim().slice(0, 280)) : [],
     status: ["valendo", "em-recurso", "mantida", "derrubada-veto-presidente", "derrubada-votacao"].includes(item.status) ? item.status : "valendo",
     createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "",
     decidedBy: cleanText(item.decidedBy, 80) || "Malaca — Presidente da Corte Maior",
@@ -8779,7 +8823,49 @@ function normalizeTribunalData(value) {
     }
     law.text = law.articles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280);
   }
-  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, lawyerConsultations: cleanLawyerConsultations, votingExceptions: cleanVotingExceptions, corteMaiorPauta: cleanCorteMaiorPauta, corteMaiorDecisions: cleanCorteMaiorDecisions, veredito: cleanVeredito };
+
+  // Fase 92 — proposta da Malaca registrada a pedido do
+  // Presidente em 19/12/2026, com exceção dele à trava de
+  // criação só para esta lei (a regra geral da Fase 68 não
+  // muda). Entra como proposta em votação dos 4 ministros,
+  // com o 4º voto da Malaca já registrado aprovando. Semeada
+  // uma vez, escrita aqui dentro para a normalização continuar
+  // autossuficiente; o marcador gravado nos dados impede
+  // duplicar ou ressuscitar a proposta depois da decisão.
+  const leiOuvirAmanhaJaRegistrada = value.leiOuvirAmanhaRegistrada20261219 === true
+    || cleanLaws.some((law) => law.id === "lei-ouvir-amanha-antes-de-agir-hoje-2026-12-19" || law.title === "Lei de ouvir amanhã antes de agir hoje")
+    || cleanLawDrafts.some((draft) => draft.title === "Lei de ouvir amanhã antes de agir hoje");
+  if (!leiOuvirAmanhaJaRegistrada && cleanLaws.some((law) => law.id === TRIBUNAL_ALCOHOL_LAW_ID && law.status === "ativa")) {
+    const leiOuvirAmanhaArticles = [
+      { number: 1, text: "Diante de vontade forte, raiva, compra fora do plano, mensagem no impulso ou vontade de mudar uma regra na hora, nenhuma decisão é executada sem pausa." },
+      { number: 2, text: "Na pausa, o Presidente responde 3 perguntas, nem que seja por áudio: 1) Quem está pedindo isso agora? 2) Qual é a intenção dessa versão? 3) O que o Maviael de amanhã vai achar disso?" },
+      { number: 3, text: "A pausa é proporcional: coisa pequena, 10 minutos. Coisa grande ou que mexe com dinheiro, bebida ou outra pessoa, dorme uma noite." },
+      { number: 4, text: "O livre-arbítrio continua do Presidente. Se depois da pausa ele decidir fazer, faz sabendo a consequência. A lei não prende; garante que quem decide é ele inteiro, não só a versão daquele momento." }
+    ];
+    cleanLaws.push({
+      id: "lei-ouvir-amanha-antes-de-agir-hoje-2026-12-19",
+      number: cleanLaws.reduce((max, law) => Math.max(max, Number.isSafeInteger(law.number) ? law.number : 0), 0) + 1,
+      title: "Lei de ouvir amanhã antes de agir hoje",
+      text: leiOuvirAmanhaArticles.map((article) => `Art. ${article.number}º — ${article.text}`).join(" ").slice(0, 280),
+      reason: "Proposta da Malaca a pedido do Presidente Maviael em 19/12/2026, com exceção dele à trava de criação só para esta lei.",
+      descricao: "as versões do Maviael agem em situações diferentes sem conversar uma com a outra, e depois vem a versão que se arrepende; esta lei traz a versão de amanhã para antes da decisão, encenando os próprios pensamentos (framing dele, não ficção).",
+      validade: "a partir da aprovação na votação, até revisão/extinção pelo processo do Tribunal",
+      punicao: "sem punição pesada; se quebrar, abre caso no Tribunal, ele conta o que aquela versão queria e repara o que der para reparar; o erro vira aprendizado registrado, não culpa.",
+      startDate: "2026-12-19", endDate: "2027-12-19", status: "proposta",
+      pendingChange: null, articles: leiOuvirAmanhaArticles, linkedLawIds: [], stance: "condicoes",
+      quotaDosesPerMonth: null, quotaRule: "", cotaCervejaVinho20261219: false, emManutencao: false,
+      bebidaControladaVideo: false, riskVideoWatchHistory: [], niveisEmbriaguez: false,
+      proposedBy: "Malaca — Ministra do Presidente/Presidente da Corte Maior",
+      approval: {
+        proposedAt: "2026-12-19T13:37:00.000Z",
+        votes: { malaca: { decision: "aprovado", reason: "Pausa proporcional protege o livre-arbítrio e traz a versão que se arrepende para antes da ação, sem punição pesada. Aprovo.", date: "2026-12-19" } },
+        effectiveDate: ""
+      },
+      powers: null, reviewRequests: [], presidentDecrees: [], extinctionRequests: [],
+      history: [{ kind: "", requestedAt: "2026-12-19T13:37:00.000Z", requestedBy: "Presidente Maviael", reason: "Ordem do Presidente em 19/12/2026: \"Quero que ela entre agora\". Exceção à trava de criação só para esta lei; votação normal dos 4 ministros.", appliedAt: "", patch: {}, votes: {}, effectiveDate: "", outcome: "", decidedAt: "" }]
+    });
+  }
+  return { version: 1, causesVersion: Number.isSafeInteger(value.causesVersion) && value.causesVersion > 0 ? value.causesVersion : 1, updatedAt: rawUpdatedAt || (hasLegacyContent ? new Date().toISOString() : null), laws: cleanLaws.length ? cleanLaws : tribunalDefaultLaws(), cases: cleanCases, breaches: cleanBreaches, hearings: cleanHearings, diary: cleanDiary, accusations: cleanAccusations, lawDrafts: cleanLawDrafts, malacaStories: cleanMalacaStories, lawyerConsultations: cleanLawyerConsultations, votingExceptions: cleanVotingExceptions, corteMaiorPauta: cleanCorteMaiorPauta, corteMaiorDecisions: cleanCorteMaiorDecisions, leiOuvirAmanhaRegistrada20261219: leiOuvirAmanhaJaRegistrada || cleanLaws.some((law) => law.id === "lei-ouvir-amanha-antes-de-agir-hoje-2026-12-19"), veredito: cleanVeredito };
 }
 function loadTribunalData() {
   try {
@@ -14227,7 +14313,7 @@ function tribunalPresidentDecreeForm(law, today) {
     const articleInput = document.createElement("input");
     articleInput.className = "tribunal-law-article";
     articleInput.type = "text";
-    articleInput.maxLength = 140;
+    articleInput.maxLength = 280;
     articleInput.placeholder = `Art. ${article.number}º — escreva a regra deste artigo.`;
     articleInput.value = article.text;
     articleInputs.push(articleInput);
@@ -14242,7 +14328,7 @@ function tribunalPresidentDecreeForm(law, today) {
     const articleInput = document.createElement("input");
     articleInput.className = "tribunal-law-article";
     articleInput.type = "text";
-    articleInput.maxLength = 140;
+    articleInput.maxLength = 280;
     articleInput.placeholder = `Art. ${articleInputs.length + 1}º — escreva a regra deste artigo.`;
     articleInputs.push(articleInput);
     articlesBox.append(articleInput);
@@ -16342,7 +16428,7 @@ function renderTribunal() {
         const articleInput = document.createElement("input");
         articleInput.className = "tribunal-law-article";
         articleInput.type = "text";
-        articleInput.maxLength = 140;
+        articleInput.maxLength = 280;
         articleInput.placeholder = `Art. ${article.number}º — escreva a regra deste artigo.`;
         articleInput.value = article.text;
         editArticleInputs.push(articleInput);
@@ -16357,7 +16443,7 @@ function renderTribunal() {
         const articleInput = document.createElement("input");
         articleInput.className = "tribunal-law-article";
         articleInput.type = "text";
-        articleInput.maxLength = 140;
+        articleInput.maxLength = 280;
         articleInput.placeholder = `Art. ${editArticleInputs.length + 1}º — escreva a regra deste artigo.`;
         editArticleInputs.push(articleInput);
         editArticlesBox.append(articleInput);
@@ -17145,7 +17231,7 @@ function tribunalFillLawForm(draft) {
     const input = document.createElement("input");
     input.className = "tribunal-law-article";
     input.type = "text";
-    input.maxLength = 140;
+    input.maxLength = 280;
     input.placeholder = `Art. ${articlesBox.children.length + 1}º — escreva a regra deste artigo.`;
     input.value = typeof article.text === "string" ? article.text : "";
     articlesBox.append(input);
@@ -18424,7 +18510,7 @@ byId("tribunal-law-add-article").addEventListener("click", () => {
   const input = document.createElement("input");
   input.className = "tribunal-law-article";
   input.type = "text";
-  input.maxLength = 140;
+  input.maxLength = 280;
   input.placeholder = `Art. ${articlesBox.children.length + 1}º — escreva a regra deste artigo.`;
   articlesBox.append(input);
   input.focus();

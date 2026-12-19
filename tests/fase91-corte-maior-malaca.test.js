@@ -37,6 +37,7 @@ const t = new Function(
   extractConst(app, "TRIBUNAL_LAW_STANCES") + ";" +
   extractConst(app, "TRIBUNAL_CORTE_MAIOR_HIERARCHY") + ";" +
   extractConst(app, "TRIBUNAL_CORTE_MAIOR_BRECHA_LEI_001_ID") + ";" +
+  (app.match(/const TRIBUNAL_VOTING_KIND_LABELS = \{[\s\S]*?\n\};/)?.[0] || "") + ";" +
   (app.match(/const TRIBUNAL_DECREE_CATEGORIES = \{[\s\S]*?\n\};/)?.[0] || "") + ";" +
   extractConst(app, "TRIBUNAL_CORTE_MAIOR_DECISAO_LEI_001_ID") + ";" +
   extractConst(app, "TRIBUNAL_CORTE_MAIOR_DECISAO_LEI_001_ARTICLES") + ";" +
@@ -246,6 +247,6 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
     expect(app).toContain("renderTribunalCorteMaior(today)");
     expect(app).toContain("tribunalMalacaVetoForm(law, decree, today)");
     expect(app).toContain('"corte"');
-    expect(sw).toContain("meus-estudos-v73");
+    expect(sw).toContain("meus-estudos-v74");
   });
 });
