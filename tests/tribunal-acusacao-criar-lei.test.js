@@ -579,12 +579,12 @@ describe("Fase 30 — corrigir a lei: trava e 3 poderes em 3 dias (a regra das 2
     // O texto antigo vira o Art. 1º e a Fase 43 acrescenta os artigos
     // dos níveis de embriaguez (backfill), sem perder nada.
     expect(law.articles[0]).toEqual({ number: 1, text: "Nenhuma bebida alcoólica de nenhum tipo, nem para degustar, por 1 ano." });
-    expect(law.articles).toHaveLength(7);
+    expect(law.articles).toHaveLength(9); // + cota cerveja/vinho (Fase 89)
     expect(law.articles[3].text).toContain("Nível 3");
     expect(law.emManutencao).toBe(true);
     expect(law.linkedLawIds).toEqual([]);
     expect(law.stance).toBe("negado");
-    expect(law.quotaDosesPerMonth).toBeNull();
+    expect(law.quotaDosesPerMonth).toBe(5); // cota definida na lei (Fase 89)
     expect(law.powers).toBeNull();
   });
 

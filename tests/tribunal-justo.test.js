@@ -488,7 +488,7 @@ describe("dados da Fase 15 viajam na mesma chave (Fase 15)", () => {
     });
     expect(data.laws[0].pendingChange.reason).toBe("Quero testar.");
     expect(data.laws[0].pendingChange.votes).toEqual({});
-    expect(data.laws[0].history).toHaveLength(1);
+    expect(data.laws[0].history).toHaveLength(2); // + esclarecimento da cota (Fase 89)
     expect(data.laws[0].history[0].reason).toBe("Primeira mudança.");
   });
 

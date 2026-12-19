@@ -153,6 +153,6 @@ describe("Fase 51 — ligação no Atualizar tudo e no login", () => {
   });
 
   it("cache atualizado para o iPhone baixar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v70");
+    expect(sw).toContain("meus-estudos-v71");
   });
 });

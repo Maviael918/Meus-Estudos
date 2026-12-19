@@ -83,7 +83,7 @@ describe("Fase 43 — ícones 3D retirados do Tribunal", () => {
     expect(existsSync(new URL("../three.min.js", import.meta.url))).toBe(false);
     expect(sw).not.toContain("tribunal-icons-3d");
     expect(sw).not.toContain("three.min.js");
-    expect(sw).toContain("meus-estudos-v70");
+    expect(sw).toContain("meus-estudos-v71");
   });
 
   it("página Início fica com sincronização e resumo, sem cena", () => {
@@ -112,18 +112,18 @@ describe("Fase 43 — níveis de embriaguez na lei do álcool", () => {
     delete antiga.emManutencao;
     const data = tribunal.normalizeTribunalData({ laws: [antiga], cases: [] });
     const law = data.laws[0];
-    expect(law.articles).toHaveLength(12);
+    expect(law.articles).toHaveLength(14); // + cota cerveja/vinho (Fase 89)
     expect(law.articles[9].number).toBe(10);
     expect(law.articles[11].text).toContain("Nível 3");
     // Normalizar de novo não duplica os artigos.
     const again = tribunal.normalizeTribunalData(data);
-    expect(again.laws[0].articles).toHaveLength(12);
+    expect(again.laws[0].articles).toHaveLength(14); // + cota cerveja/vinho (Fase 89)
   });
 
   it("se ele apagar os artigos dos níveis, o backfill não volta", () => {
     const editada = { ...leiSeca(), articles: leiSeca().articles.slice(0, 9), niveisEmbriaguez: true };
     const data = tribunal.normalizeTribunalData({ laws: [editada], cases: [] });
-    expect(data.laws[0].articles).toHaveLength(9);
+    expect(data.laws[0].articles).toHaveLength(11); // + cota cerveja/vinho (Fase 89)
   });
 
   it("rótulos dos níveis e gravidade de cada um", () => {
