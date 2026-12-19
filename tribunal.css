@@ -750,6 +750,17 @@
   font-weight: 700;
   line-height: 1.55;
 }
+/* Fase 87 — botão grande da cota logo abaixo da linha da cota. */
+.tribunal-law-quota-define {
+  display: block;
+  width: 100%;
+  min-height: 56px;
+  margin-top: 10px;
+  font-size: 17px;
+  font-weight: 800;
+  border: 2px solid #c9a227;
+}
+
 .tribunal-president-toggle,
 .tribunal-president-save,
 .tribunal-president-go-vote {

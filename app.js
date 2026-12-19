@@ -15093,6 +15093,42 @@ function renderTribunal() {
     quotaLine.className = "tribunal-law-quota";
     quotaLine.textContent = Number.isSafeInteger(law.quotaDosesPerMonth) ? `Cota: ${law.quotaDosesPerMonth} ${law.quotaDosesPerMonth === 1 ? "dose" : "doses"} por mês.` : "Cota: não definida — vale zero até você ajustar na canetada, em Ações.";
     lawSectionWhat.append(quotaLine);
+    // Fase 87 — relato dele (2026-12-19): falaram da cota vazia, mas
+    // ele não via opção nenhuma para colocar a cota. A opção existia
+    // escondida dentro do formulário da canetada, em Ações, depois
+    // de título e artigos. Agora há botão grande logo abaixo da
+    // linha da cota, abrindo a canetada já no campo da cota. O valor
+    // continua sendo decisão dele — nada é preenchido sozinho. Se há
+    // canetada de ouro/prata valendo aguardando recurso, uma nova
+    // canetada é recusada pela regra atual: o aviso diz isso na tela,
+    // em vez de ele só descobrir ao tentar salvar.
+    if (law.status === "ativa") {
+      const quotaButton = document.createElement("button");
+      quotaButton.className = "subtle-button tribunal-law-quota-define";
+      quotaButton.type = "button";
+      quotaButton.textContent = Number.isSafeInteger(law.quotaDosesPerMonth) ? "🎯 Ajustar cota da lei" : "🎯 Definir cota da lei";
+      quotaButton.addEventListener("click", () => {
+        const toggle = document.querySelector(".tribunal-president-toggle");
+        const quotaInput = document.querySelector(".tribunal-president-quota");
+        if (!toggle || !quotaInput) {
+          showToast("A canetada está esperando outra votação nesta lei terminar.");
+          return;
+        }
+        const box = quotaInput.closest("form");
+        if (box && box.classList.contains("hidden")) toggle.click();
+        quotaInput.scrollIntoView({ behavior: "smooth", block: "center" });
+        quotaInput.focus();
+      });
+      lawSectionWhat.append(quotaButton);
+      const waitingQuotaDecree = tribunalPresidentDecreeWaitingAppeal(law);
+      if (waitingQuotaDecree) {
+        const quotaBlockNote = document.createElement("p");
+        quotaBlockNote.className = "tribunal-report-note tribunal-law-quota-blocked";
+        const appealDate = tribunalDecreeAppealDate(waitingQuotaDecree);
+        quotaBlockNote.textContent = `⚠️ Atenção, Presidente: com canetada de ouro valendo, a regra atual recusa uma nova canetada até o prazo de recurso${appealDate ? ` (${tribunalFormatDate(appealDate)})` : ""}. Preencher a cota vazia antes disso precisa da sua decisão de abrir exceção — a cota não é preenchida sozinha.`;
+        lawSectionWhat.append(quotaBlockNote);
+      }
+    }
     // Fase 41 — resumo da lei na lista: validade e punição de relance
     // (a descrição completa fica no modal "Ver descrição").
     const validadeText = typeof law.validade === "string" ? law.validade.trim() : "";
