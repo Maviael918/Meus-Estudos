@@ -14,7 +14,7 @@ const shell = [...shellBlock.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 
 describe("Fase 70 — cache offline completo", () => {
   it("cache sobe para v52", () => {
-    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v74"');
+    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v75"');
   });
 
   it("inclui os 3 estilos que faltavam (jornada, Saúde, Tribunal)", () => {

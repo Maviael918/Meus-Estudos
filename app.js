@@ -2113,10 +2113,49 @@ function setupAppInstallation() {
   });
 }
 
+// Fase 93 — aviso de versão nova: quando uma atualização do sistema
+// chega com a tela aberta (o iPhone guardava a versão antiga e ele
+// tinha que fechar a aba), aparece uma faixa com botão grande para
+// atualizar. Nunca recarrega sozinho: não interrompe questão nem
+// escrita em andamento — quem decide a hora é o Maviael.
+let appUpdateBannerWired = false;
+function showAppUpdateBanner() {
+  const banner = document.getElementById("app-update-banner");
+  if (!banner) return;
+  if (!appUpdateBannerWired) {
+    appUpdateBannerWired = true;
+    document.getElementById("app-update-reload")?.addEventListener("click", () => window.location.reload());
+    document.getElementById("app-update-dismiss")?.addEventListener("click", () => banner.classList.add("hidden"));
+  }
+  banner.classList.remove("hidden");
+}
+
 async function registerAppServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
+  // Só avisa se já havia uma versão controlando a tela: na primeira
+  // instalação não é "versão nova", é o sistema chegando pela 1ª vez.
+  const hadController = Boolean(navigator.serviceWorker.controller);
   try {
-    await navigator.serviceWorker.register("./service-worker.js");
+    const registration = await navigator.serviceWorker.register("./service-worker.js");
+    if (!hadController) return;
+    if (registration.waiting) showAppUpdateBanner();
+    registration.addEventListener("updatefound", () => {
+      const installing = registration.installing;
+      if (!installing) return;
+      installing.addEventListener("statechange", () => {
+        if (installing.state === "installed") showAppUpdateBanner();
+      });
+    });
+    navigator.serviceWorker.addEventListener("controllerchange", showAppUpdateBanner);
+    // Com a tela aberta por horas, procura versão nova ao voltar para
+    // o app (no máximo a cada 15 minutos, para não gastar rede à toa).
+    let lastUpdateCheck = Date.now();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastUpdateCheck < 15 * 60 * 1000) return;
+      lastUpdateCheck = Date.now();
+      registration.update().catch(() => {});
+    });
   } catch (error) {
     console.warn("Não foi possível registrar o service worker do app.", error);
   }
