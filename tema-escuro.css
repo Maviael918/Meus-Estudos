@@ -1895,3 +1895,23 @@ a {
   background: var(--tema-ouro);
   color: #14213d;
 }
+
+/* Fase 94 — calculadora "Etanol ou gasolina?" no tema navy/dourado. */
+.car-fuel-choice {
+  border-color: var(--tema-ouro);
+  background: rgb(212 175 55 / 10%);
+}
+.car-fuel-choice h3 { color: var(--tema-ouro-claro); }
+.car-fuel-choice-grid input {
+  border-color: var(--tema-ouro);
+  background: rgb(10 18 38 / 65%);
+  color: var(--tema-texto);
+}
+.car-fuel-choice-result {
+  background: rgb(10 18 38 / 65%);
+  color: var(--tema-texto);
+}
+.car-fuel-choice-result.is-etanol { background: rgb(46 160 67 / 25%); }
+.car-fuel-choice-result.is-gasolina { background: rgb(56 120 246 / 25%); }
+.car-fuel-choice-result.is-empate,
+.car-fuel-choice-result.is-warn { background: rgb(212 175 55 / 22%); }
