@@ -858,3 +858,49 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
 .app-update-text{font:800 16px Nunito,sans-serif}
 .app-update-reload{min-height:52px;padding:10px 18px;border:0;border-radius:10px;background:#d4af37;color:#10233f;font:900 16px Nunito,sans-serif;cursor:pointer}
 .app-update-dismiss{min-height:52px;padding:10px 14px;border:1px solid #ffffff66;border-radius:10px;background:transparent;color:#fff;font:700 15px Nunito,sans-serif;cursor:pointer}
+
+/* Fase 94 — calculadora "Etanol ou gasolina?" no Meu Carro: campos e
+   botão grandes para o dedo no iPhone, resultado em fonte grande. */
+.car-fuel-choice {
+  margin-bottom: 12px;
+  padding: 16px;
+  border: 2px solid #d9b55d;
+  border-radius: 14px;
+  background: #fff8e6;
+}
+.car-fuel-choice h3 { margin: 4px 0 6px; font: 800 22px Nunito, sans-serif; }
+.car-fuel-choice-copy { margin: 0 0 12px; font-size: 15px; line-height: 1.45; }
+.car-fuel-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.car-fuel-choice-grid label { display: grid; gap: 6px; font-weight: 800; font-size: 16px; }
+.car-fuel-choice-grid input {
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 2px solid #d9b55d;
+  border-radius: 12px;
+  font-size: 20px;
+  font-weight: 800;
+  width: 100%;
+  box-sizing: border-box;
+}
+.car-fuel-choice-button { width: 100%; min-height: 56px; font-size: 18px; }
+.car-fuel-choice-result {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.45;
+  background: #ffffff;
+}
+.car-fuel-choice-result.is-etanol { background: #e6f7e9; }
+.car-fuel-choice-result.is-gasolina { background: #e8f0fe; }
+.car-fuel-choice-result.is-empate,
+.car-fuel-choice-result.is-warn { background: #fff3cd; }
+@media (max-width: 560px) {
+  .car-fuel-choice-grid { grid-template-columns: 1fr; }
+}

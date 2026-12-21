@@ -12776,6 +12776,68 @@ function saveCarMaintenanceDone() {
   playFeedbackSound("tap");
 }
 
+// Fase 94 — calculadora "Etanol ou gasolina?" (manutenção diária
+// 2026-12-21, a partir dos preços que ele passou no posto em
+// 2026-12-20: etanol R$ 4,89 x gasolina R$ 6,69). Regra dos 70%: o
+// etanol rende cerca de 30% menos por litro, então só compensa se o
+// litro dele custar até 70% do litro da gasolina. É só conta na tela:
+// nada é salvo, nenhum registro/cota/Finanças muda. Preço de posto
+// pode ter 3 casas (ex.: 4,899), por isso o valor interno é em
+// milésimos de real.
+function parseCarFuelPriceMilli(value) {
+  if (typeof value !== "string") return null;
+  let text = value.trim().replace(/^R\$\s*/i, "").replace(/\s+/g, "");
+  if (!text) return null;
+  if (text.includes(",")) {
+    text = text.replace(/\./g, "").replace(",", ".");
+  }
+  if (!/^\d+(\.\d{1,3})?$/.test(text)) return null;
+  const [reais, milesimos = ""] = text.split(".");
+  const priceMilli = Number(reais) * 1000 + Number(milesimos.padEnd(3, "0"));
+  if (!Number.isSafeInteger(priceMilli) || priceMilli < 1) return null;
+  return priceMilli;
+}
+
+function formatCarFuelPriceMilli(priceMilli) {
+  const reais = Math.floor(priceMilli / 1000);
+  const centavos = Math.round((priceMilli % 1000) / 10);
+  const centavosAjustados = centavos === 100 ? 0 : centavos;
+  const reaisAjustados = centavos === 100 ? reais + 1 : reais;
+  return `R$ ${reaisAjustados},${String(centavosAjustados).padStart(2, "0")}`;
+}
+
+function carFuelChoice(etanolMilli, gasolinaMilli) {
+  if (!Number.isSafeInteger(etanolMilli) || etanolMilli < 1) return null;
+  if (!Number.isSafeInteger(gasolinaMilli) || gasolinaMilli < 1) return null;
+  const limiteEtanolMilli = Math.floor(gasolinaMilli * 70 / 100);
+  const percentual = Math.round(etanolMilli * 100 / gasolinaMilli);
+  const vencedor = etanolMilli < limiteEtanolMilli ? "etanol"
+    : etanolMilli > limiteEtanolMilli ? "gasolina" : "empate";
+  return { vencedor, percentual, limiteEtanolMilli };
+}
+
+function renderCarFuelChoice() {
+  const result = byId("car-fuel-choice-result");
+  if (!result) return;
+  const etanolMilli = parseCarFuelPriceMilli(byId("car-fuel-choice-etanol").value);
+  const gasolinaMilli = parseCarFuelPriceMilli(byId("car-fuel-choice-gasolina").value);
+  const escolha = carFuelChoice(etanolMilli, gasolinaMilli);
+  if (!escolha) {
+    result.textContent = "Informe os dois preços do litro. Ex.: etanol 4,89 e gasolina 6,69.";
+    result.className = "car-fuel-choice-result is-warn";
+    return;
+  }
+  const limite = formatCarFuelPriceMilli(escolha.limiteEtanolMilli);
+  if (escolha.vencedor === "etanol") {
+    result.textContent = `✅ Compensa o ETANOL: ele está a ${escolha.percentual}% do preço da gasolina (abaixo dos 70%). O etanol compensaria até ${limite} o litro.`;
+  } else if (escolha.vencedor === "gasolina") {
+    result.textContent = `✅ Compensa a GASOLINA: o etanol está a ${escolha.percentual}% do preço dela (acima dos 70%). O etanol só compensaria se estivesse até ${limite} o litro.`;
+  } else {
+    result.textContent = `⚖️ Empate: o etanol está exatamente nos 70% (${limite} o litro). Nesse caso a gasolina rende mais por tanque.`;
+  }
+  result.className = `car-fuel-choice-result is-${escolha.vencedor}`;
+}
+
 // Fase 45 — botão rápido "⛽ Adicionar gasolina" no Meu Carro. Um toque
 // no botão, um toque no valor fixo (R$ 40, R$ 50 ou R$ 100) ou o valor
 // digitado, e Salvar. Nada de litros/km/posto: o registro do carro não
@@ -18273,6 +18335,11 @@ byId("car-fuel-amount").addEventListener("keydown", (event) => {
   if (event.key === "Enter") { event.preventDefault(); void saveCarFuelFromModal(); }
 });
 byId("car-fuel-confirm").addEventListener("click", () => { void saveCarFuelFromModal(); });
+// Fase 94 — calculadora Etanol ou gasolina: botão grande e também
+// recalcula ao digitar, para ele conferir direto no posto.
+byId("car-fuel-choice-calculate").addEventListener("click", renderCarFuelChoice);
+byId("car-fuel-choice-etanol").addEventListener("input", renderCarFuelChoice);
+byId("car-fuel-choice-gasolina").addEventListener("input", renderCarFuelChoice);
 byId("car-budget-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const fuelRaw = byId("car-budget-amount").value.trim();
