@@ -904,3 +904,40 @@ cima de tudo (inclusive do modal de selo), sem bloquear toques. */
 @media (max-width: 560px) {
   .car-fuel-choice-grid { grid-template-columns: 1fr; }
 }
+
+/* Fase 95 — sem zoom do iPhone ao digitar: o Safari amplia a tela
+   sozinho quando o campo tem fonte menor que 16px, e ele se perdia
+   na página. Todos os campos de digitar/escolher ficam com pelo
+   menos 16px; os campos que já eram grandes (17/20px) não mudam,
+   porque as regras deles são mais específicas que esta base. */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+.auth-input,
+.personal-finance-form input,
+.personal-finance-form select,
+.finance-month-filter input,
+.finance-settings-card input,
+.finance-settings-card select,
+.finance-route-view input,
+.finance-route-view select,
+.finance-reminder-controls select,
+.car-form input,
+.car-form select,
+.study-subject-select,
+.tribunal-appeal-box textarea,
+.tribunal-appeal-box select,
+.tribunal-report-box select,
+.tribunal-report-box input,
+.tribunal-law-articles-box input,
+.tribunal-veredito-pick select,
+.bemestar-form input,
+.bemestar-form select,
+.bemestar-form textarea,
+.notification-rule-dialog input,
+.notification-rule-dialog select,
+.notification-rule-dialog textarea {
+  font-size: 16px;
+}
