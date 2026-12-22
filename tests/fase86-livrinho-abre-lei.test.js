@@ -50,6 +50,6 @@ describe("Fase 86 — abrir a lei no livrinho nunca quebra a tela", () => {
   });
 
   it("cache atualizado para v68", () => {
-    expect(sw).toContain("meus-estudos-v76");
+    expect(sw).toContain("meus-estudos-v77");
   });
 });

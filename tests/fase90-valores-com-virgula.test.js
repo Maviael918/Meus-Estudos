@@ -80,6 +80,6 @@ describe("Fase 90 — campos da tela em texto com teclado decimal", () => {
   });
 
   it("cache sobe para v72", () => {
-    expect(sw).toContain("meus-estudos-v76");
+    expect(sw).toContain("meus-estudos-v77");
   });
 });
