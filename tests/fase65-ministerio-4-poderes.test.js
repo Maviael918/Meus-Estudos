@@ -56,7 +56,7 @@ const proposal = (extra = {}) => t.tribunalCreateLaw([], {
 describe("Fase 65 — Ministério dos 4 Poderes", () => {
   it("ministério aparece com 4 ministros nomeados, Malaca incluída", () => {
     expect(t.TRIBUNAL_MINISTRY_NAME).toContain("Ministério dos 4 Poderes");
-    expect(t.TRIBUNAL_MINISTERS.map((m) => m.label)).toEqual(["Rafael — Ministro da Religião", "Leon — Ministro da Ciência", "Helena — Ministra da História", "Malaca — Ministra do Presidente"]);
+    expect(t.TRIBUNAL_MINISTERS.map((m) => m.label)).toEqual(["Rafael — Ministro da Religião", "Leon — Ministro da Neurociência", "Helena — Ministra da História", "Malaca — Ministra do Presidente"]);
     expect(html).toContain("🏛️ Ministério dos 4 Poderes");
     expect(html).toContain("＋ Malaca propor lei");
     expect(app).toContain("renderTribunalMinistry");
@@ -107,7 +107,7 @@ describe("Fase 65 — Ministério dos 4 Poderes", () => {
     const board = t.tribunalLawScoreboard(law.approval.votes, "criacao");
     expect(board.chips).toHaveLength(4);
     expect(board.chips[3].label).toBe("Malaca — Ministra do Presidente");
-    expect(board.chips[1].label).toBe("Leon — Ministro da Ciência");
+    expect(board.chips[1].label).toBe("Leon — Ministro da Neurociência");
     const withMalaca = t.tribunalApproveLawCreation(law, "malaca", "abstencao", "aguardo", "2026-12-16");
     expect(withMalaca.outcome).toBe("aguardando");
     expect(withMalaca.law.approval.votes.religiao.reason).toBe("fé");
@@ -130,6 +130,6 @@ describe("Fase 65 — Ministério dos 4 Poderes", () => {
   });
 
   it("cache sobe para v47", () => {
-    expect(sw).toContain("meus-estudos-v77");
+    expect(sw).toContain("meus-estudos-v78");
   });
 });

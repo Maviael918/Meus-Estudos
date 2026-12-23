@@ -90,7 +90,7 @@ describe("Fase 56 — livrinho de leis: linha curta do índice", () => {
 
   it("proposta mostra o próximo poder a votar; canetada/correção/revisão têm linha própria", () => {
     const proposta = law({ status: "proposta", approval: { votes: { religiao: { decision: "aprovado", reason: "ok", date: "2026-12-14" } } } });
-    expect(tribunalLawBookShortLine(proposta, TODAY)).toContain("Próximo a votar: Leon — Ministro da Ciência");
+    expect(tribunalLawBookShortLine(proposta, TODAY)).toContain("Próximo a votar: Leon — Ministro da Neurociência");
     const canetada = law({ presidentDecrees: [{ id: "c1", status: "aguardando-revisao", reason: "m" }] });
     expect(tribunalLawBookShortLine(canetada, TODAY)).toContain("a corte vota manter ou derrubar");
     expect(tribunalLawBookShortLine(law({ pendingChange: { reason: "x" } }), TODAY)).toContain("Correção em votação");
@@ -263,6 +263,6 @@ describe("Fase 56 — visual do livrinho e cache", () => {
   });
 
   it("service worker atualizado para v38", () => {
-    expect(sw).toContain("meus-estudos-v77");
+    expect(sw).toContain("meus-estudos-v78");
   });
 });

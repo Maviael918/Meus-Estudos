@@ -226,6 +226,6 @@ describe("Fase 71 — tela", () => {
   });
 
   it("cache sobe para v53", () => {
-    expect(sw).toContain("meus-estudos-v77");
+    expect(sw).toContain("meus-estudos-v78");
   });
 });
