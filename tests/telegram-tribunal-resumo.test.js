@@ -92,7 +92,7 @@ describe("resumo diário do Tribunal no Telegram (Fase 40)", () => {
       ],
       cases: [], hearings: []
     });
-    expect(output).toContain("Correção da Lei nº 001 — Lei Seca: hoje vota Ciência (placar 1 a 0)");
+    expect(output).toContain("Correção da Lei nº 001 — Lei Seca: hoje vota Neurociência (placar 1 a 0)");
     expect(output).toContain("Criação da Lei nº 002 — Lei do estresse: próximo voto amanhã (História) (placar 1 a 0, 1 abstenção)");
     expect(output).toContain("Revisão da Lei nº 003 — Lei do sono: hoje vota Religião (placar 0 manter, 0 abrir correção)");
     // Lei 003 entrou em vigor em 01/12: trava até 31/12.

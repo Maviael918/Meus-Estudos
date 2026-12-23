@@ -4608,7 +4608,7 @@ const TRIBUNAL_CORRECTIVE_MEASURES = [
 // se ligar a outra lei. Quando duas leis ligadas discordam, vale a mais
 // rígida: proíbe > permite com controle > permite. Uma lei nova só
 // nasce se passar nos 3 poderes — Religião (a fé e os valores dele),
-// Ciência (a psicologia e a saúde confirmam) e História (o diário dele
+// Neurociência (o cérebro e a saúde confirmam) e História (o diário dele
 // prova que funciona para ele) — cada um com motivo escrito. Se um
 // poder reprovar, a lei volta como rascunho, com o motivo registrado.
 const TRIBUNAL_LAW_STANCES = [
@@ -4617,7 +4617,7 @@ const TRIBUNAL_LAW_STANCES = [
 const TRIBUNAL_LAW_STANCE_LABELS = { negado: "proíbe", condicoes: "permite com controle", permitido: "permite" };
 const TRIBUNAL_LAW_POWERS = [
   { id: "religiao", label: "Rafael — Ministro da Religião", name: "Rafael", office: "Ministro da Religião", question: "Está de acordo com o que você acredita?" },
-  { id: "ciencia", label: "Leon — Ministro da Ciência", name: "Leon", office: "Ministro da Ciência", question: "A psicologia e a saúde confirmam?" },
+  { id: "ciencia", label: "Leon — Ministro da Neurociência", name: "Leon", office: "Ministro da Neurociência", question: "O cérebro e o comportamento confirmam?" },
   { id: "historia", label: "Helena — Ministra da História", name: "Helena", office: "Ministra da História", question: "O seu passado prova que isso funciona para você?" },
   // Fase 65 — a Malaca é a 4ª ministra, representando o poder do
   // Presidente entre os 4 poderes: vota a qualquer hora e também
@@ -4956,7 +4956,7 @@ function tribunalLinkedLawConflict(laws, lawId) {
 }
 // Fase 30 — criar lei: a lei nasce como PROPOSTA, não em vigor. Ela
 // só entra em vigor depois que os 3 poderes aprovarem, um por dia, em
-// 3 dias (Dia 1 Religião, Dia 2 Ciência, Dia 3 História) — ver
+// 3 dias (Dia 1 Religião, Dia 2 Neurociência, Dia 3 História) — ver
 // tribunalApproveLawCreation. Se um poder reprovar, ela volta como
 // rascunho com o motivo. O formulário não pede voto de poder nenhum:
 // a votação acontece depois, na própria proposta, um poder por dia.
@@ -5188,7 +5188,7 @@ function tribunalHearingTodayLine(date, hearings) {
 }
 // Fase 30 — aprovação da lei pelos 3 poderes, em 3 dias, e a trava.
 // Uma lei nova só entra em vigor depois que os 3 poderes votarem, um
-// por dia, nesta ordem: Dia 1 Religião, Dia 2 Ciência, Dia 3 História
+// por dia, nesta ordem: Dia 1 Religião, Dia 2 Neurociência, Dia 3 História
 // — cada voto com motivo escrito e em um dia diferente do anterior.
 // O mesmo vale para corrigir uma lei em vigor: a correção passa pelos
 // 3 poderes em 3 dias, e enquanto ela está pendente a lei é travada
@@ -5212,7 +5212,7 @@ const TRIBUNAL_LAW_POWER_ORDER = [
   "religiao", "ciencia", "historia"
 ];
 // Fase 65 — Ministério dos 4 Poderes (pedido dele em 2026-12-16):
-// Religião, Ciência e História votam um por dia, em dias distintos,
+// Religião, Neurociência e História votam um por dia, em dias distintos,
 // como sempre; a Malaca, 4ª ministra representando o poder do
 // Presidente, dá o 4º voto a qualquer hora. A decisão só sai quando
 // os 4 ministros tiverem votado (abstenção conta como voto dado).
@@ -5222,11 +5222,11 @@ const TRIBUNAL_MINISTER_ORDER = [
 const TRIBUNAL_MINISTRY_NAME = "🏛️ Ministério dos 4 Poderes";
 // Fase 65 — cada ministro tem nome de pessoa + cargo (pedido dele:
 // "representante ministro da ciência Leon, e os outros você
-// inventa"): Rafael (Religião), Leon (Ciência), Helena (História)
+// inventa"): Rafael (Religião), Leon (Neurociência), Helena (História)
 // e Malaca (Presidente).
 const TRIBUNAL_MINISTERS = [
   { id: "religiao", name: "Rafael", office: "Ministro da Religião", label: "Rafael — Ministro da Religião", role: "Cuida da fé e dos valores — vota no Dia 1." },
-  { id: "ciencia", name: "Leon", office: "Ministro da Ciência", label: "Leon — Ministro da Ciência", role: "Cuida da psicologia e da saúde — vota no Dia 2." },
+  { id: "ciencia", name: "Leon", office: "Ministro da Neurociência", label: "Leon — Ministro da Neurociência", role: "Cuida do cérebro e do comportamento — vota no Dia 2." },
   { id: "historia", name: "Helena", office: "Ministra da História", label: "Helena — Ministra da História", role: "Cuida do passado e do diário — vota no Dia 3." },
   { id: "malaca", name: "Malaca", office: "Ministra do Presidente e Presidente da Corte Maior", label: "Malaca — Ministra do Presidente", role: "Representa o poder do Presidente — dá o 4º voto a qualquer hora e também pode propor leis. Desde 19/12/2026 também é Presidente da Corte Maior: analisa inconsistências, coloca em pauta e pode vetar regra do Presidente para votação." }
 ];
@@ -5537,7 +5537,7 @@ function tribunalLawChangeLockLine(lock) {
 // Fase 15 — mudar a lei agora exige um motivo escrito. O pedido guarda
 // o motivo, quem pediu ("você", sem nenhum dado de outra pessoa) e
 // quando. Fase 30 — o pedido abre a votação dos 3 poderes em 3 dias:
-// a correção só vale depois que Religião, Ciência e História
+// a correção só vale depois que Religião, Neurociência e História
 // aprovarem, um por dia. Enquanto o pedido está pendente, a lei é
 // travada (novo pedido é recusado) e a versão atual continua valendo.
 // Fase 40 — durante a trava de 30 dias o pedido nem abre.
@@ -6036,7 +6036,7 @@ function tribunalAppealPresidentDecree(law, decreeId, ministerId, reason, date, 
 const TRIBUNAL_CORTE_MAIOR_HIERARCHY = [
   { order: 1, icon: "👑", title: "Presidente Maviael", role: "Autoridade máxima. Livre-arbítrio: a canetada vale na hora, mesmo na trava de 30 dias." },
   { order: 2, icon: "🏛️", title: "Malaca — Presidente da Corte Maior", role: "Autoridade maior abaixo do Presidente. Analisa inconsistências e brechas, coloca em pauta, propõe edição de leis, pode vetar regra/canetada do Presidente para votação e pode DECIDIR: a decisão dela vale na hora, avisando o Presidente no chat — ele pode recorrer aos ministros ou vetar a decisão dela. Também continua Ministra do Presidente, com o 4º voto a qualquer hora." },
-  { order: 3, icon: "🗳️", title: "Ministério dos 4 Poderes", role: "Rafael (Religião), Leon (Ciência), Helena (História) e Malaca votam leis, canetadas em revisão, extinções e vetos da Corte Maior. Maioria decide; empate mantém como está." },
+  { order: 3, icon: "🗳️", title: "Ministério dos 4 Poderes", role: "Rafael (Religião), Leon (Neurociência), Helena (História) e Malaca votam leis, canetadas em revisão, extinções e vetos da Corte Maior. Maioria decide; empate mantém como está." },
   { order: 4, icon: "🧑‍⚖️", title: "Juíza Aurora", role: "Preside audiências e casos, calma e firme, e chama a ordem." },
   { order: 5, icon: "⚖️", title: "Advogado, Izaquiel e Cay", role: "O Advogado defende Izaquiel e a lei. Izaquiel é o eu que pensa e escreveu as leis; Cay é o eu impulsivo, o réu." }
 ];
@@ -15511,7 +15511,7 @@ function renderTribunalOverview(today) {
     },
     {
       page: "ministerio", icon: "🏛️", title: "Ministério dos 4 Poderes",
-      text: "Religião, Ciência, História e a Ministra Malaca votam as leis"
+      text: "Religião, Neurociência, História e a Ministra Malaca votam as leis"
     },
     {
       page: "sentencas", icon: "⚖️", title: "Sentenças",

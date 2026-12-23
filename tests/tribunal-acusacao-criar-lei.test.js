@@ -389,7 +389,7 @@ describe("Fase 30 — criar lei: nasce como proposta, não em vigor", () => {
 });
 
 describe("Fase 30 — 3 poderes em 3 dias: a lei só vale depois dos 3 aprovarem", () => {
-  it("Dia 1 Religião, Dia 2 Ciência, Dia 3 História: só no 3º dia a lei entra em vigor", () => {
+  it("Dia 1 Religião, Dia 2 Neurociência, Dia 3 História: só no 3º dia a lei entra em vigor", () => {
     const law = proposeLaw();
     expect(tribunalLawNextPower(law.approval.votes)).toBe("religiao");
     const day1 = tribunalApproveLawCreation(law, "religiao", "aprovado", "A fé pede domínio próprio.", "2026-12-10");
@@ -556,7 +556,7 @@ describe("Fase 30 — corrigir a lei: trava e 3 poderes em 3 dias (a regra das 2
     expect(day3.law.title).toBe("Lei Seca");
     expect(day3.law.history).toHaveLength(1);
     expect(day3.law.history[0].outcome).toBe("reprovado");
-    expect(day3.law.history[0].reason).toContain("Ciência");
+    expect(day3.law.history[0].reason).toContain("Neurociência");
     expect(day3.law.history[0].reason).toContain("psicologia");
     expect(day3.law.history[0].votes.ciencia.decision).toBe("reprovado");
     expect(day3.law.history[0].votes.historia.decision).toBe("reprovado");
@@ -643,7 +643,7 @@ describe("Fase 30 — tela: só acusação + criar lei + corrigir lei", () => {
     expect(tribunalSection).toContain("Criar nova lei");
     expect(tribunalSection).toContain("Propor lei");
     expect(tribunalSection).toContain("Religião");
-    expect(tribunalSection).toContain("Ciência");
+    expect(tribunalSection).toContain("Neurociência");
     expect(tribunalSection).toContain("História");
     expect(tribunalSection).toContain("Dia 1 Religião");
     expect(tribunalSection).toContain("Cota (doses por mês");

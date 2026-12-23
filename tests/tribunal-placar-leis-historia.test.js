@@ -78,7 +78,7 @@ describe("Fase 41 — placar colorido dos votos dos 4 ministros (Fase 65)", () =
     expect(board.detail).toContain("3 ministros ainda não votaram");
     expect(board.chips.map((chip) => [chip.label, chip.state])).toEqual([
       ["Rafael — Ministro da Religião", "favoravel"],
-      ["Leon — Ministro da Ciência", "aguardando"],
+      ["Leon — Ministro da Neurociência", "aguardando"],
       ["Helena — Ministra da História", "aguardando"],
       ["Malaca — Ministra do Presidente", "aguardando"]
     ]);
@@ -330,7 +330,7 @@ describe("Fase 41 — História da bebida", () => {
   });
 
   it("service worker novo guarda o arquivo da história", () => {
-    expect(sw).toContain("meus-estudos-v77");
+    expect(sw).toContain("meus-estudos-v78");
     expect(sw).toContain("./tribunal-historia-bebida.js");
   });
 

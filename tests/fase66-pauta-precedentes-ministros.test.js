@@ -118,7 +118,7 @@ describe("Fase 66 — pauta do dia", () => {
     const agenda = t.tribunalDayAgenda(data, "2026-12-16");
     expect(agenda.emDia).toBe(false);
     const titles = agenda.items.map((item) => item.title).join(" | ");
-    expect(titles).toContain("Hoje vota Leon — Ministro da Ciência");
+    expect(titles).toContain("Hoje vota Leon — Ministro da Neurociência");
     expect(titles).toContain("Falta o 4º voto da Malaca");
     expect(titles).toContain("Audiência em 17/12/2026");
     expect(titles).toContain("Sentença ativa");
@@ -158,7 +158,7 @@ describe("Fase 66 — livro de precedentes", () => {
 describe("Fase 66 — ficha de cada ministro", () => {
   it("Leon: placar e histórico com a versão escrita, sem duplicar voto", () => {
     const record = t.tribunalMinisterRecord(data, "ciencia");
-    expect(record.minister.label).toBe("Leon — Ministro da Ciência");
+    expect(record.minister.label).toBe("Leon — Ministro da Neurociência");
     // criação lei-1 + canetada + extinção + rascunho = 4 (histórico da
     // canetada não duplica; lei extinta fica fora)
     // a favor: criação + manter canetada; contra: manter na extinção
@@ -179,6 +179,6 @@ describe("Fase 66 — ficha de cada ministro", () => {
   });
 
   it("cache sobe para v49", () => {
-    expect(sw).toContain("meus-estudos-v77");
+    expect(sw).toContain("meus-estudos-v78");
   });
 });
