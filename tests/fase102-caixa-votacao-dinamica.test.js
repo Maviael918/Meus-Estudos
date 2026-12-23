@@ -96,12 +96,12 @@ describe("Fase 102 — caixa de votação dinâmica", () => {
     expect(app).toContain("gavel3: [");
     // som respeita liga/desliga existente
     expect(app).toContain("if (!feedbackSoundOn) return false;");
-    expect(tema).toContain(".tribunal-vote-chair.is-voted");
+    expect(tema).toContain(".tribunal-plenary-svg");
     expect(tema).toContain("@keyframes tribunal-gavel-bang");
     expect(tema).toContain("@keyframes tribunal-gavel-bang3");
     expect(tema).toContain("pointer-events: none");
     expect(tema).toContain(".tribunal-vote-big-button");
     expect(tema).toContain("min-height: 68px");
-    expect(sw).toContain("meus-estudos-v84");
+    expect(sw).toContain("meus-estudos-v85");
   });
 });

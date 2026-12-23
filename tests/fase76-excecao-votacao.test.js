@@ -113,6 +113,6 @@ describe("Fase 76 — exceção de votação com trava de 30 dias", () => {
   });
 
   it("cache sobe para v58", () => {
-    expect(sw).toContain("meus-estudos-v84");
+    expect(sw).toContain("meus-estudos-v85");
   });
 });

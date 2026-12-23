@@ -14054,6 +14054,127 @@ function renderTribunalHearings(today) {
 // não achar). Quem votou acende em dourado com o voto embaixo;
 // quem falta fica apagado "aguardando". Só interface: nenhuma
 // regra de votação muda.
+
+// Fase 103 — redesenho pedido por ele em 23/12/2026 ("ficou
+// horrível... cadeiras tipo pizza igual a do Supremo mesmo e o
+// martelo da justiça e não de construção"): plenário em
+// semicírculo desenhado em SVG (mesa curva, cadeiras de espaldar
+// alto em arco, placa de latão com nome+cargo, microfones) e
+// malhete de juiz em SVG (cabo, cabeça cilíndrica com faixas
+// douradas, base de madeira). Nada de emoji de construção.
+let tribunalSvgUid = 0;
+function tribunalSvgEscape(text) {
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+// Malhete da justiça desenhado: grupo .tribunal-gavel-swing gira
+// em torno da ponta do cabo (152,128) para bater na base.
+function tribunalGavelSvgMarkup() {
+  tribunalSvgUid += 1;
+  const uid = `g${tribunalSvgUid}`;
+  return `<svg class="tribunal-gavel-svg" viewBox="0 0 220 175" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="${uid}wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5a33"/><stop offset=".45" stop-color="#6b3f1e"/><stop offset="1" stop-color="#472812"/></linearGradient>
+<linearGradient id="${uid}gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e2a0"/><stop offset=".5" stop-color="#d9b55d"/><stop offset="1" stop-color="#9a7a2e"/></linearGradient>
+</defs>
+<ellipse cx="82" cy="166" rx="62" ry="7" fill="#000" opacity=".35"/>
+<g class="tribunal-gavel-swing">
+<line x1="76" y1="62" x2="152" y2="128" stroke="url(#${uid}wood)" stroke-width="17" stroke-linecap="round"/>
+<circle cx="152" cy="128" r="10" fill="url(#${uid}gold)" stroke="#7a5c1c" stroke-width="2"/>
+<g transform="rotate(-24 78 48)">
+<rect x="26" y="27" width="104" height="42" rx="15" fill="url(#${uid}wood)" stroke="#2e1a0a" stroke-width="2"/>
+<ellipse cx="28" cy="48" rx="10" ry="20" fill="#54331a" stroke="url(#${uid}gold)" stroke-width="3"/>
+<ellipse cx="128" cy="48" rx="10" ry="20" fill="#54331a" stroke="url(#${uid}gold)" stroke-width="3"/>
+<rect x="46" y="27" width="9" height="42" fill="url(#${uid}gold)"/>
+<rect x="101" y="27" width="9" height="42" fill="url(#${uid}gold)"/>
+<rect x="70" y="27" width="16" height="42" fill="#3c2410" opacity=".55"/>
+</g>
+</g>
+<path d="M22 146 a56 13 0 0 0 112 0 l0 10 a56 13 0 0 1 -112 0 Z" fill="url(#${uid}wood)" stroke="#2e1a0a" stroke-width="2"/>
+<ellipse cx="78" cy="146" rx="56" ry="13" fill="#7c4f28" stroke="url(#${uid}gold)" stroke-width="3"/>
+<ellipse cx="78" cy="146" rx="34" ry="7" fill="#5d3a1c"/>
+</svg>`;
+}
+// Cadeira de plenário (espaldar alto, couro, friso dourado) na
+// posição (cx, top) do arco; votou = couro vinho aceso dourado,
+// aguardando = azul apagado.
+function tribunalPlenarySeatMarkup(chip, cx, top, uid, favorLabel, againstLabel) {
+  const minister = TRIBUNAL_MINISTERS.find((entry) => entry.id === chip.powerId) || { name: chip.label, office: "" };
+  const office = chip.powerId === "malaca" ? "PRESIDENTE"
+    : minister.office.replace(/^Ministr[oa] d[oa] /, "").toUpperCase();
+  const voted = chip.state !== "aguardando";
+  const leather = voted ? "#5b2333" : "#33415c";
+  const leather2 = voted ? "#471a28" : "#27334a";
+  const pill = chip.state === "favoravel" ? { text: `● ${favorLabel}`, fill: "#1e4620", stroke: "#66bb6a", color: "#c8f2cb" }
+    : chip.state === "contra" ? { text: `● ${againstLabel}`, fill: "#4a1d1d", stroke: "#e57373", color: "#f6cccc" }
+    : chip.state === "abstencao" ? { text: "● absteve-se", fill: "#3a3f47", stroke: "#bdbdbd", color: "#eeeeee" }
+    : { text: "○ aguardando", fill: "#1a2a47", stroke: "#5b6b84", color: "#9fb0c7" };
+  const pillWidth = 84;
+  const pillFont = pill.text.length <= 11 ? 11.5 : pill.text.length <= 14 ? 10 : 8.4;
+  return `<g class="tribunal-plenary-seat is-${chip.state}${voted ? " is-voted" : ""}" data-minister="${chip.powerId}"${voted ? "" : ' opacity=".62"'}>
+<g transform="translate(${cx - 38},${top})">
+${voted ? '<ellipse cx="40" cy="48" rx="46" ry="52" fill="#f0d48a" opacity=".14"/>' : ""}
+<path d="M15 90 L15 24 Q15 5 40 5 Q65 5 65 24 L65 90 Z" fill="${leather}" stroke="url(#${uid}gold)" stroke-width="3"/>
+<path d="M22 84 L22 27 Q22 13 40 13 Q58 13 58 27 L58 84 Z" fill="none" stroke="#f0d48a" stroke-opacity=".55" stroke-width="1.6"/>
+<g stroke="#000" stroke-opacity=".22" stroke-width="2"><line x1="28" y1="18" x2="28" y2="82"/><line x1="52" y1="18" x2="52" y2="82"/></g>
+<rect x="27" y="16" width="26" height="13" rx="6" fill="${leather2}" stroke="#f0d48a" stroke-opacity=".6"/>
+<circle cx="40" cy="12" r="5" fill="url(#${uid}gold)" stroke="#7a5c1c"/>
+<g fill="#000" opacity=".35"><circle cx="31" cy="34" r="2.4"/><circle cx="49" cy="34" r="2.4"/><circle cx="40" cy="47" r="2.4"/><circle cx="31" cy="60" r="2.4"/><circle cx="49" cy="60" r="2.4"/></g>
+<rect x="4" y="60" width="17" height="9" rx="4.5" fill="url(#${uid}wood)" stroke="#2e1a0a"/>
+<rect x="59" y="60" width="17" height="9" rx="4.5" fill="url(#${uid}wood)" stroke="#2e1a0a"/>
+<path d="M10 80 h60 l-5 13 h-50 Z" fill="${leather2}" stroke="url(#${uid}gold)" stroke-width="2"/>
+</g>
+<g transform="translate(${cx - 42},${top + 86})">
+<rect width="84" height="34" rx="6" fill="url(#${uid}gold)" stroke="#7a5c1c"/>
+<text x="42" y="16" font-size="15" font-weight="bold" fill="#241a05" text-anchor="middle">${tribunalSvgEscape(minister.name)}</text>
+<text x="42" y="29" font-size="9" font-weight="bold" fill="#4a3808" text-anchor="middle">${tribunalSvgEscape(office)}</text>
+</g>
+<g transform="translate(${cx - pillWidth / 2},${top + 126})">
+<rect width="${pillWidth}" height="21" rx="10.5" fill="${pill.fill}" stroke="${pill.stroke}" stroke-width="1.5"/>
+<text x="${pillWidth / 2}" y="15" font-size="${pillFont}" font-weight="bold" fill="${pill.color}" text-anchor="middle">${tribunalSvgEscape(pill.text)}</text>
+</g>
+</g>`;
+}
+// Plenário em semicírculo tipo Supremo: arco de cadeiras sobre a
+// mesa curva de madeira, com microfones e brasão da balança.
+function tribunalPlenarySvgMarkup(state) {
+  tribunalSvgUid += 1;
+  const uid = `p${tribunalSvgUid}`;
+  const spots = [[47, 96], [138, 20], [224, 20], [315, 96]];
+  const seats = state.chips.map((chip, i) =>
+    tribunalPlenarySeatMarkup(chip, spots[i][0], spots[i][1], uid, state.favorLabel, state.againstLabel)).join("");
+  return `<svg class="tribunal-plenary-svg" viewBox="0 0 362 330" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="${uid}wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5a33"/><stop offset=".45" stop-color="#6b3f1e"/><stop offset="1" stop-color="#472812"/></linearGradient>
+<linearGradient id="${uid}gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e2a0"/><stop offset=".5" stop-color="#d9b55d"/><stop offset="1" stop-color="#9a7a2e"/></linearGradient>
+<linearGradient id="${uid}bench" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7c4f28"/><stop offset=".35" stop-color="#5d3a1c"/><stop offset="1" stop-color="#38220f"/></linearGradient>
+<radialGradient id="${uid}glow" cx=".5" cy=".16" r=".8"><stop offset="0" stop-color="#f0d48a" stop-opacity=".30"/><stop offset="1" stop-color="#f0d48a" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="362" height="330" fill="url(#${uid}glow)"/>
+<path d="M16 330 L16 128 Q181 6 346 128 L346 330" fill="none" stroke="#d9b55d" stroke-opacity=".32" stroke-width="2.5"/>
+<path d="M30 330 L30 136 Q181 24 332 136 L332 330" fill="none" stroke="#d9b55d" stroke-opacity=".22" stroke-width="1.5"/>
+<g stroke="#cfe0f5" stroke-opacity=".13" stroke-width="7"><line x1="52" y1="330" x2="52" y2="120"/><line x1="310" y1="330" x2="310" y2="120"/></g>
+<path d="M2 302 Q181 192 360 302 L360 330 L2 330 Z" fill="url(#${uid}bench)"/>
+<path d="M2 302 Q181 192 360 302" fill="none" stroke="url(#${uid}gold)" stroke-width="5"/>
+<path d="M47 300 Q181 150 315 300" fill="none" stroke="#f0d48a" stroke-opacity=".35" stroke-width="2" stroke-dasharray="5 6"/>
+<g stroke="#f0d48a" stroke-opacity=".16" stroke-width="2"><line x1="181" y1="332" x2="47" y2="190"/><line x1="181" y1="332" x2="138" y2="100"/><line x1="181" y1="332" x2="224" y2="100"/><line x1="181" y1="332" x2="315" y2="190"/></g>
+<path d="M14 330 Q181 222 348 330" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="3"/>
+<g fill="none" stroke="#f0d48a" stroke-opacity=".28" stroke-width="2">
+<path d="M28 330 L44 292 Q84 272 118 264 L112 330 Z"/>
+<path d="M250 330 L244 264 Q278 272 318 292 L334 330 Z"/>
+</g>
+<g stroke="#1c1c1c" stroke-width="2.5" stroke-linecap="round"><line x1="47" y1="280" x2="41" y2="262"/><line x1="138" y1="252" x2="134" y2="234"/><line x1="224" y1="252" x2="228" y2="234"/><line x1="315" y1="280" x2="321" y2="262"/></g>
+<g fill="#111" stroke="#d9b55d"><circle cx="41" cy="260" r="4"/><circle cx="134" cy="232" r="4"/><circle cx="228" cy="232" r="4"/><circle cx="321" cy="260" r="4"/></g>
+<g transform="translate(181,258)" stroke="#f0d48a" stroke-width="2.4" fill="none" stroke-linecap="round">
+<line x1="0" y1="-16" x2="0" y2="14"/><line x1="-20" y1="-11" x2="20" y2="-11"/><circle cx="0" cy="-18" r="3" fill="#f0d48a"/>
+<path d="M-20 -11 L-28 3 M-20 -11 L-12 3"/><path d="M-30 3 Q-20 10 -10 3" fill="#f0d48a" fill-opacity=".35"/>
+<path d="M20 -11 L12 3 M20 -11 L28 3"/><path d="M10 3 Q20 10 30 3" fill="#f0d48a" fill-opacity=".35"/>
+<line x1="-9" y1="16" x2="9" y2="16"/>
+</g>
+${seats}
+<text x="181" y="306" font-size="13" font-weight="bold" letter-spacing="4" fill="#f0d48a" text-anchor="middle">PLENÁRIO</text>
+<text x="181" y="322" font-size="9.5" letter-spacing="1.5" fill="#cfe0f5" text-anchor="middle">MINISTÉRIO DOS 4 PODERES</text>
+</svg>`;
+}
 function tribunalLawScoreboardElement(votes, kind) {
   const state = tribunalVoteBoxState(votes, kind);
   const wrap = document.createElement("div");
@@ -14063,7 +14184,7 @@ function tribunalLawScoreboardElement(votes, kind) {
   const gavel = document.createElement("span");
   gavel.className = "tribunal-vote-gavel";
   gavel.setAttribute("aria-hidden", "true");
-  gavel.textContent = "🔨";
+  gavel.innerHTML = tribunalGavelSvgMarkup();
   const title = document.createElement("span");
   title.className = "tribunal-vote-box-title";
   title.textContent = state.closed ? "⚖️ Votação fechada" : "⚖️ Caixa de votação dos 4 ministros";
@@ -14079,29 +14200,11 @@ function tribunalLawScoreboardElement(votes, kind) {
   sides.textContent = `✅ ${state.favorLabel} ${state.favor} × ${state.against} ${state.againstLabel} ❌${state.abstencao ? ` · ⚪ ${state.abstencao} abstenção` : ""}`;
   wrap.append(sides);
   const chairs = document.createElement("div");
-  chairs.className = "tribunal-vote-chairs tribunal-law-score-chips";
-  for (const chip of state.chips) {
-    const minister = TRIBUNAL_MINISTERS.find((entry) => entry.id === chip.powerId) || { name: chip.label, office: "" };
-    const el = document.createElement("div");
-    el.className = `tribunal-vote-chair tribunal-law-score-chip is-${chip.state}${chip.state === "aguardando" ? "" : " is-voted"}`;
-    el.dataset.minister = chip.powerId;
-    const chairIcon = document.createElement("span");
-    chairIcon.className = "tribunal-vote-chair-icon";
-    chairIcon.setAttribute("aria-hidden", "true");
-    chairIcon.textContent = chip.state === "aguardando" ? "🪑" : "🔨";
-    const name = document.createElement("span");
-    name.className = "tribunal-vote-chair-name";
-    name.textContent = minister.name;
-    const office = document.createElement("span");
-    office.className = "tribunal-vote-chair-office";
-    office.textContent = minister.office.replace(/^Ministr[oa] d[oa] /, "");
-    const voteLabel = document.createElement("span");
-    voteLabel.className = "tribunal-vote-chair-vote";
-    const mark = chip.state === "favoravel" ? "✅" : chip.state === "contra" ? "❌" : chip.state === "abstencao" ? "⚪" : "⏳";
-    voteLabel.textContent = chip.state === "aguardando" ? "⏳ aguardando" : `${mark} ${tribunalLawVoteLabel(chip.decision, kind)}`;
-    el.append(chairIcon, name, office, voteLabel);
-    chairs.append(el);
-  }
+  chairs.className = "tribunal-vote-chairs tribunal-plenary";
+  chairs.setAttribute("role", "img");
+  chairs.setAttribute("aria-label", `Plenário dos 4 ministros em semicírculo. Placar ${state.score}. ` +
+    state.chips.map((chip) => `${tribunalLawPowerLabel(chip.powerId)}: ${chip.state === "aguardando" ? "aguardando voto" : tribunalLawVoteLabel(chip.decision, kind)}`).join(". "));
+  chairs.innerHTML = tribunalPlenarySvgMarkup(state);
   wrap.append(chairs);
   if (state.closed && state.resultText) {
     const result = document.createElement("p");
@@ -14136,15 +14239,11 @@ function showTribunalGavelVote(options) {
   const gavel = document.createElement("span");
   gavel.className = "tribunal-gavel-big";
   gavel.setAttribute("aria-hidden", "true");
-  gavel.textContent = "🔨";
-  const base = document.createElement("span");
-  base.className = "tribunal-gavel-base";
-  base.setAttribute("aria-hidden", "true");
-  base.textContent = "⚖️";
+  gavel.innerHTML = tribunalGavelSvgMarkup();
   const caption = document.createElement("span");
   caption.className = "tribunal-gavel-caption";
   caption.textContent = captionText;
-  overlay.append(gavel, base, caption);
+  overlay.append(gavel, caption);
   document.body.appendChild(overlay);
   playFeedbackSound(closed ? "gavel3" : "gavel");
   playFeedbackHaptic(closed ? [40, 80, 40, 80, 80] : [40]);
@@ -14379,7 +14478,7 @@ function tribunalLawVoteBox(law, kind, today) {
   const save = document.createElement("button");
   save.className = "subtle-button tribunal-vote-register";
   save.type = "submit";
-  save.textContent = "🔨 Registrar voto";
+  save.textContent = "⚖️ Registrar voto";
   form.append(label, decisionRow, reasonLabel, reasonInput, note, save);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -14436,7 +14535,7 @@ function tribunalLawVoteBox(law, kind, today) {
     // bate 3x com fogos dourados e resultado grande.
     showTribunalGavelVote(result.outcome
       ? { closed: true, caption: "⚖️ Votação fechada — os 4 ministros votaram!" }
-      : { closed: false, caption: `🔨 ${next.label.split(" — ")[0]} votou!` });
+      : { closed: false, caption: `⚖️ ${next.label.split(" — ")[0]} votou!` });
     if (result.outcome === "extinta") {
       showToast("A maioria aprovou: a lei foi extinta e saiu do livrinho e dos históricos.", "success");
     } else if (result.outcome === "rejeitada" && kind === "extincao") {
@@ -15009,7 +15108,7 @@ function tribunalCorteMaiorPautaVotesElements(item) {
 // Fase 102 — formulário GRANDE de votar numa pauta (ele não viu
 // opção de votar na pauta do seguro): quem é o próximo ministro,
 // botões ✅ ATIVAR / ❌ NÃO ATIVAR / ⚪ ABSTER-SE bem grandes,
-// versão escrita obrigatória e botão 🔨 Registrar voto. Também
+// versão escrita obrigatória e botão ⚖️ Registrar voto. Também
 // serve para registrar voto trazido de outra IA (ex.: Leon).
 // Regras iguais: um por dia na ordem, Malaca qualquer hora,
 // decisão só com os 4, empate mantém.
@@ -15057,7 +15156,7 @@ function tribunalCorteMaiorPautaVoteFormElement(entry, today, page) {
   const save = document.createElement("button");
   save.className = "subtle-button tribunal-vote-register tribunal-pauta-vote-save";
   save.type = "submit";
-  save.textContent = `🔨 Registrar voto de ${minister.name}`;
+  save.textContent = `⚖️ Registrar voto de ${minister.name}`;
   form.append(title, note, decisionRow, reasonLabel, reasonInput, save);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -15080,7 +15179,7 @@ function tribunalCorteMaiorPautaVoteFormElement(entry, today, page) {
     showTribunalPage(page || "pautas");
     showTribunalGavelVote(result.outcome === "fechada"
       ? { closed: true, caption: result.state.resultText }
-      : { closed: false, caption: `🔨 ${minister.name} votou! Placar ${result.state.score}` });
+      : { closed: false, caption: `⚖️ ${minister.name} votou! Placar ${result.state.score}` });
     showToast(result.outcome === "fechada"
       ? `⚖️ Votação fechada: ${result.state.resultText} A palavra final continua do Presidente.`
       : `🗳️ Voto registrado: ${minister.label} ${tribunalLawVoteLabel(decision, "pauta")}. Placar ${result.state.score}.`, "success");
@@ -15307,7 +15406,7 @@ function renderTribunalCorteMaior(today) {
         const voteButton = document.createElement("button");
         voteButton.type = "submit";
         voteButton.className = "subtle-button tribunal-vote-register tribunal-corte-decision-vote-save";
-        voteButton.textContent = "🔨 Registrar voto do ministro";
+        voteButton.textContent = "⚖️ Registrar voto do ministro";
         voteForm.append(ministerLabel, ministerSelect, decisionLabel, decisionSelect, voteReasonLabel, voteReason, voteButton);
         voteForm.addEventListener("submit", (event) => {
           event.preventDefault();
@@ -15319,7 +15418,7 @@ function renderTribunalCorteMaior(today) {
           }
           tribunalCorteMaiorSaveDecision(result);
           showTribunalGavelVote(result.outcome === "aguardando"
-            ? { closed: false, caption: "🔨 Voto registrado!" }
+            ? { closed: false, caption: "⚖️ Voto registrado!" }
             : { closed: true, caption: result.outcome === "mantida" ? "✅ Decisão mantida pela maioria!" : "🚫 Decisão derrubada pela maioria!" });
           showToast(result.outcome === "aguardando" ? "🗳️ Voto registrado. Faltam ministros votarem." : result.outcome === "mantida" ? "✅ Decisão da Corte Maior mantida pela maioria." : "🚫 Decisão da Corte Maior derrubada pela maioria.", "success");
         });
