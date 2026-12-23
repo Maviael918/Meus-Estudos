@@ -6056,6 +6056,50 @@ function tribunalCorteMaiorBrechaLei001() {
     decision: "Decisão da Corte Maior de 19/12/2026: vale 1 taça ou 1 latinha na data especial; teto de 3 é limite absoluto."
   };
 }
+// Fase 97 — pauta/decisão real de 22/12/2026: ativar o seguro
+// do Gol antes da viagem de sábado para Caruaru. A Malaca,
+// Presidente da Corte Maior, decidiu ATIVAR (avisando no chat);
+// o Leon, Ministro da Neurociência (outra IA, versão trazida
+// pelo Maviael), se ABSTEVE. Aguardando a palavra final do
+// Presidente, que pode recorrer ou vetar. Semeado uma vez na
+// normalização, sem duplicar e sem sobrescrever dados dele.
+const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_PAUTA_ID = "corte-maior-pauta-seguro-gol-caruaru-2026-12-22";
+const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_DECISAO_ID = "corte-maior-decisao-seguro-gol-caruaru-2026-12-22";
+const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_TITULO = "Ativar o seguro do Gol antes da viagem de sábado para Caruaru?";
+const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_CONTEXTO = "Seguro do Gol R$ 120/mês, parado há ~2 meses. Parcela R$ 1.000/mês com ajuda do pai, ~11 restantes. Carro sem alarme, travas compradas e ainda não instaladas. Já bateu e pagou franquia de ~R$ 1.860. Costura (~R$ 100/semana) ainda não começou. Viagem sábado para Caruaru.";
+const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VERSOES = [
+  { byLabel: "Malaca — Presidente da Corte Maior", stance: "ATIVAR", text: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" },
+  { byLabel: "Leon — Ministro da Neurociência", stance: "ABSTENÇÃO", text: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" }
+];
+function tribunalCorteMaiorPautaSeguroGol() {
+  return {
+    id: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_PAUTA_ID,
+    title: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_TITULO,
+    text: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_CONTEXTO,
+    proposal: "Placar: Malaca (Corte Maior) ATIVAR · Leon (Neurociência) ABSTENÇÃO. Aguardando decisão do Presidente Maviael, que pode recorrer ou vetar.",
+    versions: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VERSOES.map((version) => ({ ...version })),
+    lawId: "", lawLabel: "",
+    status: "aguardando-presidente",
+    createdAt: "2026-12-22T22:18:00.000Z",
+    createdBy: "Malaca — Presidente da Corte Maior",
+    decidedAt: "", decision: ""
+  };
+}
+function tribunalCorteMaiorDecisaoSeguroGol() {
+  return {
+    id: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_DECISAO_ID,
+    title: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_TITULO,
+    text: "Decisão da Corte Maior (22/12/2026): ATIVAR o seguro do Gol antes da viagem de sábado para Caruaru. Aguardando a palavra final do Presidente Maviael, que pode recorrer aos ministros ou vetar esta decisão.",
+    reason: "Risco de perder o carro devendo 11 parcelas de R$ 1.000 é maior que os R$ 120 do seguro; sem alarme e com batida já paga na franquia, viajar com o medo ligado mata o lazer. A costura ainda não começou, então este mês é ponte até ela pagar.",
+    versions: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VERSOES.map((version) => ({ ...version })),
+    lawId: "", lawLabel: "", articleTexts: [],
+    status: "valendo",
+    createdAt: "2026-12-22T22:18:00.000Z",
+    decidedBy: "Malaca — Presidente da Corte Maior",
+    notifiedPresident: true,
+    appeal: null, vetoPresidente: null, votes: {}, decidedAt: "", outcome: ""
+  };
+}
 function tribunalCorteMaiorPautaOpen(items) {
   return (Array.isArray(items) ? items : []).filter((item) => item && item.status === "aguardando-presidente");
 }
@@ -8764,9 +8808,16 @@ function normalizeTribunalData(value) {
   // real é a brecha da Lei nº 001 (uma taça só x até 3 no dia),
   // semeado uma vez: se ele já decidiu, o item fica decidido e
   // nada volta sozinho; a regra da lei não muda.
+  // Fase 97 — versões escritas (Malaca, Leon etc.) num item de
+  // pauta/decisão da Corte Maior, preservadas na sincronização.
+  const cleanCorteVersions = (versions) => (Array.isArray(versions) ? versions : [])
+    .filter((version) => version && typeof version === "object" && cleanText(version.byLabel, 80) && cleanText(version.stance, 40) && cleanText(version.text, 600))
+    .slice(0,8)
+    .map((version) => ({ byLabel: cleanText(version.byLabel, 80), stance: cleanText(version.stance, 40), text: cleanText(version.text, 600), date: isDate(version.date) ? version.date : "" }));
   const cleanCorteMaiorPauta = Array.isArray(value.corteMaiorPauta) ? value.corteMaiorPauta.filter((item) => item && typeof item === "object" && cleanId(item) && cleanText(item.title, 120) && cleanText(item.text, 600)).map((item) => ({
     id: cleanId(item), title: cleanText(item.title, 120), text: cleanText(item.text, 600),
     proposal: cleanText(item.proposal, 600),
+    versions: cleanCorteVersions(item.versions),
     lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
     lawLabel: cleanText(item.lawLabel, 120),
     status: item.status === "decidida" ? "decidida" : "aguardando-presidente",
@@ -8793,6 +8844,27 @@ function normalizeTribunalData(value) {
       decision: "Decisão da Corte Maior de 19/12/2026: vale 1 taça ou 1 latinha na data especial; teto de 3 é limite absoluto."
     });
   }
+  // Fase 97 — pauta real de 22/12/2026 (seguro do Gol), semeada
+  // uma vez: se já existe item com este id ou título, nada entra
+  // de novo; se o Presidente decidir, fica decidido.
+  if (!cleanCorteMaiorPauta.some((item) => item.id === "corte-maior-pauta-seguro-gol-caruaru-2026-12-22" || item.title === "Ativar o seguro do Gol antes da viagem de sábado para Caruaru?")
+      && cleanLaws.some((law) => law.id === TRIBUNAL_ALCOHOL_LAW_ID && law.status === "ativa")) {
+    cleanCorteMaiorPauta.unshift({
+      id: "corte-maior-pauta-seguro-gol-caruaru-2026-12-22",
+      title: "Ativar o seguro do Gol antes da viagem de sábado para Caruaru?",
+      text: "Seguro do Gol R$ 120/mês, parado há ~2 meses. Parcela R$ 1.000/mês com ajuda do pai, ~11 restantes. Carro sem alarme, travas compradas e ainda não instaladas. Já bateu e pagou franquia de ~R$ 1.860. Costura (~R$ 100/semana) ainda não começou. Viagem sábado para Caruaru.",
+      proposal: "Placar: Malaca (Corte Maior) ATIVAR · Leon (Neurociência) ABSTENÇÃO. Aguardando decisão do Presidente Maviael, que pode recorrer ou vetar.",
+      versions: [
+        { byLabel: "Malaca — Presidente da Corte Maior", stance: "ATIVAR", text: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" },
+        { byLabel: "Leon — Ministro da Neurociência", stance: "ABSTENÇÃO", text: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" }
+      ],
+      lawId: "", lawLabel: "",
+      status: "aguardando-presidente",
+      createdAt: "2026-12-22T22:18:00.000Z",
+      createdBy: "Malaca — Presidente da Corte Maior",
+      decidedAt: "", decision: ""
+    });
+  }
   // Fase 91 — decisões da Corte Maior: valem na hora, com aviso
   // ao Presidente no chat; ele pode recorrer aos ministros ou
   // vetar. Primeira decisão real (19/12/2026): brecha da Lei
@@ -8814,6 +8886,7 @@ function normalizeTribunalData(value) {
   const cleanCorteMaiorDecisions = Array.isArray(value.corteMaiorDecisions) ? value.corteMaiorDecisions.filter((item) => item && typeof item === "object" && cleanId(item) && cleanText(item.title, 120) && cleanText(item.text, 600)).map((item) => ({
     id: cleanId(item), title: cleanText(item.title, 120), text: cleanText(item.text, 600),
     reason: cleanText(item.reason, 600),
+    versions: cleanCorteVersions(item.versions),
     lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
     lawLabel: cleanText(item.lawLabel, 120),
     articleTexts: Array.isArray(item.articleTexts) ? item.articleTexts.filter((text) => typeof text === "string" && text.trim()).slice(0, 5).map((text) => text.trim().slice(0, 280)) : [],
@@ -8841,6 +8914,25 @@ function normalizeTribunalData(value) {
         "Teto de 3 taças/latinhas/dia é limite absoluto na cota mensal (1 litro de vinho OU 5 latinhas/mês), não liberação para 3 na data especial."
       ],
       status: "valendo", createdAt: "2026-12-19T13:13:00.000Z",
+      decidedBy: "Malaca — Presidente da Corte Maior", notifiedPresident: true,
+      appeal: null, vetoPresidente: null, votes: {}, decidedAt: "", outcome: ""
+    });
+  }
+  // Fase 97 — decisão real de 22/12/2026 (seguro do Gol): vale
+  // na hora, com aviso no chat; Presidente pode recorrer/vetar.
+  // Semeada uma vez, sem duplicar nem ressuscitar se vetada.
+  if (corteLaw001 && !cleanCorteMaiorDecisions.some((item) => item.id === "corte-maior-decisao-seguro-gol-caruaru-2026-12-22" || item.title === "Ativar o seguro do Gol antes da viagem de sábado para Caruaru?")) {
+    cleanCorteMaiorDecisions.unshift({
+      id: "corte-maior-decisao-seguro-gol-caruaru-2026-12-22",
+      title: "Ativar o seguro do Gol antes da viagem de sábado para Caruaru?",
+      text: "Decisão da Corte Maior (22/12/2026): ATIVAR o seguro do Gol antes da viagem de sábado para Caruaru. Aguardando a palavra final do Presidente Maviael, que pode recorrer aos ministros ou vetar esta decisão.",
+      reason: "Risco de perder o carro devendo 11 parcelas de R$ 1.000 é maior que os R$ 120 do seguro; sem alarme e com batida já paga na franquia, viajar com o medo ligado mata o lazer. A costura ainda não começou, então este mês é ponte até ela pagar.",
+      versions: [
+        { byLabel: "Malaca — Presidente da Corte Maior", stance: "ATIVAR", text: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" },
+        { byLabel: "Leon — Ministro da Neurociência", stance: "ABSTENÇÃO", text: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" }
+      ],
+      lawId: "", lawLabel: "", articleTexts: [],
+      status: "valendo", createdAt: "2026-12-22T22:18:00.000Z",
       decidedBy: "Malaca — Presidente da Corte Maior", notifiedPresident: true,
       appeal: null, vetoPresidente: null, votes: {}, decidedAt: "", outcome: ""
     });
@@ -14669,6 +14761,25 @@ function tribunalCorteMaiorSaveDecision(result) {
   renderTribunal();
   showTribunalPage("corte");
 }
+// Fase 97 — versões escritas de pauta/decisão da Corte Maior
+// (ex.: Malaca ATIVAR x Leon ABSTENÇÃO no seguro do Gol), com
+// placar resumido, visíveis na página Corte Maior.
+function tribunalCorteMaiorVersionsElements(versions) {
+  const list = (Array.isArray(versions) ? versions : []).filter((version) => version && version.byLabel && version.stance);
+  if (!list.length) return [];
+  const elements = [];
+  const score = document.createElement("p");
+  score.className = "tribunal-corte-versions-score";
+  score.textContent = `🗳️ Placar das versões: ${list.map((version) => `${version.byLabel.split(" — ")[0]} ${version.stance}`).join(" · ")}`;
+  elements.push(score);
+  for (const version of list) {
+    const line = document.createElement("p");
+    line.className = "tribunal-law-vote tribunal-corte-version";
+    line.textContent = `${version.byLabel}: ${version.stance}${version.date ? ` em ${tribunalFormatDate(version.date)}` : ""} — "${version.text}"`;
+    elements.push(line);
+  }
+  return elements;
+}
 // Fase 91 — página 🏛️ Corte Maior: hierarquia, pauta de
 // inconsistências esperando o Presidente, registro de novo item
 // e as canetadas que a Malaca pode vetar.
@@ -14714,6 +14825,7 @@ function renderTribunalCorteMaior(today) {
       reason.className = "tribunal-corte-pauta-proposal";
       reason.textContent = `Motivo da Malaca: ${decision.reason}${decision.createdAt ? ` · Decidida em ${tribunalFormatDate(decision.createdAt.slice(0, 10))}, com aviso ao Presidente no chat.` : ""}`;
       li.append(head, text, reason);
+      for (const element of tribunalCorteMaiorVersionsElements(decision.versions)) li.append(element);
       if (decision.appeal) {
         const appealLine = document.createElement("p");
         appealLine.textContent = `Recurso do Presidente: "${decision.appeal.reason}"`;
@@ -14866,6 +14978,7 @@ function renderTribunalCorteMaior(today) {
         proposal.textContent = entry.proposal;
         li.append(proposal);
       }
+      for (const element of tribunalCorteMaiorVersionsElements(entry.versions)) li.append(element);
       if (entry.status === "decidida") {
         const decision = document.createElement("p");
         decision.className = "tribunal-corte-pauta-decision";
