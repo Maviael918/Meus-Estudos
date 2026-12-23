@@ -117,8 +117,8 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
 
   it("brecha da Lei nº 001 decidida pela Corte Maior, escrita na lei", () => {
     const data = t.normalizeTribunalData(estadoReal());
-    expect(data.corteMaiorPauta).toHaveLength(1);
-    const item = data.corteMaiorPauta[0];
+    expect(data.corteMaiorPauta).toHaveLength(2); // brecha Lei 001 + seguro do Gol (Fase 97)
+    const item = data.corteMaiorPauta.find((entry) => entry.id.includes("brecha-lei-001"));
     expect(item.status).toBe("decidida");
     expect(item.title).toContain("uma taça só ou até 3");
     expect(item.text).toContain("uma taça só, em data especial");
@@ -133,9 +133,9 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
   it("não duplica a brecha ao reler; decidida continua decidida", () => {
     const once = t.normalizeTribunalData(estadoReal());
     const twice = t.normalizeTribunalData(JSON.parse(JSON.stringify(once)));
-    expect(twice.corteMaiorPauta).toHaveLength(1);
-    expect(twice.corteMaiorPauta[0].status).toBe("decidida");
-    expect(twice.corteMaiorPauta[0].decision).toContain("vale 1 taça ou 1 latinha");
+    expect(twice.corteMaiorPauta).toHaveLength(2);
+    expect(twice.corteMaiorPauta.find((entry) => entry.id.includes("brecha-lei-001")).status).toBe("decidida");
+    expect(twice.corteMaiorPauta.find((entry) => entry.id.includes("brecha-lei-001")).decision).toContain("vale 1 taça ou 1 latinha");
   });
 
   it("decisão da Corte Maior aparece na Pauta do dia", () => {
@@ -193,8 +193,8 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
 
   it("primeira decisão vale na hora, com artigos na Lei nº 001 e motivo", () => {
     const data = t.normalizeTribunalData(estadoReal());
-    expect(data.corteMaiorDecisions).toHaveLength(1);
-    const decision = data.corteMaiorDecisions[0];
+    expect(data.corteMaiorDecisions).toHaveLength(2); // Lei 001 + seguro do Gol (Fase 97)
+    const decision = data.corteMaiorDecisions.find((entry) => entry.id.includes("decisao-lei-001"));
     expect(decision.status).toBe("valendo");
     expect(decision.text).toContain("1 taça de vinho OU 1 latinha de cerveja");
     expect(decision.text).toContain("não liberação para 3 na data especial");
@@ -203,25 +203,25 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
     expect(texts.some((x) => x.startsWith("Corte Maior (19/12/2026)"))).toBe(true);
     expect(texts.some((x) => x.includes("limite absoluto"))).toBe(true);
     const twice = t.normalizeTribunalData(JSON.parse(JSON.stringify(data)));
-    expect(twice.corteMaiorDecisions).toHaveLength(1);
+    expect(twice.corteMaiorDecisions).toHaveLength(2);
     expect(twice.laws[0].articles.filter((a) => a.text.startsWith("Corte Maior"))).toHaveLength(1);
   });
 
   it("Presidente pode vetar a decisão: derruba e tira os artigos dela", () => {
     const data = t.normalizeTribunalData(estadoReal());
-    const veto = t.tribunalCorteMaiorDecisionVetoPresidente(data.corteMaiorDecisions, data.corteMaiorDecisions[0].id, "Não concordo.", "2026-12-20", new Date("2026-12-20T12:00:00Z"));
+    const veto = t.tribunalCorteMaiorDecisionVetoPresidente(data.corteMaiorDecisions, data.corteMaiorDecisions.find((entry) => entry.id.includes("decisao-lei-001")).id, "Não concordo.", "2026-12-20", new Date("2026-12-20T12:00:00Z"));
     expect(veto.ok).toBe(true);
     expect(veto.decision.status).toBe("derrubada-veto-presidente");
     const law = t.tribunalCorteMaiorDecisionLaw(data.laws[0], veto.decision);
     expect(law.articles.some((a) => a.text.startsWith("Corte Maior"))).toBe(false);
     const reread = t.normalizeTribunalData(JSON.parse(JSON.stringify({ ...data, corteMaiorDecisions: veto.decisions })));
-    expect(reread.corteMaiorDecisions[0].status).toBe("derrubada-veto-presidente");
+    expect(reread.corteMaiorDecisions.find((entry) => entry.id.includes("decisao-lei-001")).status).toBe("derrubada-veto-presidente");
     expect(reread.laws[0].articles.some((a) => a.text.startsWith("Corte Maior"))).toBe(false);
   });
 
   it("Presidente pode recorrer: ministros votam, maioria decide, vale enquanto vota", () => {
     const data = t.normalizeTribunalData(estadoReal());
-    let result = t.tribunalCorteMaiorDecisionAppeal(data.corteMaiorDecisions, data.corteMaiorDecisions[0].id, "Quero votação.", "2026-12-20", new Date("2026-12-20T12:00:00Z"));
+    let result = t.tribunalCorteMaiorDecisionAppeal(data.corteMaiorDecisions, data.corteMaiorDecisions.find((entry) => entry.id.includes("decisao-lei-001")).id, "Quero votação.", "2026-12-20", new Date("2026-12-20T12:00:00Z"));
     expect(result.decision.status).toBe("em-recurso");
     result = t.tribunalCorteMaiorDecisionVote(result.decisions, result.decision.id, "religiao", "manter", "Protege.", "2026-12-21");
     result = t.tribunalCorteMaiorDecisionVote(result.decisions, result.decision.id, "ciencia", "manter", "Clara.", "2026-12-22");
@@ -247,6 +247,6 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
     expect(app).toContain("renderTribunalCorteMaior(today)");
     expect(app).toContain("tribunalMalacaVetoForm(law, decree, today)");
     expect(app).toContain('"corte"');
-    expect(sw).toContain("meus-estudos-v78");
+    expect(sw).toContain("meus-estudos-v79");
   });
 });
