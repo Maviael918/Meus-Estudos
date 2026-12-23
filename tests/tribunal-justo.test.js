@@ -32,8 +32,10 @@ const hearingDecisionsSource = app.match(/const TRIBUNAL_HEARING_DECISIONS = \[[
 expect(hearingDecisionsSource).toBeTruthy();
 
 // Concatenação (não template literal): as funções usam crases e ${}.
+const studyDateValueSource = app.match(/const studyDateValue = \(date = new Date\(\)\) => \{[\s\S]*?\n\};/)?.[0];
+expect(studyDateValueSource).toBeTruthy();
 const tribunal = new Function(
-  lawIdSource + ";" + lawLockDaysSource + ";" + hearingDaysSource + ";" +
+  studyDateValueSource + ";" + lawIdSource + ";" + lawLockDaysSource + ";" + hearingDaysSource + ";" +
   hearingDecisionsSource + ";" + situationLabelsSource + ";" +
   extractConst(app, "TRIBUNAL_BENCH") + ";" +
   extractConst(app, "TRIBUNAL_JURY") + ";" +

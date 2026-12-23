@@ -138,6 +138,6 @@ describe("Fase 81 — canetada retroativa encerra a sentença", () => {
   });
 
   it("cache v63", () => {
-    expect(sw).toContain("meus-estudos-v82");
+    expect(sw).toContain("meus-estudos-v83");
   });
 });
