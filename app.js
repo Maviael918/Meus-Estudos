@@ -14272,7 +14272,7 @@ function tribunalLawVoteBox(law, kind, today) {
 // (sincronização e resumo curto), Audiências, Leis, Casos,
 // Advogado e Jogar o caso. Trocar de página só mostra/esconde blocos que
 // já existiam — nenhum dado, regra, voto ou comportamento muda.
-const TRIBUNAL_PAGES = ["inicio", "audiencias", "leis", "presidente", "corte", "ministerio", "sentencas", "precedentes", "historia", "casos", "advogado", "jogar"];
+const TRIBUNAL_PAGES = ["inicio", "pautas", "audiencias", "leis", "presidente", "corte", "ministerio", "sentencas", "precedentes", "historia", "casos", "advogado", "jogar"];
 let activeTribunalPage = "inicio";
 
 function showTribunalPage(page) {
@@ -14750,7 +14750,7 @@ function tribunalMalacaVetoForm(law, decree, today) {
   return wrap;
 }
 
-function tribunalCorteMaiorSaveDecision(result) {
+function tribunalCorteMaiorSaveDecision(result, page = "corte") {
   tribunalData.corteMaiorDecisions = result.decisions;
   const decision = result.decision;
   if (decision && decision.lawId && Array.isArray(decision.articleTexts) && decision.articleTexts.length) {
@@ -14759,7 +14759,7 @@ function tribunalCorteMaiorSaveDecision(result) {
   }
   saveTribunalData();
   renderTribunal();
-  showTribunalPage("corte");
+  showTribunalPage(page);
 }
 // Fase 97 — versões escritas de pauta/decisão da Corte Maior
 // (ex.: Malaca ATIVAR x Leon ABSTENÇÃO no seguro do Gol), com
@@ -14779,6 +14779,77 @@ function tribunalCorteMaiorVersionsElements(versions) {
     elements.push(line);
   }
   return elements;
+}
+// Fase 98 — página 📋 Pautas: opção clara e visível (aba logo
+// depois do Início + botão grande no Início) com as pautas da
+// Corte Maior no topo, aguardando o Presidente primeiro. A pauta
+// do seguro do Gol estava enterrada na página Corte Maior, abaixo
+// da hierarquia e dos formulários — ele não encontrava.
+function renderTribunalPautas(today) {
+  const box = byId("tribunal-pautas-list");
+  if (!box) return;
+  box.replaceChildren();
+  const items = [...(Array.isArray(tribunalData.corteMaiorPauta) ? tribunalData.corteMaiorPauta : [])]
+    .sort((a, b) => (a.status === "aguardando-presidente" ? 0 : 1) - (b.status === "aguardando-presidente" ? 0 : 1) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  if (!items.length) {
+    const empty = document.createElement("li");
+    empty.className = "tribunal-corte-pauta-empty";
+    empty.textContent = "Nenhuma pauta esperando decisão agora.";
+    box.append(empty);
+    return;
+  }
+  const decisions = Array.isArray(tribunalData.corteMaiorDecisions) ? tribunalData.corteMaiorDecisions : [];
+  for (const entry of items) {
+    const li = document.createElement("li");
+    li.className = `tribunal-corte-pauta-item tribunal-pauta-item is-${entry.status}`;
+    const head = document.createElement("strong");
+    head.textContent = `${entry.status === "decidida" ? "✅ Decidida" : "📋 Aguardando o Presidente"} — ${entry.title}`;
+    const text = document.createElement("p");
+    text.textContent = entry.text;
+    li.append(head, text);
+    if (entry.proposal) {
+      const proposal = document.createElement("p");
+      proposal.className = "tribunal-corte-pauta-proposal";
+      proposal.textContent = entry.proposal;
+      li.append(proposal);
+    }
+    for (const element of tribunalCorteMaiorVersionsElements(entry.versions)) li.append(element);
+    const decision = decisions.find((item) => item.title === entry.title);
+    if (decision) {
+      const status = document.createElement("p");
+      status.className = "tribunal-pauta-decision-status";
+      const labels = { "valendo": "✅ Decisão da Corte Maior VALENDO", "em-recurso": "🗳️ Decisão em recurso — ministros votando", "mantida": "✅ Decisão mantida", "derrubada-veto-presidente": "🚫 Decisão derrubada pelo veto do Presidente", "derrubada-votacao": "🚫 Decisão derrubada pela votação" };
+      status.textContent = `${labels[decision.status] || decision.status}: ${decision.text}`;
+      li.append(status);
+      if (decision.status === "valendo") {
+        const appealButton = document.createElement("button");
+        appealButton.type = "button";
+        appealButton.className = "subtle-button tribunal-pauta-appeal";
+        appealButton.textContent = "🗳️ Recorrer — levar à votação dos ministros";
+        appealButton.addEventListener("click", () => {
+          const result = tribunalCorteMaiorDecisionAppeal(tribunalData.corteMaiorDecisions, decision.id, "Recurso do Presidente pela página Pautas.", today, new Date());
+          if (!result.ok) { showToast("Esta decisão não cabe recurso agora."); return; }
+          tribunalCorteMaiorSaveDecision(result, "pautas");
+          showToast("🗳️ Recurso registrado: os 4 ministros votam manter ou derrubar.", "success");
+        });
+        li.append(appealButton);
+      }
+      if (["valendo", "em-recurso"].includes(decision.status)) {
+        const vetoButton = document.createElement("button");
+        vetoButton.type = "button";
+        vetoButton.className = "subtle-button tribunal-pauta-veto";
+        vetoButton.textContent = "🚫 Vetar decisão da Corte Maior";
+        vetoButton.addEventListener("click", () => {
+          const result = tribunalCorteMaiorDecisionVetoPresidente(tribunalData.corteMaiorDecisions, decision.id, "", today, new Date());
+          if (!result.ok) { showToast("Esta decisão não pode ser vetada agora."); return; }
+          tribunalCorteMaiorSaveDecision(result, "pautas");
+          showToast("🚫 Veto do Presidente registrado: decisão derrubada, histórico preservado.", "success");
+        });
+        li.append(vetoButton);
+      }
+    }
+    box.append(li);
+  }
 }
 // Fase 91 — página 🏛️ Corte Maior: hierarquia, pauta de
 // inconsistências esperando o Presidente, registro de novo item
@@ -16913,6 +16984,7 @@ function renderTribunal() {
   renderTribunalAgenda(today);
   renderTribunalOverview(today);
   renderTribunalPresident();
+  try { renderTribunalPautas(today); } catch (error) { console.error("Pautas não desenharam.", error); }
   try { renderTribunalCorteMaior(today); } catch (error) { console.error("Corte Maior não desenhou.", error); }
   renderTribunalMinistry();
   renderTribunalPrecedents();
@@ -16922,6 +16994,7 @@ function renderTribunal() {
   applyListPagination(byId("tribunal-sentences-pending-list"), "tribunal-sentences-pending", 3);
   applyListPagination(byId("tribunal-precedents-list"), "tribunal-precedents", 5);
   applyListPagination(byId("tribunal-corte-pauta"), "tribunal-corte-pauta", 5);
+  applyListPagination(byId("tribunal-pautas-list"), "tribunal-pautas", 3);
   applyListPagination(byId("tribunal-corte-decisions"), "tribunal-corte-decisions", 5);
   applyListPagination(byId("tribunal-minister-votes-list"), "tribunal-minister-votes", 5);
   applyListPagination(byId("tribunal-laws-list"), "tribunal-laws", 5);
@@ -18698,6 +18771,7 @@ document.querySelectorAll(".tribunal-tab[data-tribunal-page]").forEach((tab) => 
 });
 // Fase 73 — botão grande no Início: consultar o advogado sem caçar aba.
 byId("tribunal-lawyer-open")?.addEventListener("click", () => showTribunalPage("advogado"));
+byId("tribunal-pautas-open")?.addEventListener("click", () => showTribunalPage("pautas"));
 // Fase 55 — abas das páginas da Saúde (Hoje, Pausa agora, Registros, Semana).
 document.querySelectorAll(".saude-tab[data-saude-page]").forEach((tab) => {
   tab.addEventListener("click", () => showSaudePage(tab.dataset.saudePage));

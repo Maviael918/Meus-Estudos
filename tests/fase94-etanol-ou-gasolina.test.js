@@ -86,6 +86,6 @@ describe("Fase 94 — Etanol ou gasolina?", () => {
     expect(css).toContain(".car-fuel-choice-button");
     expect(css).toContain("min-height: 56px");
     expect(tema).toContain(".car-fuel-choice");
-    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v79"');
+    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v80"');
   });
 });

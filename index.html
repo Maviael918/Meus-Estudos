@@ -639,6 +639,7 @@
                regra ou comportamento muda. -->
           <nav class="tribunal-tabs" aria-label="Páginas do Tribunal">
             <button class="tribunal-tab is-active" type="button" data-tribunal-page="inicio" aria-pressed="true">🏠 Início</button>
+            <button class="tribunal-tab" type="button" data-tribunal-page="pautas" aria-pressed="false">📋 Pautas</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="advogado" aria-pressed="false">🧑‍⚖️ Consultar advogado</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="audiencias" aria-pressed="false">📅 Audiências</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="leis" aria-pressed="false">📖 Leis</button>
@@ -656,12 +657,20 @@
             <p class="tribunal-sync-status" id="tribunal-sync-status" aria-live="polite">Só neste aparelho — entre na conta para sincronizar</p>
             <button class="subtle-button" id="tribunal-sync-now" type="button">Sincronizar agora</button>
           </div>
+          <button class="tribunal-lawyer-big-button" id="tribunal-pautas-open" type="button">📋 Pautas<small>Decisões esperando você, Presidente — seguro do Gol e outras pautas</small></button>
           <button class="tribunal-lawyer-big-button" id="tribunal-lawyer-open" type="button">🧑‍⚖️ Consultar meu advogado<small>Pergunte se pode beber uma taça, se está liberado da limpeza… ele explica pela lei</small></button>
           <section class="panel bemestar-card bemestar-wide-card tribunal-agenda-card" aria-labelledby="tribunal-agenda-title">
             <p class="eyebrow">O QUE ESPERA DECISÃO</p><h3 id="tribunal-agenda-title">📋 Pauta do dia</h3>
             <div id="tribunal-agenda" aria-live="polite"></div>
           </section>
           <div class="tribunal-overview" id="tribunal-overview" aria-live="polite"></div>
+          </div>
+          <div class="tribunal-page hidden" id="tribunal-page-pautas">
+          <section class="panel bemestar-card bemestar-wide-card tribunal-pautas-card" aria-labelledby="tribunal-pautas-title">
+            <p class="eyebrow">DECISÕES ESPERANDO O PRESIDENTE</p><h3 id="tribunal-pautas-title">📋 Pautas</h3>
+            <p class="bemestar-card-note">Aqui ficam as pautas do Tribunal: o que a Corte Maior decidiu, as versões de cada ministro e o que espera a sua palavra, Presidente. Toque em Recorrer ou Vetar direto aqui.</p>
+            <ul class="tribunal-corte-pauta" id="tribunal-pautas-list"></ul>
+          </section>
           </div>
           <div class="tribunal-page hidden" id="tribunal-page-sentencas">
           <section class="panel bemestar-card bemestar-wide-card tribunal-sentences-card" aria-labelledby="tribunal-sentences-title">

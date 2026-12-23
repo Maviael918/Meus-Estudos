@@ -26,10 +26,11 @@ describe("Fase 73 — consultar advogado fácil de achar", () => {
   it("aba consultar é a segunda, logo depois do Início", () => {
     const tabs = [...html.matchAll(/data-tribunal-page="([a-z]+)"/g)].map((m) => m[1]);
     expect(tabs[0]).toBe("inicio");
-    expect(tabs[1]).toBe("advogado");
-    expect(tabs).toHaveLength(12); // Fase 91: + Corte Maior
+    expect(tabs[1]).toBe("pautas"); // Fase 98: Pautas logo depois do Início
+    expect(tabs[2]).toBe("advogado");
+    expect(tabs).toHaveLength(13); // Fase 91: + Corte Maior
   });
   it("cache sobe para v55", () => {
-    expect(sw).toContain("meus-estudos-v79");
+    expect(sw).toContain("meus-estudos-v80");
   });
 });
