@@ -276,6 +276,6 @@ describe("Fase 52 — Presidente Maviael e a canetada", () => {
     expect(app).toContain("renderTribunalPresident");
     expect(css).toContain(".tribunal-law-decree");
     expect(css).toContain(".tribunal-president-toggle");
-    expect(sw).toContain("meus-estudos-v83");
+    expect(sw).toContain("meus-estudos-v84");
   });
 });
