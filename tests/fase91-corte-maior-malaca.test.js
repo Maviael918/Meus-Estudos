@@ -247,6 +247,6 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
     expect(app).toContain("renderTribunalCorteMaior(today)");
     expect(app).toContain("tribunalMalacaVetoForm(law, decree, today)");
     expect(app).toContain('"corte"');
-    expect(sw).toContain("meus-estudos-v84");
+    expect(sw).toContain("meus-estudos-v85");
   });
 });
