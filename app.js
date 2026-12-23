@@ -4919,7 +4919,7 @@ function tribunalAccusationAdd(accusations, input, today) {
   if (!lawId) return { ok: false, error: "lei-obrigatoria" };
   if (!what) return { ok: false, error: "o-que-aconteceu-obrigatorio" };
   if (!outcome) return { ok: false, error: "resultado-obrigatorio" };
-  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10));
+  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : studyDateValue());
   const measure = tribunalBreachMeasure(lawId, date);
   // Fase 43 — nível de embriaguez relatado (1 leve/consciente,
   // 2 consciente de risco, 3 inconsciência): define a gravidade da
@@ -5084,7 +5084,7 @@ function tribunalAppeal(caseRecord, argument, appealDate) {
   // o seu próprio id de audiência (audiencia-<caso>-inst<N>).
   if (caseRecord.appeal && caseRecord.appeal.status !== "decidida") return { ok: false, error: "recurso-ja-usado" };
   if (typeof argument !== "string" || !argument.trim()) return { ok: false, error: "argumento-vazio" };
-  const appealedOn = tribunalIsValidDate(appealDate) ? appealDate : new Date().toISOString().slice(0, 10);
+  const appealedOn = tribunalIsValidDate(appealDate) ? appealDate : studyDateValue();
   const hearingDate = tribunalAddBusinessDays(appealedOn, TRIBUNAL_HEARING_MAX_BUSINESS_DAYS);
   const cleanArgument = argument.trim().slice(0, 280);
   const nextLevel = (Number.isSafeInteger(caseRecord.instance) && caseRecord.instance >= 1 ? caseRecord.instance : 1) + 1;
@@ -5113,7 +5113,7 @@ function tribunalHoldHearing(hearing, caseRecord, decision, reason, externalRevi
   if (!TRIBUNAL_HEARING_DECISIONS.includes(decision)) return { ok: false, error: "decisao-invalida" };
   if (typeof reason !== "string" || !reason.trim()) return { ok: false, error: "motivo-vazio" };
   if (!caseRecord || typeof caseRecord !== "object" || caseRecord.id !== hearing.caseId) return { ok: false, error: "caso-invalido" };
-  const decidedOn = tribunalIsValidDate(decidedDate) ? decidedDate : new Date().toISOString().slice(0, 10);
+  const decidedOn = tribunalIsValidDate(decidedDate) ? decidedDate : studyDateValue();
   const cleanReason = reason.trim().slice(0, 400);
   const cleanExternal = typeof externalReview === "string" ? externalReview.trim().slice(0, 400) : "";
   const cleanSources = typeof sources === "string" ? sources.trim().slice(0, 400) : "";
@@ -5329,6 +5329,14 @@ function tribunalLawScoreboard(votes, kind) {
 // primeiro voto pode ser no mesmo dia da proposta).
 function tribunalLawVote(votes, powerId, decision, reason, date, proposalDate, validDecisions, options) {
   const cast = votes && typeof votes === "object" ? votes : {};
+  // Fase 101 — fuso: pedido feito à noite no Recife (depois das 21h)
+  // nasce com requestedAt em UTC já no dia seguinte, e a data da
+  // proposta saía "amanhã": o voto daquela mesma noite caía em
+  // "data-invalida". Proposta no futuro em relação ao dia do voto é
+  // esse artefato de fuso — vale como proposta de hoje (o primeiro
+  // voto já podia ser no mesmo dia da proposta). Nenhuma regra de
+  // um-ministro-por-dia muda.
+  if (tribunalIsValidDate(proposalDate) && tribunalIsValidDate(date) && proposalDate > date) proposalDate = date;
   // Fase 65 — a Ministra Malaca vota a qualquer hora: sem ordem e
   // sem esperar o dia seguinte (só não pode votar duas vezes, nem
   // antes de a votação existir). Os outros 3 seguem um por dia.
@@ -5556,7 +5564,7 @@ function tribunalRequestLawChange(law, patch, now, reason, today) {
   if (typeof tribunalPresidentDecreeOpen === "function" && tribunalPresidentDecreeOpen(law)) return null;
   if (typeof tribunalLawExtinctionOpen === "function" && tribunalLawExtinctionOpen(law)) return null;
   const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
-  const requestDate = tribunalIsValidDate(today) ? today : requestedAt.slice(0, 10);
+  const requestDate = tribunalIsValidDate(today) ? today : studyDateValue(now instanceof Date ? now : new Date());
   const lock = tribunalLawChangeLock(law, requestDate);
   if (lock && lock.locked) return null;
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
@@ -5909,7 +5917,7 @@ function tribunalPresidentDecree(law, patch, reason, now, today, category, optio
   if (tribunalPresidentDecreeWaitingAppeal(law) && !quotaClarification) return { ok: false, error: "canetada-aguardando-recurso" };
   if (JSON.stringify(before) === JSON.stringify(after)) return { ok: false, error: "sem-mudanca" };
   const requestedAt = now instanceof Date ? now.toISOString() : new Date().toISOString();
-  const effectiveDate = tribunalIsValidDate(today) ? today : requestedAt.slice(0, 10);
+  const effectiveDate = tribunalIsValidDate(today) ? today : studyDateValue(now instanceof Date ? now : new Date());
   const appealDays = TRIBUNAL_DECREE_CATEGORIES[decreeCategory].appealDays;
   const appealAvailableDate = appealDays ? tribunalDecreeAppealDate({ category: decreeCategory, effectiveDate }) : "";
   const decree = {
@@ -5959,7 +5967,7 @@ function tribunalPresidentRetroactiveDecree(law, cases, reason, now, today, cate
   if (decreeCategory === "bronze" && tribunalPresidentDecreeOpen(law)) return { ok: false, error: "canetada-em-revisao" };
   const cleanReason = typeof reason === "string" ? reason.trim().slice(0, 280) : "";
   if (!cleanReason) return { ok: false, error: "motivo-vazio" };
-  const effectiveDate = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const effectiveDate = tribunalIsValidDate(today) ? today : studyDateValue();
   const active = (Array.isArray(cases) ? cases : [])
     .filter((entry) => entry && entry.condenacao && entry.condenacao.lawId === law.id
       && tribunalCondenacaoStatus(entry.condenacao, effectiveDate) === "ativa");
@@ -6365,7 +6373,8 @@ function tribunalVotePresidentDecree(law, decreeId, powerId, decision, reason, d
   if (decree.status !== "aguardando-revisao") return { ok: false, error: "canetada-ja-decidida" };
   const proposalDate = decree.appeal && tribunalIsValidDate(decree.appeal.date)
     ? decree.appeal.date
-    : (typeof decree.requestedAt === "string" ? decree.requestedAt.slice(0, 10) : "");
+    : (tribunalIsValidDate(decree.effectiveDate) ? decree.effectiveDate
+      : (typeof decree.requestedAt === "string" ? decree.requestedAt.slice(0, 10) : ""));
   const voted = tribunalLawVote(decree.votes, powerId, decision, reason, date, proposalDate, ["manter", "derrubar", "abstencao"], options);
   if (!voted.ok) return voted;
   const votes = voted.votes;
@@ -7217,7 +7226,7 @@ function tribunalPronunciarCondenacao(caseRecord, law, input, today) {
   const detectada = tribunalDetectGravidade(caseRecord.description, nivel);
   const gravidade = ["leve", "media", "grave"].includes(safe.gravidade) ? safe.gravidade : detectada.gravidade;
   const pena = tribunalPenaDaLei(law, gravidade);
-  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const date = tribunalIsValidDate(today) ? today : studyDateValue();
   const ponto = gravidade === "grave" ? "máximo" : gravidade === "media" ? "meio" : "mínimo";
   const fundamentacaoPadrao = `Cay descumpriu a ${tribunalLawNumberLabel(law.number)} — ${law.title}${detectada.motivos.length ? ` (${detectada.motivos.join("; ")})` : ""}. A pena sai da punição escrita na lei: "${punicao}" Gravidade ${TRIBUNAL_GRAVIDADE_LABELS[gravidade]}: pena no ${ponto} da faixa. O Advogado defende Izaquiel, que escreveu esta lei quando estava calmo.`;
   const fundamentacao = typeof safe.fundamentacao === "string" && safe.fundamentacao.trim()
@@ -7326,7 +7335,7 @@ function tribunalRegistrarPagamentoHoras(caseRecord, horas, today) {
   if (!caseRecord || typeof caseRecord !== "object" || !caseRecord.condenacao) return { ok: false, error: "sem-sentenca" };
   const quantidade = Number(horas);
   if (!Number.isFinite(quantidade) || quantidade <= 0) return { ok: false, error: "horas-invalidas" };
-  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const date = tribunalIsValidDate(today) ? today : studyDateValue();
   const progresso = tribunalSentencaProgresso(caseRecord.condenacao, date);
   if (progresso.status === "encerrada-retroativa") return { ok: false, error: "sentenca-encerrada-retroativa" };
   if (progresso.multaHoras <= 0) return { ok: false, error: "sem-multa" };
@@ -7343,7 +7352,7 @@ function tribunalRegistrarPagamentoHoras(caseRecord, horas, today) {
 }
 function tribunalMarcarSentencaCumprida(caseRecord, today) {
   if (!caseRecord || typeof caseRecord !== "object" || !caseRecord.condenacao) return { ok: false, error: "sem-sentenca" };
-  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const date = tribunalIsValidDate(today) ? today : studyDateValue();
   const condenacao = { ...caseRecord.condenacao, cumpridaEm: date };
   return { ok: true, condenacao, case: { ...caseRecord, condenacao } };
 }
@@ -7397,7 +7406,7 @@ function tribunalRegistrarCrimeSentenca(law, accusation, today) {
   if (!accusation || typeof accusation !== "object") return { ok: false, error: "acusacao-invalida" };
   if (!["cedi", "meio-termo"].includes(accusation.outcome)) return { ok: false, error: "sem-crime" };
   const date = tribunalIsValidDate(today) ? today
-    : tribunalIsValidDate(accusation.date) ? accusation.date : new Date().toISOString().slice(0, 10);
+    : tribunalIsValidDate(accusation.date) ? accusation.date : studyDateValue();
   const what = typeof accusation.what === "string" ? accusation.what : "";
   const type = law.id === TRIBUNAL_ALCOHOL_LAW_ID ? "alcool" : "outro";
   const base = {
@@ -7455,7 +7464,7 @@ function tribunalAdvogadoRecorrerPrimeiraInstancia(caseRecord, argument, today) 
   if (["mantida", "reduzida", "anulada"].includes(recursoAtual.status)) return { ok: false, error: "ja-julgado" };
   if (typeof caseRecord.condenacao.anuladaEm === "string" && caseRecord.condenacao.anuladaEm) return { ok: false, error: "sentenca-anulada" };
   if (typeof argument !== "string" || !argument.trim()) return { ok: false, error: "argumento-vazio" };
-  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const date = tribunalIsValidDate(today) ? today : studyDateValue();
   const cleanArgument = argument.trim().slice(0, 280);
   const hearingDate = tribunalAddBusinessDays(date, TRIBUNAL_HEARING_MAX_BUSINESS_DAYS);
   const hearingId = `audiencia-${caseRecord.id}-primeira-instancia`;
@@ -7731,7 +7740,7 @@ function tribunalRequestReview(caseRecord, reason, context, today) {
   const rejudged = tribunalBenchJudge({ type: caseRecord.type, description: caseRecord.description, amountCents: caseRecord.amountCents, criteria: caseRecord.criteria }, ctx);
   const previousVerdict = caseRecord.verdict;
   const changed = rejudged.verdict !== previousVerdict;
-  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const date = tribunalIsValidDate(today) ? today : studyDateValue();
   const request = { reason: cleanReason, date, previousVerdict, newVerdict: rejudged.verdict, changed, votes: rejudged.votes };
   const reviewRequests = [...(Array.isArray(caseRecord.reviewRequests) ? caseRecord.reviewRequests : []), request];
   const updatedCase = { ...caseRecord, verdict: rejudged.verdict, reason: rejudged.reason, lawId: rejudged.lawId || null, votes: rejudged.votes, criteriaInfluence: rejudged.criteriaInfluence || "", reviewRequests };
@@ -7814,7 +7823,7 @@ function tribunalMoveInstance(caseRecord, decision, reason, today, hearings) {
   const decidedHearing = tribunalDecidedHearing(caseRecord, list);
   if (decidedHearing) {
     if (!cleanReason) return { ok: false, error: "motivo-vazio" };
-    const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+    const date = tribunalIsValidDate(today) ? today : studyDateValue();
     const level = currentLevel + 1;
     const hearingId = `audiencia-${caseRecord.id}-inst${level}`;
     const hearingDate = tribunalAddBusinessDays(date, TRIBUNAL_HEARING_MAX_BUSINESS_DAYS);
@@ -7838,7 +7847,7 @@ function tribunalMoveInstance(caseRecord, decision, reason, today, hearings) {
   }
   if (!validDecisions.includes(decision)) return { ok: false, error: "decisao-invalida" };
   if (!cleanReason) return { ok: false, error: "motivo-vazio" };
-  const date = tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const date = tribunalIsValidDate(today) ? today : studyDateValue();
   const level = currentLevel + 1;
   const instanceRecord = { level, decision, reason: cleanReason, date };
   const instances = [...(Array.isArray(caseRecord.instances) ? caseRecord.instances : []), instanceRecord];
@@ -7931,7 +7940,7 @@ function tribunalDiaryAdd(entries, input, today) {
   const kinds = ["vontade", "gatilho", "vitoria", "deslize", "gasto", "estudo", "outro"];
   const persona = personas.includes(safe.persona) ? safe.persona : "todas";
   const kind = kinds.includes(safe.kind) ? safe.kind : "outro";
-  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10));
+  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : studyDateValue());
   const entry = { id: `diario-${Date.now()}-${Math.random().toString(16).slice(2)}`, date, createdAt: new Date().toISOString(), persona, kind, text };
   return { ok: true, entry, entries: [...list, entry] };
 }
@@ -8012,7 +8021,7 @@ function tribunalReportAdd(entries, input, today) {
   const temptationSaid = typeof safe.temptationSaid === "string" ? safe.temptationSaid.trim().slice(0, 140) : "";
   const resolveSaid = typeof safe.resolveSaid === "string" ? safe.resolveSaid.trim().slice(0, 140) : "";
   const caseId = typeof safe.caseId === "string" ? safe.caseId.trim().slice(0, 80) : "";
-  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10));
+  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : studyDateValue());
   const situationLabel = TRIBUNAL_REPORT_SITUATION_LABELS[situation] || "Outro";
   const outcomeLabel = TRIBUNAL_REPORT_OUTCOME_LABELS[outcome] || outcome;
   const text = what ? (where ? `${what} (${where})` : what) : `${situationLabel}${where ? ` em ${where}` : ""} — ${outcomeLabel.toLowerCase()}`;
@@ -8033,7 +8042,7 @@ function tribunalStoryAdd(entries, input, today) {
   const text = typeof safe.text === "string" ? safe.text.trim().slice(0, 280) : "";
   if (!text) return { ok: false, error: "texto-vazio" };
   const situation = TRIBUNAL_STORY_SITUATIONS.includes(safe.situation) ? safe.situation : "outro";
-  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : new Date().toISOString().slice(0, 10));
+  const date = tribunalIsValidDate(safe.date) ? safe.date : (tribunalIsValidDate(today) ? today : studyDateValue());
   const caseId = typeof safe.caseId === "string" ? safe.caseId.trim().slice(0, 80) : "";
   const entry = { id: `historia-${Date.now()}-${Math.random().toString(16).slice(2)}`, date, createdAt: new Date().toISOString(), persona: "todas", kind: "historia", forAdvogado: true, situation, text, caseId };
   return { ok: true, entry, entries: [...list, entry] };
