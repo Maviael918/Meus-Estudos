@@ -13,7 +13,7 @@ const sw = readFileSync(new URL("../service-worker.js", import.meta.url), "utf8"
 
 describe("Fase 80 — botão de registrar intensidade da vontade", () => {
   it("cache sobe para v62", () => {
-    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v83"');
+    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v84"');
   });
 
   it("botão e área do registro têm ids diferentes", () => {

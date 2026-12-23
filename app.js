@@ -5324,6 +5324,27 @@ function tribunalLawScoreboard(votes, kind) {
   if (aguardando) detailParts.push(`${aguardando} ${aguardando === 1 ? "ministro ainda não votou" : "ministros ainda não votaram"}`);
   return { chips, favor, against, abstencao, aguardando, score: `${favor} a ${against}`, detail: detailParts.join(" · ") };
 }
+// Fase 102 — caixa de votação dinâmica (pedido dele em 23/12/2026:
+// "tá muito simples", não viu opção de votar). Estado puro da
+// caixa: placar, cadeiras dos 4 ministros, se fechou (4 votos) e
+// o resultado em letras grandes. NENHUMA regra muda: decisão só
+// com os 4, maioria decide, empate 2 a 2 mantém como está.
+function tribunalVoteBoxState(votes, kind) {
+  const board = tribunalLawScoreboard(votes, kind);
+  const total = board.favor + board.against + board.abstencao;
+  const closed = total === TRIBUNAL_MINISTER_ORDER.length;
+  const labels = {
+    pauta: ["ATIVAR", "NÃO ATIVAR"],
+    extincao: ["EXTINGUIR", "MANTER A LEI"],
+    canetada: ["MANTER A CANETADA", "DERRUBAR"],
+    revisao: ["MANTER A LEI", "ABRIR CORREÇÃO"]
+  }[kind] || ["APROVAR", "REPROVAR"];
+  const resultText = !closed ? ""
+    : board.favor > board.against ? `🏆 ${labels[0]} venceu por ${board.favor} a ${board.against}!`
+    : board.against > board.favor ? `🏆 ${labels[1]} venceu por ${board.against} a ${board.favor}!`
+    : `⚖️ Empate ${board.favor} a ${board.against} — fica como está.`;
+  return { ...board, total, closed, favorLabel: labels[0], againstLabel: labels[1], resultText };
+}
 // Um voto por dia: o poder precisa ser o próximo da ordem, o motivo é
 // obrigatório e a data precisa ser depois do dia do voto anterior (o
 // primeiro voto pode ser no mesmo dia da proposta).
@@ -6157,6 +6178,28 @@ function tribunalCorteMaiorPautaDecide(items, itemId, decision, now) {
     decidedAt: now instanceof Date ? now.toISOString() : new Date().toISOString()
   };
   return { ok: true, item: next[index], items: next };
+}
+// Fase 102 — votar numa pauta da Corte Maior (ex.: seguro do Gol)
+// direto na página 📋 Pautas/Corte Maior, sem depender de texto na
+// descrição. Mesmas regras de sempre via tribunalLawVote: Rafael,
+// Leon e Helena um por dia em dias distintos, Malaca a qualquer
+// hora, versão escrita obrigatória (abstenção também), decisão só
+// com os 4 e empate mantém. Serve também para registrar voto que
+// ele traz de outra IA (ex.: o Leon). A pauta continua aguardando
+// a palavra do Presidente: o placar não decide sozinho por ele.
+function tribunalCorteMaiorPautaVote(items, itemId, powerId, decision, reason, date) {
+  const list = Array.isArray(items) ? items : [];
+  const index = list.findIndex((item) => item && item.id === itemId);
+  if (index < 0) return { ok: false, error: "item-invalido" };
+  const current = list[index];
+  if (current.status === "decidida") return { ok: false, error: "item-ja-decidido" };
+  const proposalDate = typeof current.createdAt === "string" ? current.createdAt.slice(0, 10) : "";
+  const voted = tribunalLawVote(current.votes, powerId, decision, reason, date, proposalDate, ["ativar", "nao-ativar", "abstencao"]);
+  if (!voted.ok) return voted;
+  const state = tribunalVoteBoxState(voted.votes, "pauta");
+  const next = [...list];
+  next[index] = { ...current, votes: voted.votes };
+  return { ok: true, outcome: state.closed ? "fechada" : "aguardando", state, item: next[index], items: next };
 }
 // Veto da Corte Maior: a Malaca pode vetar canetada de ouro/prata
 // valendo sem votação a qualquer hora, sem esperar o prazo de
@@ -9852,6 +9895,26 @@ const FEEDBACK_SOUND_SEQUENCES = {
   pageflip: [
     { kind: "noise", delay: 0, duration: 0.16, filterFrequency: 1800, gain: 0.6 },
     { kind: "noise", delay: 0.14, duration: 0.22, filterFrequency: 3200, gain: 0.8 }
+  ],
+  // Fase 102 — martelada da justiça ao registrar voto: baque grave
+  // de madeira (ruído filtrado + tom baixo), sem arquivo externo.
+  // Respeita o liga/desliga de sons (playFeedbackSound).
+  gavel: [
+    { kind: "noise", delay: 0, duration: 0.07, filterFrequency: 900, gain: 1 },
+    { frequency: 118, delay: 0, duration: 0.2, type: "triangle" },
+    { kind: "noise", delay: 0.09, duration: 0.05, filterFrequency: 1400, gain: 0.6 },
+    { frequency: 196, delay: 0.09, duration: 0.14, type: "triangle" }
+  ],
+  // Fase 102 — votação fechada (4 votos): martelo bate 3 vezes.
+  gavel3: [
+    { kind: "noise", delay: 0, duration: 0.07, filterFrequency: 900, gain: 1 },
+    { frequency: 118, delay: 0, duration: 0.18, type: "triangle" },
+    { kind: "noise", delay: 0.3, duration: 0.07, filterFrequency: 900, gain: 1 },
+    { frequency: 118, delay: 0.3, duration: 0.18, type: "triangle" },
+    { kind: "noise", delay: 0.6, duration: 0.09, filterFrequency: 800, gain: 1 },
+    { frequency: 110, delay: 0.6, duration: 0.3, type: "triangle" },
+    { frequency: 392, delay: 0.72, duration: 0.18, type: "sine" },
+    { frequency: 587.33, delay: 0.8, duration: 0.18, type: "sine" }
   ],
   calmchime: [
     { frequency: 523.25, delay: 0, duration: 0.35, type: "sine" },
@@ -13985,26 +14048,111 @@ function renderTribunalHearings(today) {
 // por poder — verde favorável, vermelho contra, cinza abstenção ou
 // ainda não votou — para ver de relance quem já votou e como. Usado na
 // caixa de votação da lista de leis e no modal "Ver descrição".
+// Fase 102 — caixa de votação DINÂMICA (pedido dele em 23/12/2026:
+// martelo da justiça grande no topo, 4 cadeiras dos ministros em
+// fila, placar grande que anima, botões de votar impossíveis de
+// não achar). Quem votou acende em dourado com o voto embaixo;
+// quem falta fica apagado "aguardando". Só interface: nenhuma
+// regra de votação muda.
 function tribunalLawScoreboardElement(votes, kind) {
-  const board = tribunalLawScoreboard(votes, kind);
+  const state = tribunalVoteBoxState(votes, kind);
   const wrap = document.createElement("div");
-  wrap.className = "tribunal-law-scoreboard";
+  wrap.className = "tribunal-law-scoreboard tribunal-vote-box";
+  const header = document.createElement("div");
+  header.className = "tribunal-vote-box-header";
+  const gavel = document.createElement("span");
+  gavel.className = "tribunal-vote-gavel";
+  gavel.setAttribute("aria-hidden", "true");
+  gavel.textContent = "🔨";
+  const title = document.createElement("span");
+  title.className = "tribunal-vote-box-title";
+  title.textContent = state.closed ? "⚖️ Votação fechada" : "⚖️ Caixa de votação dos 4 ministros";
+  header.append(gavel, title);
+  wrap.append(header);
   const score = document.createElement("p");
-  score.className = "tribunal-law-score";
-  score.textContent = `Placar: ${board.score}${board.detail ? ` · ${board.detail}` : ""}`;
+  score.className = "tribunal-law-score tribunal-vote-big-score is-score-pop";
+  score.dataset.score = state.score;
+  score.textContent = `Placar: ${state.score}${state.detail ? ` · ${state.detail}` : ""}`;
   wrap.append(score);
-  const chips = document.createElement("div");
-  chips.className = "tribunal-law-score-chips";
-  for (const chip of board.chips) {
-    const el = document.createElement("span");
-    el.className = `tribunal-law-score-chip is-${chip.state}`;
-    const mark = chip.state === "favoravel" ? "✓" : chip.state === "contra" ? "✕" : chip.state === "abstencao" ? "—" : "…";
-    const stateLabel = chip.state === "aguardando" ? "ainda não votou" : tribunalLawVoteLabel(chip.decision, kind);
-    el.textContent = `${mark} ${chip.label}: ${stateLabel}`;
-    chips.append(el);
+  const sides = document.createElement("p");
+  sides.className = "tribunal-vote-sides";
+  sides.textContent = `✅ ${state.favorLabel} ${state.favor} × ${state.against} ${state.againstLabel} ❌${state.abstencao ? ` · ⚪ ${state.abstencao} abstenção` : ""}`;
+  wrap.append(sides);
+  const chairs = document.createElement("div");
+  chairs.className = "tribunal-vote-chairs tribunal-law-score-chips";
+  for (const chip of state.chips) {
+    const minister = TRIBUNAL_MINISTERS.find((entry) => entry.id === chip.powerId) || { name: chip.label, office: "" };
+    const el = document.createElement("div");
+    el.className = `tribunal-vote-chair tribunal-law-score-chip is-${chip.state}${chip.state === "aguardando" ? "" : " is-voted"}`;
+    el.dataset.minister = chip.powerId;
+    const chairIcon = document.createElement("span");
+    chairIcon.className = "tribunal-vote-chair-icon";
+    chairIcon.setAttribute("aria-hidden", "true");
+    chairIcon.textContent = chip.state === "aguardando" ? "🪑" : "🔨";
+    const name = document.createElement("span");
+    name.className = "tribunal-vote-chair-name";
+    name.textContent = minister.name;
+    const office = document.createElement("span");
+    office.className = "tribunal-vote-chair-office";
+    office.textContent = minister.office.replace(/^Ministr[oa] d[oa] /, "");
+    const voteLabel = document.createElement("span");
+    voteLabel.className = "tribunal-vote-chair-vote";
+    const mark = chip.state === "favoravel" ? "✅" : chip.state === "contra" ? "❌" : chip.state === "abstencao" ? "⚪" : "⏳";
+    voteLabel.textContent = chip.state === "aguardando" ? "⏳ aguardando" : `${mark} ${tribunalLawVoteLabel(chip.decision, kind)}`;
+    el.append(chairIcon, name, office, voteLabel);
+    chairs.append(el);
   }
-  wrap.append(chips);
+  wrap.append(chairs);
+  if (state.closed && state.resultText) {
+    const result = document.createElement("p");
+    result.className = "tribunal-vote-result";
+    result.textContent = state.resultText;
+    wrap.append(result);
+  }
   return wrap;
+}
+// Fase 102 — martelo batendo na tela ao registrar voto, no
+// espírito do 😘 gigante dos estudos: overlay grande por ~3s,
+// sem bloquear toques (pointer-events: none), som de martelada
+// respeitando o liga/desliga. Fechou os 4 votos: martelo bate
+// 3 vezes, fogos dourados e resultado em letras grandes.
+const TRIBUNAL_GAVEL_OVERLAY_MS = 3000;
+let tribunalGavelTimer = null;
+function hideTribunalGavelVote() {
+  if (tribunalGavelTimer !== null && typeof window !== "undefined" && typeof window.clearTimeout === "function") window.clearTimeout(tribunalGavelTimer);
+  tribunalGavelTimer = null;
+  if (typeof document !== "undefined" && typeof document.querySelector === "function") document.querySelector(".tribunal-gavel-overlay")?.remove();
+}
+function showTribunalGavelVote(options) {
+  const safe = options && typeof options === "object" ? options : {};
+  if (typeof document === "undefined" || !document.body || typeof document.createElement !== "function") return false;
+  hideTribunalGavelVote();
+  const closed = safe.closed === true;
+  const overlay = document.createElement("div");
+  overlay.className = `tribunal-gavel-overlay${closed ? " is-closed" : ""}`;
+  overlay.setAttribute("role", "status");
+  const captionText = typeof safe.caption === "string" && safe.caption ? safe.caption : closed ? "Votação fechada!" : "Voto registrado!";
+  overlay.setAttribute("aria-label", captionText);
+  const gavel = document.createElement("span");
+  gavel.className = "tribunal-gavel-big";
+  gavel.setAttribute("aria-hidden", "true");
+  gavel.textContent = "🔨";
+  const base = document.createElement("span");
+  base.className = "tribunal-gavel-base";
+  base.setAttribute("aria-hidden", "true");
+  base.textContent = "⚖️";
+  const caption = document.createElement("span");
+  caption.className = "tribunal-gavel-caption";
+  caption.textContent = captionText;
+  overlay.append(gavel, base, caption);
+  document.body.appendChild(overlay);
+  playFeedbackSound(closed ? "gavel3" : "gavel");
+  playFeedbackHaptic(closed ? [40, 80, 40, 80, 80] : [40]);
+  if (closed && typeof celebrationFireworks === "function") celebrationFireworks();
+  if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
+    tribunalGavelTimer = window.setTimeout(hideTribunalGavelVote, TRIBUNAL_GAVEL_OVERLAY_MS);
+  }
+  return true;
 }
 function tribunalLawVoteBox(law, kind, today) {
   const openReview = kind === "revisao" ? tribunalLawReviewOpen(law) : null;
@@ -14166,32 +14314,32 @@ function tribunalLawVoteBox(law, kind, today) {
   const day = TRIBUNAL_LAW_POWER_ORDER.indexOf(voterPower) + 1;
   const isMalaca = voterPower === "malaca";
   const form = document.createElement("form");
-  form.className = "tribunal-report-box";
+  form.className = "tribunal-report-box tribunal-vote-form";
   const label = document.createElement("p");
-  label.className = "tribunal-report-outcome-label";
+  label.className = "tribunal-report-outcome-label tribunal-vote-form-title";
   label.textContent = isMalaca
-    ? `🏛️ Malaca — Ministra do Presidente, 4º voto a qualquer hora: ${next.question}`
+    ? `🗳️ VOTAR AGORA — 🏛️ Malaca, Ministra do Presidente, 4º voto a qualquer hora: ${next.question}`
     : kind === "extincao"
-    ? `Dia ${day} — ${next.label} vota hoje: extinguir esta lei ou manter a lei em vigor?`
+    ? `🗳️ VOTAR AGORA — Dia ${day}: ${next.label} vota hoje: extinguir esta lei ou manter a lei em vigor?`
     : kind === "canetada"
-    ? `Dia ${day} — ${next.label} vota hoje: manter a canetada do Presidente ou derrubar e voltar à versão anterior?`
+    ? `🗳️ VOTAR AGORA — Dia ${day}: ${next.label} vota hoje: manter a canetada do Presidente ou derrubar e voltar à versão anterior?`
     : kind === "revisao"
-    ? `Dia ${day} — ${next.label} vota hoje: manter a lei como está ou abrir uma correção?`
-    : `Dia ${day} — ${next.label} vota hoje: ${next.question}`;
+    ? `🗳️ VOTAR AGORA — Dia ${day}: ${next.label} vota hoje: manter a lei como está ou abrir uma correção?`
+    : `🗳️ VOTAR AGORA — Dia ${day}: ${next.label} vota hoje: ${next.question}`;
   const decisionRow = document.createElement("div");
   decisionRow.className = "tribunal-report-outcomes";
   let decision = "";
   const decisionButtons = [];
   const options = kind === "extincao"
-    ? [["extinguir", "Extinguir a lei"], ["manter", "Manter a lei"], ["abstencao", "Abster-se"]]
+    ? [["extinguir", "✅ Extinguir a lei"], ["manter", "❌ Manter a lei"], ["abstencao", "⚪ Abster-se"]]
     : kind === "canetada"
-    ? [["manter", "Manter a canetada"], ["derrubar", "Derrubar"], ["abstencao", "Abster-se"]]
+    ? [["manter", "✅ Manter a canetada"], ["derrubar", "❌ Derrubar"], ["abstencao", "⚪ Abster-se"]]
     : kind === "revisao"
-    ? [["manter", "Manter"], ["abrir-correcao", "Abrir correção"], ["abstencao", "Abster-se"]]
-    : [["aprovado", "Aprovar"], ["reprovado", "Reprovar"], ["abstencao", "Abster-se"]];
+    ? [["manter", "✅ Manter"], ["abrir-correcao", "❌ Abrir correção"], ["abstencao", "⚪ Abster-se"]]
+    : [["aprovado", "✅ Aprovar"], ["reprovado", "❌ Reprovar"], ["abstencao", "⚪ Abster-se"]];
   for (const [value, text] of options) {
     const chip = document.createElement("button");
-    chip.className = "tribunal-report-chip";
+    chip.className = "tribunal-report-chip tribunal-vote-big-button";
     chip.type = "button";
     chip.dataset.decision = value;
     chip.setAttribute("aria-pressed", "false");
@@ -14229,9 +14377,9 @@ function tribunalLawVoteBox(law, kind, today) {
     ? "Um ministro por dia: o próximo ministro só vota amanhã. Vale a maioria — se a maioria votar abrir correção, a lei entra na correção; empate mantém a lei."
     : "Um ministro por dia: o próximo ministro só vota amanhã. Vale a maioria: 2 a 1 decide, e o empate não aprova.";
   const save = document.createElement("button");
-  save.className = "subtle-button";
+  save.className = "subtle-button tribunal-vote-register";
   save.type = "submit";
-  save.textContent = "Registrar voto";
+  save.textContent = "🔨 Registrar voto";
   form.append(label, decisionRow, reasonLabel, reasonInput, note, save);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -14274,6 +14422,7 @@ function tribunalLawVoteBox(law, kind, today) {
       if (result.draft) tribunalData.lawDrafts.push(result.draft);
       saveTribunalData();
       renderTribunal();
+      showTribunalGavelVote({ closed: true, caption: result.outcome === "empatado" ? "⚖️ Empate — a lei não entra em vigor" : "❌ Maioria reprovou — a lei não entra em vigor" });
       showToast(result.outcome === "empatado"
         ? "Empate entre os 4 ministros — a lei não entra em vigor. Ela ficou como rascunho para você ajustar."
         : `A lei não entra em vigor: a maioria reprovou. Ela ficou como rascunho para você ajustar.`);
@@ -14283,6 +14432,11 @@ function tribunalLawVoteBox(law, kind, today) {
     if (result.outcome === "extinta") tribunalOpenLawId = null;
     saveTribunalData();
     renderTribunal();
+    // Fase 102 — martelo bate ao registrar; fechou os 4 votos,
+    // bate 3x com fogos dourados e resultado grande.
+    showTribunalGavelVote(result.outcome
+      ? { closed: true, caption: "⚖️ Votação fechada — os 4 ministros votaram!" }
+      : { closed: false, caption: `🔨 ${next.label.split(" — ")[0]} votou!` });
     if (result.outcome === "extinta") {
       showToast("A maioria aprovou: a lei foi extinta e saiu do livrinho e dos históricos.", "success");
     } else if (result.outcome === "rejeitada" && kind === "extincao") {
@@ -14851,6 +15005,88 @@ function tribunalCorteMaiorPautaVotesElements(item) {
   }
   return elements;
 }
+
+// Fase 102 — formulário GRANDE de votar numa pauta (ele não viu
+// opção de votar na pauta do seguro): quem é o próximo ministro,
+// botões ✅ ATIVAR / ❌ NÃO ATIVAR / ⚪ ABSTER-SE bem grandes,
+// versão escrita obrigatória e botão 🔨 Registrar voto. Também
+// serve para registrar voto trazido de outra IA (ex.: Leon).
+// Regras iguais: um por dia na ordem, Malaca qualquer hora,
+// decisão só com os 4, empate mantém.
+function tribunalCorteMaiorPautaVoteFormElement(entry, today, page) {
+  const votes = entry && entry.votes && typeof entry.votes === "object" ? entry.votes : {};
+  if (!entry || entry.status === "decidida") return null;
+  const state = tribunalVoteBoxState(votes, "pauta");
+  if (state.closed) return null;
+  const nextPower = tribunalLawNextPower(votes) || (votes.malaca ? null : "malaca");
+  if (!nextPower) return null;
+  const minister = TRIBUNAL_MINISTERS.find((item) => item.id === nextPower);
+  const form = document.createElement("form");
+  form.className = "tribunal-report-box tribunal-vote-form tribunal-pauta-vote-form";
+  const title = document.createElement("p");
+  title.className = "tribunal-report-outcome-label tribunal-vote-form-title";
+  title.textContent = `🗳️ VOTAR AGORA — próximo voto: ${minister.label}`;
+  const note = document.createElement("p");
+  note.className = "tribunal-report-note tribunal-vote-form-note";
+  note.textContent = "Um ministro por dia, na ordem Rafael → Leon → Helena; Malaca vota a qualquer hora. A decisão só sai com os 4 votos e empate mantém como está. Se o voto veio de outra IA (ex.: Leon), cole a versão dela aqui embaixo e registre.";
+  const decisionRow = document.createElement("div");
+  decisionRow.className = "tribunal-report-outcomes tribunal-vote-decisions";
+  let decision = "";
+  const decisionButtons = [];
+  for (const [value, text] of [["ativar", "✅ ATIVAR"], ["nao-ativar", "❌ NÃO ATIVAR"], ["abstencao", "⚪ ABSTER-SE"]]) {
+    const chip = document.createElement("button");
+    chip.className = "tribunal-report-chip tribunal-vote-big-button";
+    chip.type = "button";
+    chip.dataset.decision = value;
+    chip.setAttribute("aria-pressed", "false");
+    chip.textContent = text;
+    chip.addEventListener("click", () => {
+      decision = value;
+      for (const other of decisionButtons) other.setAttribute("aria-pressed", other === chip ? "true" : "false");
+    });
+    decisionButtons.push(chip);
+    decisionRow.append(chip);
+  }
+  const reasonLabel = document.createElement("label");
+  reasonLabel.textContent = `Versão de ${minister.label} — motivo do voto (obrigatório)`;
+  const reasonInput = document.createElement("textarea");
+  reasonInput.className = "tribunal-pauta-vote-reason";
+  reasonInput.maxLength = 280;
+  reasonInput.rows = 3;
+  reasonInput.placeholder = "Escreva a versão deste ministro: por que ativa, não ativa ou se abstém.";
+  const save = document.createElement("button");
+  save.className = "subtle-button tribunal-vote-register tribunal-pauta-vote-save";
+  save.type = "submit";
+  save.textContent = `🔨 Registrar voto de ${minister.name}`;
+  form.append(title, note, decisionRow, reasonLabel, reasonInput, save);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const result = tribunalCorteMaiorPautaVote(tribunalData.corteMaiorPauta, entry.id, nextPower, decision, reasonInput.value, today);
+    if (!result.ok) {
+      const messages = {
+        "poder-fora-da-ordem": "Este ministro não é o próximo a votar — um por dia, na ordem Rafael, Leon, Helena; Malaca a qualquer hora.",
+        "decisao-invalida": "Toque em ✅ ATIVAR, ❌ NÃO ATIVAR ou ⚪ ABSTER-SE antes de registrar.",
+        "motivo-vazio": "Escreva a versão do ministro — o motivo do voto é obrigatório, também na abstenção.",
+        "mesmo-dia": "Cada ministro vota em um dia: o próximo ministro só vota amanhã.",
+        "data-invalida": "A data de hoje não é válida.",
+        "item-ja-decidido": "Esta pauta já foi decidida pelo Presidente."
+      };
+      showToast(messages[result.error] || "Não foi possível registrar o voto.");
+      return;
+    }
+    tribunalData.corteMaiorPauta = result.items;
+    saveTribunalData();
+    renderTribunal();
+    showTribunalPage(page || "pautas");
+    showTribunalGavelVote(result.outcome === "fechada"
+      ? { closed: true, caption: result.state.resultText }
+      : { closed: false, caption: `🔨 ${minister.name} votou! Placar ${result.state.score}` });
+    showToast(result.outcome === "fechada"
+      ? `⚖️ Votação fechada: ${result.state.resultText} A palavra final continua do Presidente.`
+      : `🗳️ Voto registrado: ${minister.label} ${tribunalLawVoteLabel(decision, "pauta")}. Placar ${result.state.score}.`, "success");
+  });
+  return form;
+}
 // Fase 98 — página 📋 Pautas: opção clara e visível (aba logo
 // depois do Início + botão grande no Início) com as pautas da
 // Corte Maior no topo, aguardando o Presidente primeiro. A pauta
@@ -14885,6 +15121,8 @@ function renderTribunalPautas(today) {
       li.append(proposal);
     }
     for (const element of tribunalCorteMaiorPautaVotesElements(entry)) li.append(element);
+    const pautaVoteForm = tribunalCorteMaiorPautaVoteFormElement(entry, today, "pautas");
+    if (pautaVoteForm) li.append(pautaVoteForm);
     const decision = decisions.find((item) => item.title === entry.title);
     if (decision) {
       const status = document.createElement("p");
@@ -15038,8 +15276,9 @@ function renderTribunalCorteMaior(today) {
         li.append(vetoForm);
       }
       if (decision.status === "em-recurso") {
+        li.append(tribunalLawScoreboardElement(votes, "canetada"));
         const voteForm = document.createElement("form");
-        voteForm.className = "tribunal-report-box tribunal-corte-decision-vote-form";
+        voteForm.className = "tribunal-report-box tribunal-vote-form tribunal-corte-decision-vote-form";
         const ministerLabel = document.createElement("label");
         ministerLabel.textContent = "Qual ministro vota?";
         const ministerSelect = document.createElement("select");
@@ -15067,8 +15306,8 @@ function renderTribunalCorteMaior(today) {
         voteReason.maxLength = 280; voteReason.rows = 2;
         const voteButton = document.createElement("button");
         voteButton.type = "submit";
-        voteButton.className = "subtle-button tribunal-corte-decision-vote-save";
-        voteButton.textContent = "🗳️ Registrar voto do ministro";
+        voteButton.className = "subtle-button tribunal-vote-register tribunal-corte-decision-vote-save";
+        voteButton.textContent = "🔨 Registrar voto do ministro";
         voteForm.append(ministerLabel, ministerSelect, decisionLabel, decisionSelect, voteReasonLabel, voteReason, voteButton);
         voteForm.addEventListener("submit", (event) => {
           event.preventDefault();
@@ -15079,6 +15318,9 @@ function renderTribunalCorteMaior(today) {
             return;
           }
           tribunalCorteMaiorSaveDecision(result);
+          showTribunalGavelVote(result.outcome === "aguardando"
+            ? { closed: false, caption: "🔨 Voto registrado!" }
+            : { closed: true, caption: result.outcome === "mantida" ? "✅ Decisão mantida pela maioria!" : "🚫 Decisão derrubada pela maioria!" });
           showToast(result.outcome === "aguardando" ? "🗳️ Voto registrado. Faltam ministros votarem." : result.outcome === "mantida" ? "✅ Decisão da Corte Maior mantida pela maioria." : "🚫 Decisão da Corte Maior derrubada pela maioria.", "success");
         });
         li.append(voteForm);
@@ -15126,6 +15368,8 @@ function renderTribunalCorteMaior(today) {
         li.append(proposal);
       }
       for (const element of tribunalCorteMaiorPautaVotesElements(entry)) li.append(element);
+      const cortePautaVoteForm = tribunalCorteMaiorPautaVoteFormElement(entry, today, "corte");
+      if (cortePautaVoteForm) li.append(cortePautaVoteForm);
       if (entry.status === "decidida") {
         const decision = document.createElement("p");
         decision.className = "tribunal-corte-pauta-decision";

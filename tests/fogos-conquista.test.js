@@ -328,7 +328,7 @@ describe("Fogos de artifício — onde dispara e onde não dispara (Fase 39)", (
 
   it("nenhum outro lugar do app acende os fogos: a lista de chamadas é fechada", () => {
     const calls = [...app.matchAll(/celebrationFireworks\(\);/g)];
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7); // Fase 102: + votação fechada (pedido dele)
     const callers = calls.map((call) => {
       const before = app.slice(0, call.index);
       const functions = [...before.matchAll(/function ([A-Za-z0-9_]+)\(/g)];
@@ -340,7 +340,8 @@ describe("Fogos de artifício — onde dispara e onde não dispara (Fase 39)", (
       "recordStudyResponse",
       "saveCloudStudyAnswer",
       "tickGuestStudyTimer",
-      "tribunalVereditoRenderScene"
+      "tribunalVereditoRenderScene",
+      "showTribunalGavelVote"
     ]));
   });
 
