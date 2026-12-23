@@ -1952,3 +1952,57 @@ textarea {
 .notification-rule-dialog textarea {
   font-size: 16px;
 }
+
+/* Fase 99 — contraste das Pautas/Corte Maior: o cartão da pauta
+   tinha fundo claro (#fdf6dd) com texto claro herdado do tema —
+   ilegível no iPhone (ele reclamou em 22/12/2026). Fundo
+   azul-marinho do Veredito, texto claro, fontes grandes. */
+.tribunal-corte-pauta-item,
+.tribunal-pauta-item,
+.tribunal-corte-decision {
+  background: var(--tema-cartao-2);
+  color: var(--tema-texto);
+  border-color: var(--tema-ouro);
+  font-size: 16px;
+}
+.tribunal-corte-pauta-item strong,
+.tribunal-pauta-item strong {
+  color: var(--tema-ouro-claro);
+  font-size: 18px;
+}
+.tribunal-corte-pauta-item p,
+.tribunal-corte-pauta-proposal,
+.tribunal-corte-pauta-decision,
+.tribunal-pauta-decision-status,
+.tribunal-corte-version {
+  color: var(--tema-texto);
+  font-size: 16px;
+  line-height: 1.6;
+}
+.tribunal-corte-pauta-item .tribunal-corte-versions-score {
+  color: var(--tema-ouro-claro);
+  font-size: 17px;
+  font-weight: 800;
+}
+.tribunal-corte-pauta-empty {
+  color: var(--tema-texto-suave);
+  font-size: 16px;
+}
+.tribunal-corte-veto-item {
+  background: var(--tema-cartao-2);
+  color: var(--tema-texto);
+  border-color: var(--tema-ouro);
+}
+.tribunal-pauta-appeal,
+.tribunal-pauta-veto,
+.tribunal-corte-pauta-decide,
+.tribunal-corte-decision-appeal,
+.tribunal-corte-decision-veto {
+  min-height: 60px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 800;
+  background: var(--tema-navy-3);
+  color: var(--tema-texto);
+  border-color: var(--tema-ouro);
+}
