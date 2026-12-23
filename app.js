@@ -5268,6 +5268,12 @@ function tribunalLawVoteTally(votes) {
 }
 // Fase 33 — como o voto de um poder aparece na tela e no modal.
 function tribunalLawVoteLabel(decision, kind) {
+  if (kind === "pauta") {
+    if (decision === "ativar") return "votou ATIVAR";
+    if (decision === "nao-ativar") return "votou NÃO ATIVAR";
+    if (decision === "abstencao") return "absteve-se";
+    return decision;
+  }
   if (kind === "extincao") {
     if (decision === "extinguir") return "votou extinguir a lei";
     if (decision === "manter") return "votou manter a lei";
@@ -5300,8 +5306,8 @@ function tribunalLawVoteLabel(decision, kind) {
 // tribunalLawScoreboardElement.
 function tribunalLawScoreboard(votes, kind) {
   const cast = votes && typeof votes === "object" ? votes : {};
-  const favorDecision = kind === "extincao" ? "extinguir" : kind === "revisao" || kind === "canetada" ? "manter" : "aprovado";
-  const againstDecision = kind === "extincao" ? "manter" : kind === "revisao" ? "abrir-correcao" : kind === "canetada" ? "derrubar" : "reprovado";
+  const favorDecision = kind === "pauta" ? "ativar" : kind === "extincao" ? "extinguir" : kind === "revisao" || kind === "canetada" ? "manter" : "aprovado";
+  const againstDecision = kind === "pauta" ? "nao-ativar" : kind === "extincao" ? "manter" : kind === "revisao" ? "abrir-correcao" : kind === "canetada" ? "derrubar" : "reprovado";
   let favor = 0, against = 0, abstencao = 0, aguardando = 0;
   const chips = TRIBUNAL_MINISTER_ORDER.map((powerId) => {
     const vote = cast[powerId];
@@ -6071,6 +6077,15 @@ const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VERSOES = [
   { byLabel: "Malaca — Presidente da Corte Maior", stance: "ATIVAR", text: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" },
   { byLabel: "Leon — Ministro da Neurociência", stance: "ABSTENÇÃO", text: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" }
 ];
+// Fase 100 — votos FORMAIS dos ministros na pauta do seguro
+// (pedido dele em 22/12/2026: o voto do Leon e o da Malaca só
+// apareciam na descrição, não como voto no placar). Mesma
+// estrutura de votação dos ministros (ids religiao/ciencia/
+// historia/malaca). Rafael e Helena ainda não votaram.
+const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VOTOS = {
+  malaca: { decision: "ativar", reason: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" },
+  ciencia: { decision: "abstencao", reason: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" }
+};
 function tribunalCorteMaiorPautaSeguroGol() {
   return {
     id: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_PAUTA_ID,
@@ -6078,6 +6093,7 @@ function tribunalCorteMaiorPautaSeguroGol() {
     text: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_CONTEXTO,
     proposal: "Placar: Malaca (Corte Maior) ATIVAR · Leon (Neurociência) ABSTENÇÃO. Aguardando decisão do Presidente Maviael, que pode recorrer ou vetar.",
     versions: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VERSOES.map((version) => ({ ...version })),
+    votes: JSON.parse(JSON.stringify(TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VOTOS)),
     lawId: "", lawLabel: "",
     status: "aguardando-presidente",
     createdAt: "2026-12-22T22:18:00.000Z",
@@ -8814,10 +8830,24 @@ function normalizeTribunalData(value) {
     .filter((version) => version && typeof version === "object" && cleanText(version.byLabel, 80) && cleanText(version.stance, 40) && cleanText(version.text, 600))
     .slice(0,8)
     .map((version) => ({ byLabel: cleanText(version.byLabel, 80), stance: cleanText(version.stance, 40), text: cleanText(version.text, 600), date: isDate(version.date) ? version.date : "" }));
+  // Fase 100 — votos formais de pauta (ativar/não ativar/
+  // abstenção), mesma estrutura dos ministros.
+  const cleanCortePautaVotes = (votes) => {
+    const safeVotes = votes && typeof votes === "object" ? votes : {};
+    const clean = {};
+    for (const id of ["religiao", "ciencia", "historia", "malaca"]) {
+      const vote = safeVotes[id];
+      if (vote && typeof vote === "object" && ["ativar", "nao-ativar", "abstencao"].includes(vote.decision)) {
+        clean[id] = { decision: vote.decision, reason: cleanText(vote.reason, 600), date: isDate(vote.date) ? vote.date : "" };
+      }
+    }
+    return clean;
+  };
   const cleanCorteMaiorPauta = Array.isArray(value.corteMaiorPauta) ? value.corteMaiorPauta.filter((item) => item && typeof item === "object" && cleanId(item) && cleanText(item.title, 120) && cleanText(item.text, 600)).map((item) => ({
     id: cleanId(item), title: cleanText(item.title, 120), text: cleanText(item.text, 600),
     proposal: cleanText(item.proposal, 600),
     versions: cleanCorteVersions(item.versions),
+    votes: cleanCortePautaVotes(item.votes),
     lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
     lawLabel: cleanText(item.lawLabel, 120),
     status: item.status === "decidida" ? "decidida" : "aguardando-presidente",
@@ -8858,12 +8888,25 @@ function normalizeTribunalData(value) {
         { byLabel: "Malaca — Presidente da Corte Maior", stance: "ATIVAR", text: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" },
         { byLabel: "Leon — Ministro da Neurociência", stance: "ABSTENÇÃO", text: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" }
       ],
+      votes: {
+        malaca: { decision: "ativar", reason: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" },
+        ciencia: { decision: "abstencao", reason: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" }
+      },
       lawId: "", lawLabel: "",
       status: "aguardando-presidente",
       createdAt: "2026-12-22T22:18:00.000Z",
       createdBy: "Malaca — Presidente da Corte Maior",
       decidedAt: "", decision: ""
     });
+  }
+  // Fase 100 — backfill dos votos formais na pauta do seguro já
+  // existente nos dados dele (sem votos, só descrição): entra
+  // Malaca ATIVAR e Leon ABSTENÇÃO se ainda não houver voto
+  // deles; nunca sobrescreve voto/decisão/veto já registrados.
+  for (const item of cleanCorteMaiorPauta) {
+    if (item.id !== "corte-maior-pauta-seguro-gol-caruaru-2026-12-22" && item.title !== "Ativar o seguro do Gol antes da viagem de sábado para Caruaru?") continue;
+    if (!item.votes.malaca) item.votes.malaca = { decision: "ativar", reason: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" };
+    if (!item.votes.ciencia) item.votes.ciencia = { decision: "abstencao", reason: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" };
   }
   // Fase 91 — decisões da Corte Maior: valem na hora, com aviso
   // ao Presidente no chat; ele pode recorrer aos ministros ou
@@ -14780,6 +14823,25 @@ function tribunalCorteMaiorVersionsElements(versions) {
   }
   return elements;
 }
+// Fase 100 — placar FORMAL dos votos dos ministros numa pauta:
+// chips nome+cargo de cada ministro (Rafael, Leon, Helena,
+// Malaca), voto ou "ainda não votou", e a versão escrita de
+// quem já votou. Não é texto na descrição: é voto registrado.
+function tribunalCorteMaiorPautaVotesElements(item) {
+  const votes = item && item.votes && typeof item.votes === "object" ? item.votes : {};
+  if (!Object.keys(votes).length) return tribunalCorteMaiorVersionsElements(item ? item.versions : []);
+  const elements = [tribunalLawScoreboardElement(votes, "pauta")];
+  for (const minister of TRIBUNAL_MINISTERS) {
+    const vote = votes[minister.id];
+    const line = document.createElement("p");
+    line.className = "tribunal-law-vote tribunal-corte-pauta-vote";
+    line.textContent = vote
+      ? `${minister.label}: ${tribunalLawVoteLabel(vote.decision, "pauta")}${vote.date ? ` em ${tribunalFormatDate(vote.date)}` : ""} — "${vote.reason}"`
+      : `${minister.label}: ainda não votou — aguardando.`;
+    elements.push(line);
+  }
+  return elements;
+}
 // Fase 98 — página 📋 Pautas: opção clara e visível (aba logo
 // depois do Início + botão grande no Início) com as pautas da
 // Corte Maior no topo, aguardando o Presidente primeiro. A pauta
@@ -14813,7 +14875,7 @@ function renderTribunalPautas(today) {
       proposal.textContent = entry.proposal;
       li.append(proposal);
     }
-    for (const element of tribunalCorteMaiorVersionsElements(entry.versions)) li.append(element);
+    for (const element of tribunalCorteMaiorPautaVotesElements(entry)) li.append(element);
     const decision = decisions.find((item) => item.title === entry.title);
     if (decision) {
       const status = document.createElement("p");
@@ -14896,7 +14958,12 @@ function renderTribunalCorteMaior(today) {
       reason.className = "tribunal-corte-pauta-proposal";
       reason.textContent = `Motivo da Malaca: ${decision.reason}${decision.createdAt ? ` · Decidida em ${tribunalFormatDate(decision.createdAt.slice(0, 10))}, com aviso ao Presidente no chat.` : ""}`;
       li.append(head, text, reason);
-      for (const element of tribunalCorteMaiorVersionsElements(decision.versions)) li.append(element);
+      const matchingPauta = (Array.isArray(tribunalData.corteMaiorPauta) ? tribunalData.corteMaiorPauta : []).find((item) => item.title === decision.title && item.votes && Object.keys(item.votes).length);
+      if (matchingPauta) {
+        for (const element of tribunalCorteMaiorPautaVotesElements(matchingPauta)) li.append(element);
+      } else {
+        for (const element of tribunalCorteMaiorVersionsElements(decision.versions)) li.append(element);
+      }
       if (decision.appeal) {
         const appealLine = document.createElement("p");
         appealLine.textContent = `Recurso do Presidente: "${decision.appeal.reason}"`;
@@ -15049,7 +15116,7 @@ function renderTribunalCorteMaior(today) {
         proposal.textContent = entry.proposal;
         li.append(proposal);
       }
-      for (const element of tribunalCorteMaiorVersionsElements(entry.versions)) li.append(element);
+      for (const element of tribunalCorteMaiorPautaVotesElements(entry)) li.append(element);
       if (entry.status === "decidida") {
         const decision = document.createElement("p");
         decision.className = "tribunal-corte-pauta-decision";

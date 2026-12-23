@@ -41,6 +41,7 @@ const t = new Function(
   extractConst(app, "TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_TITULO") + ";" +
   extractConst(app, "TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_CONTEXTO") + ";" +
   (app.match(/const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VERSOES = \[[\s\S]*?\n\];/)?.[0] || "") + ";" +
+  (app.match(/const TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_VOTOS = \{[\s\S]*?\n\};/)?.[0] || "") + ";" +
   (app.match(/const TRIBUNAL_VOTING_KIND_LABELS = \{[\s\S]*?\n\};/)?.[0] || "") + ";" +
   (app.match(/const TRIBUNAL_DECREE_CATEGORIES = \{[\s\S]*?\n\};/)?.[0] || "") + ";" +
   extractConst(app, "TRIBUNAL_CORTE_MAIOR_DECISAO_LEI_001_ID") + ";" +
@@ -185,9 +186,9 @@ describe("Fase 97 — seguro do Gol na Corte Maior", () => {
     const data = t.normalizeTribunalData(estadoReal());
     expect(t.tribunalCorteMaiorPautaSeguroGol().title).toBe(pautaSeguro(data).title);
     expect(t.tribunalCorteMaiorDecisaoSeguroGol().text).toBe(decisaoSeguro(data).text);
-    expect(app).toContain("tribunalCorteMaiorVersionsElements(decision.versions)");
-    expect(app).toContain("tribunalCorteMaiorVersionsElements(entry.versions)");
+    expect(app).toContain("tribunalCorteMaiorPautaVotesElements(matchingPauta)");
+    expect(app).toContain("tribunalCorteMaiorPautaVotesElements(entry)");
     expect(app).toContain("Placar das versões");
-    expect(sw).toContain("meus-estudos-v81");
+    expect(sw).toContain("meus-estudos-v82");
   });
 });
