@@ -188,6 +188,6 @@ describe("Fase 97 — seguro do Gol na Corte Maior", () => {
     expect(app).toContain("tribunalCorteMaiorVersionsElements(decision.versions)");
     expect(app).toContain("tribunalCorteMaiorVersionsElements(entry.versions)");
     expect(app).toContain("Placar das versões");
-    expect(sw).toContain("meus-estudos-v79");
+    expect(sw).toContain("meus-estudos-v80");
   });
 });
