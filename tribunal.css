@@ -1077,8 +1077,8 @@
 .tribunal-corte-level { display: grid; gap: 4px; padding: 14px; border: 2px solid #c9a227; border-radius: 12px; background: #101d33; color: #f4e9c8; font-size: 15px; line-height: 1.55; }
 .tribunal-corte-level strong { font-size: 18px; color: #ffd75e; }
 .tribunal-corte-pauta { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
-.tribunal-corte-pauta-item { display: grid; gap: 6px; padding: 14px; border: 2px solid #c9a227; border-radius: 12px; background: #fdf6dd; font-size: 15px; line-height: 1.55; }
-.tribunal-corte-pauta-item strong { font-size: 17px; }
+.tribunal-corte-pauta-item { display: grid; gap: 6px; padding: 14px; border: 2px solid #c9a227; border-radius: 12px; background: #101d33; color: #eef2f8; font-size: 16px; line-height: 1.55; }
+.tribunal-corte-pauta-item strong { font-size: 18px; color: #ffd75e; }
 .tribunal-corte-pauta-item p { margin: 0; }
 .tribunal-corte-pauta-item.is-decidida { opacity: .75; }
 .tribunal-corte-pauta-decide, .tribunal-corte-veto-toggle, .tribunal-corte-veto-save { min-height: 60px; width: 100%; font-size: 16px; font-weight: 800; }

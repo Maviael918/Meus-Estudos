@@ -45,6 +45,6 @@ describe("Fase 87 — opção de definir a cota visível na página da lei", () 
   });
 
   it("cache atualizado para v70", () => {
-    expect(sw).toContain("meus-estudos-v80");
+    expect(sw).toContain("meus-estudos-v81");
   });
 });

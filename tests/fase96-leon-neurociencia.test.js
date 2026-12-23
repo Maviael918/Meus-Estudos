@@ -24,6 +24,6 @@ describe("Fase 96 — Leon, Ministro da Neurociência", () => {
   });
 
   it("cache atualizado", () => {
-    expect(sw).toContain("meus-estudos-v80");
+    expect(sw).toContain("meus-estudos-v81");
   });
 });
