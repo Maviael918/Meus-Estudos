@@ -192,6 +192,6 @@ describe("Fase 67 — tela de Sentenças", () => {
   });
 
   it("cache sobe para v49", () => {
-    expect(sw).toContain("meus-estudos-v81");
+    expect(sw).toContain("meus-estudos-v82");
   });
 });

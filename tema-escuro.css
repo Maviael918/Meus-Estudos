@@ -2006,3 +2006,23 @@ textarea {
   color: var(--tema-texto);
   border-color: var(--tema-ouro);
 }
+
+/* Fase 100 — placar formal dos votos na pauta: chips e versões
+   legíveis no cartão navy (fonte grande, texto claro). */
+.tribunal-corte-pauta-item .tribunal-law-score,
+.tribunal-pauta-item .tribunal-law-score {
+  color: var(--tema-ouro-claro);
+  font-size: 17px;
+  font-weight: 800;
+}
+.tribunal-corte-pauta-item .tribunal-law-score-chip,
+.tribunal-pauta-item .tribunal-law-score-chip {
+  font-size: 16px;
+  font-weight: 700;
+  padding: 8px 12px;
+}
+.tribunal-corte-pauta-vote {
+  color: var(--tema-texto);
+  font-size: 16px;
+  line-height: 1.6;
+}

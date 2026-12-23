@@ -73,6 +73,6 @@ describe("Fase 95 — sem zoom do iPhone ao digitar", () => {
   });
 
   it("cache v77", () => {
-    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v81"');
+    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v82"');
   });
 });

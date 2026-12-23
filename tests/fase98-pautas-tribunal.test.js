@@ -21,10 +21,10 @@ describe("Fase 98 — Pautas visível", () => {
     expect(app).toContain('showTribunalPage("pautas")');
   });
   it("pauta do seguro com placar, versões e Recorrer/Vetar", () => {
-    expect(app).toContain("tribunalCorteMaiorVersionsElements(entry.versions)");
+    expect(app).toContain("tribunalCorteMaiorPautaVotesElements(entry)");
     expect(app).toContain("tribunal-pauta-appeal");
     expect(app).toContain("tribunal-pauta-veto");
     expect(app).toContain("Aguardando o Presidente");
-    expect(sw).toContain("meus-estudos-v81");
+    expect(sw).toContain("meus-estudos-v82");
   });
 });
