@@ -2169,3 +2169,14 @@ textarea {
   font-weight: 800;
   line-height: 1.6;
 }
+
+/* Fase 107 — Pautas por estado: ativados, vetados, negados. */
+.tribunal-pautas-grupo { margin-top: 18px; }
+.tribunal-pautas-grupo-titulo {
+  color: var(--tema-ouro-claro);
+  font-size: 19px;
+  font-weight: 900;
+  margin: 0 0 10px;
+}
+.tribunal-pautas-grupo.is-vetado .tribunal-pautas-grupo-titulo { color: #ff9d9d; }
+.tribunal-pautas-grupo.is-negado .tribunal-pautas-grupo-titulo { color: var(--tema-texto-suave); }

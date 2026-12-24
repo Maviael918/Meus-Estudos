@@ -225,9 +225,9 @@ describe("Fase 42 — paginação na tela (Anterior/Próxima)", () => {
 });
 
 describe("Fase 42 — Tribunal em páginas separadas", () => {
-  it("tem as abas Início, Audiências, Leis, Presidente, Ministério, Sentenças, Precedentes, Casos, Advogado e Jogar o caso", () => {
+  it("tem as abas Início, Audiências, Leis, Presidente, Ministério, Sentenças, Precedentes, Casos e Advogado (Jogar caso removido na Fase 107)", () => {
     expect(tribunalSection).toContain('class="tribunal-tabs"');
-    for (const name of ["inicio", "audiencias", "leis", "presidente", "ministerio", "sentencas", "precedentes", "casos", "advogado", "jogar"]) {
+    for (const name of ["inicio", "audiencias", "leis", "presidente", "ministerio", "sentencas", "precedentes", "casos", "advogado"]) {
       expect(tribunalSection).toContain(`data-tribunal-page="${name}"`);
       expect(tribunalSection).toContain(`id="tribunal-page-${name}"`);
     }
@@ -260,7 +260,7 @@ describe("Fase 42 — Tribunal em páginas separadas", () => {
     expect(at("tribunal-hearings-decided-list")).toBeLessThan(at("tribunal-hearing-form-box"));
     // Advogado e drama continuam depois, como antes.
     expect(at("tribunal-page-advogado")).toBeLessThan(at("tribunal-advogado-analysis"));
-    expect(at("tribunal-page-jogar")).toBeLessThan(at("tribunal-veredito"));
+    expect(tribunalSection).not.toContain('data-tribunal-page="jogar"'); // Fase 107: card removido, dados intactos
     expect(at("tribunal-archive-list")).toBeLessThan(at("tribunal-hearings-list"));
     expect(at("tribunal-hearings-list")).toBeLessThan(at("tribunal-advogado-analysis"));
   });
