@@ -31,6 +31,6 @@ describe("Fase 73 — consultar advogado fácil de achar", () => {
     expect(tabs).toHaveLength(12); // Fase 107: Jogar caso removido
   });
   it("cache sobe para v55", () => {
-    expect(sw).toContain("meus-estudos-v89");
+    expect(sw).toContain("meus-estudos-v90");
   });
 });

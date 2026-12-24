@@ -165,7 +165,7 @@ describe("Fase 46 — situação calculada por data e por km", () => {
     expect(agenda.carMaintenanceSortItems(items, TODAY, null).map((entry) => entry.id))
       .toEqual(["vencido", "proximo", "verificar", "emdia", "feito"]);
     expect(agenda.carMaintenanceSummary(items, TODAY, null))
-      .toEqual({ overdue: 1, soon: 1, check: 1, ok: 1, done: 1, total: 5 });
+      .toEqual({ overdue: 1, soon: 1, check: 1, ok: 1, done: 1, total: 5, pending: 4, completed: 1 });
     // O resuminho fica na própria página de Manutenção.
     expect(page).toContain('id="car-maintenance-summary"');
     expect(app).toContain("carMaintenanceSummary(agenda.items, today, agenda.currentKm)");
@@ -299,6 +299,6 @@ describe("Fase 46 — lista paginada e visual", () => {
   });
 
   it("service worker sobe para v30 para o iPhone pegar a versão nova", () => {
-    expect(sw).toContain("meus-estudos-v89");
+    expect(sw).toContain("meus-estudos-v90");
   });
 });

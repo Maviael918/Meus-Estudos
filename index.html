@@ -378,7 +378,7 @@
               <p class="eyebrow">AGENDA DO VEÍCULO</p>
               <h3 id="car-maintenance-title">🔧 Manutenção do Gol</h3>
               <p class="car-maintenance-copy">Aqui não é gasto: é a agenda do que o carro precisa — a peça que está perto de se gastar, a segurança do veículo e o que ainda falta verificar. Sem valores: preço e pagamento continuam no Resumo e em Finanças.</p>
-              <p class="car-maintenance-copy">A lista inicial é só uma sugestão de itens comuns, todos como “a verificar” e sem nenhuma data ou km inventados. Edite, exclua o que não servir e adicione o que faltar.</p>
+              <p class="car-maintenance-copy">A lista inicial é só uma sugestão de itens comuns, todos como “a verificar” e sem nenhuma data ou km inventados. Edite, exclua o que não servir e adicione o que faltar.</p><p class="car-maintenance-copy">Item novo nasce <strong>⏳ pendente — ainda não feito</strong>. Ele só vira <strong>✅ concluído</strong> quando você tocar em “Marcar como feito” e salvar a data.</p>
               <div class="car-maintenance-summary" id="car-maintenance-summary" aria-live="polite"></div>
               <form class="car-maintenance-km-form" id="car-maintenance-km-form">
                 <label>Km atual do carro (se souber)<input id="car-maintenance-current-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 145000"></label>
@@ -390,9 +390,9 @@
               <h3 id="car-maintenance-form-title">Novo item da agenda</h3>
               <form id="car-maintenance-form" class="car-form car-maintenance-form">
                 <label class="car-wide-field">Peça ou serviço<input id="car-maintenance-name" maxlength="80" placeholder="Ex.: Pastilhas de freio" required></label>
-                <label>Situação<select id="car-maintenance-status"><option value="check">A verificar</option><option value="ok">Em dia</option><option value="soon">Próximo</option><option value="overdue">Vencido</option><option value="done">Feito</option></select></label>
-                <label>Vencer até (data, se souber)<input id="car-maintenance-due-date" type="date"></label>
-                <label>Vencer até (km, se souber)<input id="car-maintenance-due-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 150000"></label>
+                <label>Já foi feito?<select id="car-maintenance-status"><option value="check">⏳ Não — pendente, a verificar ou comprar</option><option value="soon">⏳ Não — pendente, é o próximo</option><option value="overdue">⏳ Não — pendente e vencido</option><option value="ok">🟢 Sim — está em dia</option><option value="done">✅ Sim — concluído</option></select></label>
+                <label>Fazer até (data, se souber)<input id="car-maintenance-due-date" type="date"></label>
+                <label>Fazer até (km, se souber)<input id="car-maintenance-due-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 150000"></label>
                 <label>Repetir a cada (meses, opcional)<input id="car-maintenance-interval-months" type="number" min="1" max="120" step="1" inputmode="numeric" placeholder="Ex.: 6"></label>
                 <label>Repetir a cada (km, opcional)<input id="car-maintenance-interval-km" type="number" min="1" step="1" inputmode="numeric" placeholder="Ex.: 10000"></label>
                 <label class="car-wide-field">Observação (opcional)<input id="car-maintenance-note" maxlength="240" placeholder="Ex.: apitando ao frear"></label>
