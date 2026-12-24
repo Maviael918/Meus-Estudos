@@ -210,12 +210,12 @@ describe("Fase 105 — veto do Presidente no seguro do Gol", () => {
     expect(decisaoSeguro(reread).vetoPresidente).toBeNull();
   });
 
-  it("sai da Pauta do dia e a tela mostra o veto; cache v89", () => {
+  it("sai da Pauta do dia e a tela mostra o veto; cache v90", () => {
     const data = t.normalizeTribunalData(estadoReal24());
     const agenda = t.tribunalDayAgenda(data, "2026-12-24");
     expect(agenda.items.some((i) => i.title.includes("seguro do Gol"))).toBe(false);
     expect(app).toContain("🚫 Decisão derrubada pelo veto do Presidente");
     expect(app).toContain("Veto do Presidente");
-    expect(sw).toContain("meus-estudos-v89");
+    expect(sw).toContain("meus-estudos-v90");
   });
 });

@@ -580,6 +580,32 @@ function carMaintenanceEffectiveStatus(item, today, currentKm) {
   if (computed === "soon" && manual !== "overdue") return "soon";
   return manual;
 }
+// Fase 108 — pendente NUNCA parece concluído/ativado (bug apontado
+// por ele em 2026-12-24): item a verificar/comprar, próximo, vencido
+// ou com próximo vencimento marcado é PENDENTE (⏳, sem verde, sem ✅),
+// mesmo que a última vez tenha sido feita. Concluído (✅) só o item
+// marcado como feito; "em dia" sem vencimento futuro continua em dia.
+function carMaintenancePresentation(item, today, currentKm) {
+  const status = carMaintenanceEffectiveStatus(item, today, currentKm);
+  const hasFutureDue = Boolean(item?.dueDate) || carMaintenanceValidKm(item?.dueKm);
+  if (status === "done") {
+    return { status, kind: "done", pending: false,
+      seal: item?.lastDoneDate ? `✅ Concluído em ${carMaintenanceFormatDate(item.lastDoneDate)}` : "✅ Concluído" };
+  }
+  if (status === "ok" && !hasFutureDue) {
+    return { status, kind: "ok", pending: false, seal: "🟢 Em dia" };
+  }
+  const detail = status === "overdue" ? "vencido, ainda não feito"
+    : status === "soon" ? "próximo, ainda não feito"
+    : status === "ok" ? "próxima vez, ainda não feito"
+    : "a verificar ou comprar";
+  return { status, kind: "pending", pending: true, seal: `⏳ Pendente — ${detail}` };
+}
+function carMaintenanceNextPendingId(items, today, currentKm) {
+  const next = carMaintenanceSortItems(items, today, currentKm)
+    .find((item) => carMaintenancePresentation(item, today, currentKm).pending);
+  return next ? next.id : null;
+}
 function carMaintenanceSortItems(items, today, currentKm) {
   const order = { overdue: 0, soon: 1, check: 2, ok: 3, done: 4 };
   return (Array.isArray(items) ? items : []).slice().sort((first, second) => {
@@ -596,10 +622,13 @@ function carMaintenanceSortItems(items, today, currentKm) {
   });
 }
 function carMaintenanceSummary(items, today, currentKm) {
-  const summary = { overdue: 0, soon: 0, check: 0, ok: 0, done: 0, total: 0 };
+  const summary = { overdue: 0, soon: 0, check: 0, ok: 0, done: 0, total: 0, pending: 0, completed: 0 };
   for (const item of Array.isArray(items) ? items : []) {
     summary[carMaintenanceEffectiveStatus(item, today, currentKm)] += 1;
     summary.total += 1;
+    const presentation = carMaintenancePresentation(item, today, currentKm);
+    if (presentation.pending) summary.pending += 1;
+    if (presentation.kind === "done") summary.completed += 1;
   }
   return summary;
 }
@@ -626,7 +655,8 @@ function carMaintenanceBuildItem(values, existing, makeId, nowIso) {
   const item = normalizeCarMaintenanceItem({
     id: existing?.id || makeId(),
     name,
-    status: values.status,
+    // Fase 108: item novo não nasce concluído sem data de feito.
+    status: values.status === "done" && !existing?.lastDoneDate ? "check" : values.status,
     dueDate,
     dueKm: values.dueKm ?? null,
     intervalMonths: values.intervalMonths ?? null,
@@ -12888,10 +12918,10 @@ function saveCarMaintenanceAgenda(message) {
   if (message) showToast(message, "success");
 }
 
-function carMaintenanceStatusSeal(status) {
+function carMaintenanceStatusSeal(presentation) {
   const seal = document.createElement("span");
-  seal.className = `car-maintenance-seal is-${status}`;
-  seal.textContent = `${({ overdue: "🔴", soon: "🟡", check: "🔍", ok: "🟢", done: "✅" })[status] || "🔍"} ${carMaintenanceStatusLabel(status)}`;
+  seal.className = `car-maintenance-seal is-${presentation.status} is-${presentation.kind}`;
+  seal.textContent = presentation.seal;
   return seal;
 }
 
@@ -12903,7 +12933,7 @@ function carMaintenanceItemMetaLines(item, today, currentKm) {
       ? ` (venceu há ${Math.abs(days)} ${Math.abs(days) === 1 ? "dia" : "dias"})`
       : days === 0 ? " (vence hoje)"
       : ` (faltam ${days} ${days === 1 ? "dia" : "dias"})`;
-    lines.push(`📅 Vencer até ${carMaintenanceFormatDate(item.dueDate)}${when}`);
+    lines.push(`⏳ Fazer até ${carMaintenanceFormatDate(item.dueDate)}${when}`);
   }
   if (carMaintenanceValidKm(item.dueKm)) {
     let when = "";
@@ -12914,10 +12944,10 @@ function carMaintenanceItemMetaLines(item, today, currentKm) {
         : remaining === 0 ? " (é o km atual)"
         : ` (faltam ${formatNumber(remaining)} km)`;
     }
-    lines.push(`🛣️ Vencer até ${formatNumber(item.dueKm)} km${when}`);
+    lines.push(`⏳ Fazer até ${formatNumber(item.dueKm)} km${when}`);
   }
   if (item.lastDoneDate) {
-    lines.push(`✅ Última vez: feito em ${carMaintenanceFormatDate(item.lastDoneDate)}${carMaintenanceValidKm(item.lastDoneKm) ? ` · ${formatNumber(item.lastDoneKm)} km` : ""}`);
+    lines.push(`✅ Concluído da última vez em ${carMaintenanceFormatDate(item.lastDoneDate)}${carMaintenanceValidKm(item.lastDoneKm) ? ` · ${formatNumber(item.lastDoneKm)} km` : ""}`);
   }
   if (item.intervalMonths || item.intervalKm) {
     const parts = [];
@@ -12939,11 +12969,10 @@ function renderCarMaintenance() {
   const summaryBox = byId("car-maintenance-summary");
   summaryBox.replaceChildren();
   const chips = [
+    ["pending", `⏳ ${summary.pending} ${summary.pending === 1 ? "pendente (ainda não feito)" : "pendentes (ainda não feitos)"}`],
     ["overdue", `🔴 ${summary.overdue} ${summary.overdue === 1 ? "vencido" : "vencidos"}`],
     ["soon", `🟡 ${summary.soon} ${summary.soon === 1 ? "próximo" : "próximos"}`],
-    ["check", `🔍 ${summary.check} a verificar`],
-    ["ok", `🟢 ${summary.ok} em dia`],
-    ["done", `✅ ${summary.done} ${summary.done === 1 ? "feito" : "feitos"}`]
+    ["done", `✅ ${summary.completed} ${summary.completed === 1 ? "concluído" : "concluídos"}`]
   ];
   for (const [status, label] of chips) {
     const chip = document.createElement("span");
@@ -12964,15 +12993,24 @@ function renderCarMaintenance() {
     applyListPagination(list, "car-maintenance", 5);
     return;
   }
+  const nextPendingId = carMaintenanceNextPendingId(agenda.items, today, agenda.currentKm);
   for (const item of carMaintenanceSortItems(agenda.items, today, agenda.currentKm)) {
-    const status = carMaintenanceEffectiveStatus(item, today, agenda.currentKm);
+    const presentation = carMaintenancePresentation(item, today, agenda.currentKm);
+    const status = presentation.status;
+    const isNext = presentation.pending && item.id === nextPendingId;
     const card = document.createElement("article");
-    card.className = `car-maintenance-item is-${status}`;
+    card.className = `car-maintenance-item is-${status} is-${presentation.kind}${isNext ? " is-next" : ""}`;
+    if (isNext) {
+      const nextBadge = document.createElement("p");
+      nextBadge.className = "car-maintenance-next-badge";
+      nextBadge.textContent = "▶ Próximo item — ainda não feito";
+      card.append(nextBadge);
+    }
     const heading = document.createElement("div");
     heading.className = "car-maintenance-item-heading";
     const title = document.createElement("strong");
     title.textContent = item.name;
-    heading.append(title, carMaintenanceStatusSeal(status));
+    heading.append(title, carMaintenanceStatusSeal(presentation));
     card.append(heading);
     for (const line of carMaintenanceItemMetaLines(item, today, agenda.currentKm)) {
       const meta = document.createElement("small");
@@ -12985,7 +13023,7 @@ function renderCarMaintenance() {
     done.type = "button"; done.className = "subtle-button car-maintenance-done-button";
     done.dataset.carMaintenanceAction = "done"; done.dataset.carMaintenanceId = item.id;
     done.setAttribute("aria-label", `Marcar ${item.name} como feito`);
-    done.textContent = "✅ Feito";
+    done.textContent = "Marcar como feito";
     const edit = document.createElement("button");
     edit.type = "button"; edit.className = "subtle-button";
     edit.dataset.carMaintenanceAction = "edit"; edit.dataset.carMaintenanceId = item.id;
@@ -12996,7 +13034,8 @@ function renderCarMaintenance() {
     remove.dataset.carMaintenanceAction = "delete"; remove.dataset.carMaintenanceId = item.id;
     remove.setAttribute("aria-label", `Excluir ${item.name} da agenda`);
     remove.textContent = "Excluir";
-    actions.append(done, edit, remove);
+    if (presentation.kind !== "done") actions.append(done);
+    actions.append(edit, remove);
     card.append(actions);
     list.append(card);
   }

@@ -2180,3 +2180,10 @@ textarea {
 }
 .tribunal-pautas-grupo.is-vetado .tribunal-pautas-grupo-titulo { color: #ff9d9d; }
 .tribunal-pautas-grupo.is-negado .tribunal-pautas-grupo-titulo { color: var(--tema-texto-suave); }
+
+/* Fase 108 — pendente (⏳) nunca parece concluído; próximo destacado. */
+.car-maintenance-item.is-pending { border-left-color: var(--tema-ouro); border-left-style: dashed; }
+.car-maintenance-item.is-next { outline: 3px dashed var(--tema-ouro); outline-offset: 2px; }
+.car-maintenance-next-badge { margin: 0 0 8px; font-size: 15px; font-weight: 900; color: var(--tema-ouro-claro); }
+.car-maintenance-seal.is-pending { background: rgb(212 175 55 / 24%); color: var(--tema-ouro-claro); font-size: 14px; }
+.car-maintenance-chip.is-pending { border-color: var(--tema-ouro-escuro); background: rgb(212 175 55 / 16%); color: var(--tema-ouro-claro); }

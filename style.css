@@ -941,3 +941,10 @@ textarea {
 .notification-rule-dialog textarea {
   font-size: 16px;
 }
+
+/* Fase 108 — pendente (⏳) nunca parece concluído; próximo destacado. */
+.car-maintenance-item.is-pending { border-left-color: #d9b55d; border-left-style: dashed; }
+.car-maintenance-item.is-next { outline: 3px dashed #b8860b; outline-offset: 2px; }
+.car-maintenance-next-badge { margin: 0 0 8px; font-size: 15px; font-weight: 900; color: #7a5c10; }
+.car-maintenance-seal.is-pending { background: #fff3cf; color: #6b4e00; font-size: 14px; }
+.car-maintenance-chip.is-pending { border-color: #e8d995; background: #fff8e6; color: #6b4e00; }

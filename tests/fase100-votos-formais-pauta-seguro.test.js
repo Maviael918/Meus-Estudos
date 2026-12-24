@@ -75,6 +75,6 @@ describe("Fase 100 — votos formais na pauta do seguro", () => {
     // Contraste/fonte grande dos chips e versões no cartão navy.
     expect(tema).toContain(".tribunal-corte-pauta-vote");
     expect(tema).toContain(".tribunal-pauta-item .tribunal-law-score-chip");
-    expect(sw).toContain("meus-estudos-v89");
+    expect(sw).toContain("meus-estudos-v90");
   });
 });

@@ -101,6 +101,6 @@ describe("Fase 68 — nova lei só sem processo aberto e após 20 dias", () => {
     expect(malacaClick.slice(0, 400)).toContain("tribunalRenderNewLawGate().allowed");
   });
   it("cache sobe para v50", () => {
-    expect(sw).toContain("meus-estudos-v89");
+    expect(sw).toContain("meus-estudos-v90");
   });
 });

@@ -58,7 +58,7 @@ describe("Fase 106 — modal da gasolina visível na tela do Meu Carro", () => {
     expect(page).toContain('id="car-fuel-close"');
   });
 
-  it("cache v89", () => {
-    expect(sw).toContain("meus-estudos-v89");
+  it("cache v90", () => {
+    expect(sw).toContain("meus-estudos-v90");
   });
 });

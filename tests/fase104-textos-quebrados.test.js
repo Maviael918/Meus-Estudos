@@ -55,6 +55,6 @@ describe("Fase 104 — sem texto quebrado na tela", () => {
   it("botões de excluir mostram × e Estudos mostra QUESTÃO", () => {
     expect(app.match(/textContent = "×"/g)).toHaveLength(3);
     expect(app).toContain("`QUESTÃO ${formatNumber(question.nextCursor)} DE ${formatNumber(question.poolSize)}`");
-    expect(sw).toContain("meus-estudos-v89");
+    expect(sw).toContain("meus-estudos-v90");
   });
 });
