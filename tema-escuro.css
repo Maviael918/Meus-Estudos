@@ -2156,3 +2156,16 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .tribunal-gavel-swing, .tribunal-vote-big-score, .tribunal-vote-result { animation: none; }
 }
+
+/* Fase 107 — pauta aguardando a trava de 20 dias: cartão navy
+   legível, selo da trava em dourado, sem botão de votar. */
+.tribunal-corte-pauta-item.is-aguardando-trava,
+.tribunal-pauta-item.is-aguardando-trava {
+  border-style: dashed;
+}
+.tribunal-pauta-trava {
+  color: var(--tema-ouro-claro);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.6;
+}
