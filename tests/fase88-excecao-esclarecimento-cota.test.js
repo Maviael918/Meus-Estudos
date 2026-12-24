@@ -122,6 +122,6 @@ describe("Fase 88 — exceção de esclarecimento para cota vazia", () => {
 
   it("nenhum valor de cota preenchido sozinho; cache v70", () => {
     expect(app).not.toContain("quotaDosesPerMonth: 1, // Fase 88");
-    expect(sw).toContain("meus-estudos-v85");
+    expect(sw).toContain("meus-estudos-v86");
   });
 });

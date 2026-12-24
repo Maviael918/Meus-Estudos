@@ -1903,8 +1903,17 @@ personalFinanceBudgets = guestFinanceExtras.budgets;
 personalFinanceGoals = guestFinanceExtras.goals;
 personalFinanceGoalContributions = guestFinanceExtras.contributions;
 
+// Fase 104 — textos quebrados (mojibake) achados na revisão diária:
+// a categoria padrão nasceu com o nome quebrado e pode já estar salva
+// neste aparelho ou na conta. Corrige só esse nome exato, pelo id de
+// sempre — nenhum lançamento, valor ou categoria é apagado.
+const FINANCE_CATEGORY_NAME_FIXES = { "\u00c3\u0081gua": "Água" };
+function financeCategoryNameFixed(name) {
+  return typeof name === "string" ? (FINANCE_CATEGORY_NAME_FIXES[name] || name) : name;
+}
+
 function createDefaultFinanceCategories() {
-  const expenseNames = ["Alimentação", "Habitação", "Ãgua", "Energia elétrica", "Internet", "Telefone", "Transporte", "Combustível", "Saúde", "Educação", "Lazer", "Compras", "Assinaturas", "Impostos"];
+  const expenseNames = ["Alimentação", "Habitação", "Água", "Energia elétrica", "Internet", "Telefone", "Transporte", "Combustível", "Saúde", "Educação", "Lazer", "Compras", "Assinaturas", "Impostos"];
   const incomeNames = ["Salário", "Trabalho extra", "Serviços", "Vendas", "Comissões", "Investimentos", "Rendimentos"];
   return [
     ...expenseNames.map((name) => ({ id: createFinanceItemId(), name, categoryType: "expense", subcategories: [] })),
@@ -2167,6 +2176,7 @@ function loadPersonalFinanceTransactions() {
     return Array.isArray(saved) ? saved.filter((item) => item && typeof item.id === "string" && (typeof item.description === "string" || item.description === null) && ["income", "expense", "transfer"].includes(item.type) && Number.isInteger(item.amountCents) && typeof item.date === "string")
       .map((item) => ({
         ...item,
+        categoryName: financeCategoryNameFixed(item.categoryName),
         status: item.status || (item.type === "income" ? "received" : item.type === "transfer" ? "completed" : "paid"),
         accountId: typeof item.accountId === "string" ? item.accountId : null
       })) : [];
@@ -2187,7 +2197,7 @@ function loadPersonalFinanceCategories() {
     return saved.filter((item) => item && typeof item.id === "string" && typeof item.name === "string" && Array.isArray(item.subcategories))
       .map((item) => ({
         id: item.id,
-        name: item.name,
+        name: financeCategoryNameFixed(item.name),
         categoryType: ["income", "expense", "both"].includes(item.categoryType) ? item.categoryType : "expense",
         subcategories: item.subcategories.filter((child) => child && typeof child.id === "string" && typeof child.name === "string")
       }));
@@ -2383,7 +2393,7 @@ function renderFinanceCategoryList() {
     const deleteCategory = document.createElement("button");
     deleteCategory.className = "finance-delete-button";
     deleteCategory.type = "button";
-    deleteCategory.textContent = "Ã";
+    deleteCategory.textContent = "×";
     deleteCategory.title = `Excluir categoria ${category.name}`;
     deleteCategory.setAttribute("aria-label", `Excluir categoria ${category.name}`);
     deleteCategory.dataset.deleteCategory = category.id;
@@ -2618,7 +2628,7 @@ function renderPersonalFinance() {
     remove.dataset.transactionId = item.id;
     remove.disabled = Boolean(item.debtId);
     if (item.debtId) remove.title = "Pagamentos de dívida devem ser corrigidos na área de dívidas para manter o saldo consistente.";
-    remove.textContent = "Ã";
+    remove.textContent = "×";
     row.append(copy, amount, remove);
     list.append(row);
   }
@@ -3356,7 +3366,7 @@ async function ensureFinanceRecurringOccurrences() {
         latestOccurrence = {
           id: row.id || id, type: row.transaction_type || parent.type, amountCents: Number(row.amount_cents ?? parent.amountCents), date: row.transaction_date || date,
           dueDate: row.due_date ?? dueDate, description: row.description ?? parent.description, categoryId: row.category_id ?? parent.categoryId,
-          categoryName: row.category_name ?? parent.categoryName, subcategoryId: row.subcategory_id ?? parent.subcategoryId,
+          categoryName: financeCategoryNameFixed(row.category_name ?? parent.categoryName), subcategoryId: row.subcategory_id ?? parent.subcategoryId,
           subcategoryName: row.subcategory_name ?? parent.subcategoryName, accountId: row.account_id ?? parent.accountId,
           paymentMethod: row.payment_method ?? parent.paymentMethod, expenseNature: row.expense_nature ?? parent.expenseNature,
           incomeNature: row.income_nature ?? parent.incomeNature, recurrence: "once", recurringParentId: parent.id, status: row.status || status, notes: row.notes ?? parent.notes
@@ -3442,7 +3452,7 @@ function financeRouteTransactionRow(item) {
   amount.className = "finance-transaction-amount " + item.type;
   amount.textContent = (item.type === "income" ? "+" : item.type === "transfer" ? "↔" : "â") + formatBRL(item.amountCents);
   const remove = document.createElement("button");
-  remove.type = "button"; remove.className = "finance-delete-button"; remove.textContent = "Ã";
+  remove.type = "button"; remove.className = "finance-delete-button"; remove.textContent = "×";
   remove.dataset.routeTransactionId = item.id;
   remove.setAttribute("aria-label", "Excluir movimentação " + (item.description || "Sem descrição"));
   row.append(copy, amount);
@@ -3786,7 +3796,7 @@ function applyPersonalFinanceCloudData(data, accountRows = data.accounts, catego
   personalFinanceGoals = data.goals;
   personalFinanceGoalContributions = data.contributions;
   personalFinanceCategories = categoryRows.map((category) => ({
-    id: category.id, name: category.name, categoryType: category.category_type,
+    id: category.id, name: financeCategoryNameFixed(category.name), categoryType: category.category_type,
     subcategories: subcategoriesByCategory.get(category.id) || []
   }));
   personalFinanceTransactions = data.transactions.map((item) => ({
@@ -3801,7 +3811,7 @@ function applyPersonalFinanceCloudData(data, accountRows = data.accounts, catego
     sourceAccountId: item.source_account_id,
     destinationAccountId: item.destination_account_id,
     categoryId: item.category_id,
-    categoryName: item.category_name,
+    categoryName: financeCategoryNameFixed(item.category_name),
     subcategoryId: item.subcategory_id,
     subcategoryName: item.subcategory_name,
     paymentMethod: item.payment_method,
@@ -10959,7 +10969,7 @@ function startAdminPractice() {
     }
     activeStudyQuestion = { question, subjectFilter: isReview ? question.subject : subjectFilter }; selectedAnswer = null;
     byId("study-question-subject").textContent = question.subject;
-    byId("study-question-sequence").textContent = isReview ? "REVISÃO" : `QUESTÃO ${formatNumber(question.nextCursor)} DE ${formatNumber(question.poolSize)}`;
+    byId("study-question-sequence").textContent = isReview ? "REVISÃO" : `QUESTÃO ${formatNumber(question.nextCursor)} DE ${formatNumber(question.poolSize)}`;
     byId("study-question-title").textContent = isReview ? "Revisão de erro" : "Prática de estudos";
     byId("study-question-icon").replaceChildren(createStudyIcon(subjectBadgeIcon(question.subject.toLocaleUpperCase("pt-BR"))));
     byId("study-question-intro").textContent = isReview ? `${STUDY_ERROR_REVIEW_LABEL}. Acerte para tirar da fila.` : "Leia o enunciado, escolha uma alternativa e confira a explicação.";
@@ -12429,7 +12439,7 @@ byId("personal-finance-form").addEventListener("submit", async (event) => {
     paymentMethod: savedTransaction.payment_method ?? (type === "expense" ? (byId("personal-finance-payment-method").value || null) : null),
     notes: savedTransaction.notes ?? (byId("personal-finance-notes").value.trim() || null),
     categoryId: savedTransaction.category_id ?? category?.id ?? null,
-    categoryName: savedTransaction.category_name ?? category?.name ?? "",
+    categoryName: financeCategoryNameFixed(savedTransaction.category_name ?? category?.name ?? ""),
     subcategoryId: savedTransaction.subcategory_id ?? subcategory?.id ?? null,
     subcategoryName: savedTransaction.subcategory_name ?? subcategory?.name ?? "",
     recurrence: savedTransaction.recurrence || byId("personal-finance-recurrence").value,
