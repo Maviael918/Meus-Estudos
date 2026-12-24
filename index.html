@@ -608,7 +608,6 @@
             <button class="tribunal-tab" type="button" data-tribunal-page="precedentes" aria-pressed="false">📚 Precedentes</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="historia" aria-pressed="false">📖 Minha história</button>
             <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
-            <button class="tribunal-tab" type="button" data-tribunal-page="jogar" aria-pressed="false">🎭 Jogar o caso</button>
           </nav>
           <div class="tribunal-page" id="tribunal-page-inicio">
           <div class="tribunal-sync" id="tribunal-sync">
@@ -626,8 +625,8 @@
           <div class="tribunal-page hidden" id="tribunal-page-pautas">
           <section class="panel bemestar-card bemestar-wide-card tribunal-pautas-card" aria-labelledby="tribunal-pautas-title">
             <p class="eyebrow">DECISÕES ESPERANDO O PRESIDENTE</p><h3 id="tribunal-pautas-title">📋 Pautas</h3>
-            <p class="bemestar-card-note">Aqui ficam as pautas do Tribunal: o que a Corte Maior decidiu, as versões de cada ministro e o que espera a sua palavra, Presidente. Toque em Recorrer ou Vetar direto aqui.</p>
-            <ul class="tribunal-corte-pauta" id="tribunal-pautas-list"></ul>
+            <p class="bemestar-card-note">Pedidos de pauta organizados por estado: ✅ ativados, 🚫 vetados e ❌ negados. Toque em Recorrer ou Vetar direto aqui.</p>
+            <div id="tribunal-pautas-list"></div>
           </section>
           </div>
           <div class="tribunal-page hidden" id="tribunal-page-sentencas">
@@ -815,20 +814,6 @@
             </form>
             <p class="bemestar-status" id="tribunal-malaca-story-status" aria-live="polite"></p>
           </section>
-          </div>
-          <div class="tribunal-page hidden" id="tribunal-page-jogar">
-          <div class="tribunal-veredito" id="tribunal-veredito">
-            <p class="eyebrow">DRAMA DE TRIBUNAL</p>
-            <h3 id="tribunal-veredito-title">Jogar o caso</h3>
-            <p class="tribunal-veredito-intro">Defenda o seu caso como num drama de tribunal: ouça a história, apresente a prova, interrogue a testemunha e grite PROTESTO! na hora certa. O jogo usa só os seus casos e registros de verdade — e não tira ponto por descansar.</p>
-            <p class="tribunal-veredito-career" id="tribunal-veredito-career" aria-live="polite"></p>
-            <div class="tribunal-veredito-actions">
-              <button class="primary-button" id="tribunal-veredito-daily" type="button">Caso do dia — jogar</button>
-              <label class="tribunal-veredito-pick">Escolher caso<select id="tribunal-veredito-case-select"></select></label>
-              <button class="subtle-button" id="tribunal-veredito-play" type="button">Jogar o caso</button>
-            </div>
-            <div class="tribunal-veredito-stage" id="tribunal-veredito-stage" aria-live="polite"></div>
-          </div>
           </div>
         </section>
         <section class="finance-system" id="financas" aria-labelledby="finance-system-title">

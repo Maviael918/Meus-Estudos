@@ -53,7 +53,7 @@ const t = new Function(
   'let uid = 0; const tribunalUid = () => `teste-${++uid}`;' +
   ["tribunalLawPowerLabel", "tribunalIsValidDate", "tribunalCriteriaScore",
    "tribunalDefaultLaws", "initialTribunalData", "normalizeTribunalData",
-   "tribunalCorteMaiorBrechaLei001", "tribunalCorteMaiorPautaSeguroGol", "tribunalPautaLeiTerminarComprado", "tribunalPautaLeiFalarPouco", "tribunalCorteMaiorPautaVote", "tribunalVoteBoxState", "tribunalCorteMaiorDecisaoSeguroGol", "tribunalCorteMaiorPautaOpen",
+   "tribunalCorteMaiorBrechaLei001", "tribunalCorteMaiorPautaSeguroGol", "tribunalPautaLeiTerminarComprado", "tribunalPautaLeiFalarPouco", "tribunalPautaEstado", "tribunalCorteMaiorPautaVote", "tribunalVoteBoxState", "tribunalCorteMaiorDecisaoSeguroGol", "tribunalCorteMaiorPautaOpen",
    "tribunalCorteMaiorPautaAdd", "tribunalCorteMaiorPautaDecide",
    "tribunalMalacaVetoDecree", "tribunalCorteMaiorDecisaoLei001", "tribunalCorteMaiorDecisionAdd", "tribunalCorteMaiorDecisionAppeal", "tribunalCorteMaiorDecisionVetoPresidente", "tribunalCorteMaiorDecisionVote", "tribunalCorteMaiorDecisionLaw", "tribunalLawVote", "tribunalVotePresidentDecree",
    "tribunalDecreeCategory", "tribunalDecreeCategoryLabel",
@@ -68,7 +68,7 @@ const t = new Function(
    "tribunalCondenacaoStatus", "tribunalActiveCondenacoes",
    "tribunalOpenLawVotings", "tribunalVotingKindLabel", "tribunalDayAgenda"]
     .map((name) => extractFunction(app, name)).join(";") +
-  ";return { normalizeTribunalData, tribunalPautaLeiTerminarComprado, tribunalPautaLeiFalarPouco, tribunalCorteMaiorPautaVote, tribunalCorteMaiorPautaSeguroGol, tribunalCorteMaiorDecisaoSeguroGol, tribunalCorteMaiorPautaDecide, tribunalCorteMaiorDecisionVetoPresidente, tribunalCorteMaiorPautaAdd, tribunalCorteMaiorPautaDecide, tribunalMalacaVetoDecree, tribunalCorteMaiorDecisionAdd, tribunalCorteMaiorDecisionAppeal, tribunalCorteMaiorDecisionVetoPresidente, tribunalCorteMaiorDecisionVote, tribunalCorteMaiorDecisionLaw, tribunalVotePresidentDecree, tribunalDayAgenda, TRIBUNAL_CORTE_MAIOR_HIERARCHY };"
+  ";return { normalizeTribunalData, tribunalPautaLeiTerminarComprado, tribunalPautaLeiFalarPouco, tribunalPautaEstado, tribunalCorteMaiorPautaVote, tribunalCorteMaiorPautaSeguroGol, tribunalCorteMaiorDecisaoSeguroGol, tribunalCorteMaiorPautaDecide, tribunalCorteMaiorDecisionVetoPresidente, tribunalCorteMaiorPautaAdd, tribunalCorteMaiorPautaDecide, tribunalMalacaVetoDecree, tribunalCorteMaiorDecisionAdd, tribunalCorteMaiorDecisionAppeal, tribunalCorteMaiorDecisionVetoPresidente, tribunalCorteMaiorDecisionVote, tribunalCorteMaiorDecisionLaw, tribunalVotePresidentDecree, tribunalDayAgenda, TRIBUNAL_CORTE_MAIOR_HIERARCHY };"
 )();
 
 // Estado real dele (servidor, só leitura, 2026-12-19): Lei nº 001
@@ -157,6 +157,19 @@ describe("Fase 107 — pauta da lei de terminar o que já comprou, aguardando a 
     expect(data.laws.some((law) => law.title === items[0].title)).toBe(false);
     const twice = t.normalizeTribunalData(JSON.parse(JSON.stringify(data)));
     expect(twice.corteMaiorPauta.filter((item) => item.status === "aguardando-trava")).toHaveLength(2);
+  });
+
+  it("pedidos por estado: ativados, vetados, negados; Jogar caso fora da tela", () => {
+    expect(t.tribunalPautaEstado({ status: "aguardando-trava" }, null)).toBe("ativado");
+    expect(t.tribunalPautaEstado({ status: "decidida", decision: "Veto do Presidente" }, { status: "derrubada-veto-presidente" })).toBe("vetado");
+    expect(t.tribunalPautaEstado({ status: "decidida" }, { status: "derrubada-votacao" })).toBe("negado");
+    expect(app).toContain("✅ Pedidos ativados");
+    expect(app).toContain("🚫 Pedidos vetados");
+    expect(app).toContain("❌ Pedidos negados");
+    const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+    expect(html).not.toContain('data-tribunal-page="jogar"');
+    expect(html).not.toContain('id="tribunal-page-jogar"');
+    expect(app).not.toContain('"advogado", "jogar"');
   });
 
   it("cartão legível no tema escuro; cache v89", () => {

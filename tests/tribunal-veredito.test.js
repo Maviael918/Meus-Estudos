@@ -253,15 +253,6 @@ describe("Tribunal estilo Veredito — o estado novo vive na mesma chave, sem mi
 describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
   it("o bloco do Veredito fica no Tribunal como div, sem virar um bloco panel a mais", () => {
     const tribunalSection = page.slice(page.indexOf('id="tribunal"'), page.indexOf('id="financas"'));
-    expect(tribunalSection).toContain('id="tribunal-veredito"');
-    expect(tribunalSection).toContain('id="tribunal-veredito-career"');
-    expect(tribunalSection).toContain('id="tribunal-veredito-daily"');
-    expect(tribunalSection).toContain('id="tribunal-veredito-case-select"');
-    expect(tribunalSection).toContain('id="tribunal-veredito-play"');
-    expect(tribunalSection).toContain('id="tribunal-veredito-stage"');
-    expect(tribunalSection).toContain("Caso do dia");
-    expect(tribunalSection).toContain("Jogar o caso");
-    expect(tribunalSection).toContain("não tira ponto por descansar");
     // Quatro blocos panel: leis, causas, audiências (Fase 29) e Advogado —
     // o Veredito continua sendo um div, não um quinto bloco.
     expect(tribunalSection.match(/<section class="panel/g)?.length).toBe(12); // Fase 91: + Corte Maior; Fase 69: + Minha história; Fase 52: + Presidente; Fase 65: + Ministério; Fase 66: + Pauta do dia e Precedentes; Fase 67: + Sentenças
@@ -279,7 +270,7 @@ describe("Tribunal estilo Veredito — a tela e os retratos (Fase 26)", () => {
     expect(app).toContain("tribunal-veredito-testemunha.webp");
     expect(app).toContain("function tribunalVereditoStart(");
     expect(app).toContain("function renderTribunalVeredito(");
-    expect(app).toContain('textContent = "▶ Jogar o caso"');
+    expect(app).not.toContain('textContent = "▶ Jogar o caso"'); // Fase 107
     expect(app).toContain("tribunalVereditoDailyCase(tribunalData.cases, today, tribunalData.hearings)");
   });
 

@@ -28,7 +28,7 @@ describe("Fase 73 — consultar advogado fácil de achar", () => {
     expect(tabs[0]).toBe("inicio");
     expect(tabs[1]).toBe("pautas"); // Fase 98: Pautas logo depois do Início
     expect(tabs[2]).toBe("advogado");
-    expect(tabs).toHaveLength(13); // Fase 91: + Corte Maior
+    expect(tabs).toHaveLength(12); // Fase 107: Jogar caso removido
   });
   it("cache sobe para v55", () => {
     expect(sw).toContain("meus-estudos-v89");

@@ -17,7 +17,7 @@ describe("Fase 98 — Pautas visível", () => {
     expect(app).toContain('"inicio", "pautas"');
     expect(app).toContain("function renderTribunalPautas(today)");
     expect(app).toContain("renderTribunalPautas(today)");
-    expect(app).toContain('applyListPagination(byId("tribunal-pautas-list"), "tribunal-pautas", 3)');
+    expect(app).toContain('applyListPagination(list, `tribunal-pautas-${estado}`, 3)'); // Fase 107: paginação por grupo
     expect(app).toContain('showTribunalPage("pautas")');
   });
   it("pauta do seguro com placar, versões e Recorrer/Vetar", () => {
