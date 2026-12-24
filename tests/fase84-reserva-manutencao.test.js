@@ -98,6 +98,6 @@ describe("Fase 84 — reserva mensal de manutenção", () => {
     // Finanças: total uma vez só, sem nota de parcelas.
     expect(app).toContain("amountCents: record.amountCents,");
     expect(app).not.toContain("dividido em ${carRecordInstallments");
-    expect(sw).toContain("meus-estudos-v86");
+    expect(sw).toContain("meus-estudos-v87");
   });
 });

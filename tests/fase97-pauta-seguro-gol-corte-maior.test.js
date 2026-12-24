@@ -113,20 +113,22 @@ describe("Fase 97 — seguro do Gol na Corte Maior", () => {
   const pautaSeguro = (data) => data.corteMaiorPauta.find((item) => item.id === "corte-maior-pauta-seguro-gol-caruaru-2026-12-22");
   const decisaoSeguro = (data) => data.corteMaiorDecisions.find((item) => item.id === "corte-maior-decisao-seguro-gol-caruaru-2026-12-22");
 
-  it("pauta aguardando o Presidente, com contexto e placar", () => {
+  // Fase 105: o Presidente vetou em 24/12/2026 ("não vou
+  // ativar"); pauta decidida e decisão derrubada pelo veto.
+  it("pauta decidida pelo veto do Presidente, com contexto e placar", () => {
     const data = t.normalizeTribunalData(estadoReal());
     const item = pautaSeguro(data);
     expect(item).toBeTruthy();
     expect(item.title).toBe("Ativar o seguro do Gol antes da viagem de sábado para Caruaru?");
-    expect(item.status).toBe("aguardando-presidente");
+    expect(item.status).toBe("decidida");
     expect(item.text).toContain("R$ 120/mês, parado há ~2 meses");
     expect(item.text).toContain("~11 restantes");
     expect(item.text).toContain("sem alarme");
     expect(item.text).toContain("franquia de ~R$ 1.860");
     expect(item.text).toContain("Costura (~R$ 100/semana) ainda não começou");
-    expect(item.proposal).toContain("Malaca (Corte Maior) ATIVAR");
-    expect(item.proposal).toContain("Leon (Neurociência) ABSTENÇÃO");
-    expect(item.proposal).toContain("Aguardando decisão do Presidente Maviael");
+    expect(item.proposal).toContain("Placar final dos ministros: 2×1 ATIVAR");
+    expect(item.proposal).toContain("Presidente vetou em 24/12/2026: não ativar");
+    expect(item.decision).toContain("não vou ativar");
   });
 
   it("versões da Malaca e do Leon registradas com as palavras dele", () => {
@@ -143,11 +145,14 @@ describe("Fase 97 — seguro do Gol na Corte Maior", () => {
     }
   });
 
-  it("decisão da Corte Maior valendo, com recorrer/vetar do Presidente", () => {
+  it("decisão da Corte Maior derrubada pelo veto do Presidente (Fase 105)", () => {
     const data = t.normalizeTribunalData(estadoReal());
     const decision = decisaoSeguro(data);
     expect(decision).toBeTruthy();
-    expect(decision.status).toBe("valendo");
+    expect(decision.status).toBe("derrubada-veto-presidente");
+    expect(decision.outcome).toBe("derrubada");
+    expect(decision.vetoPresidente.reason).toBe("não vou ativar");
+    expect(decision.vetoPresidente.date).toBe("2026-12-24");
     expect(decision.text).toContain("ATIVAR o seguro do Gol antes da viagem de sábado para Caruaru");
     expect(decision.text).toContain("recorrer aos ministros ou vetar");
     expect(decision.decidedBy).toContain("Presidente da Corte Maior");
@@ -156,15 +161,10 @@ describe("Fase 97 — seguro do Gol na Corte Maior", () => {
     expect(decision.articleTexts).toEqual([]);
   });
 
-  it("aparece na Pauta do dia (pauta e decisão)", () => {
+  it("não aparece mais na Pauta do dia depois do veto (Fase 105)", () => {
     const data = t.normalizeTribunalData(estadoReal());
-    const agenda = t.tribunalDayAgenda(data, "2026-12-22");
-    const pauta = agenda.items.find((i) => i.kind === "corte-maior-pauta" && i.title.includes("seguro do Gol"));
-    expect(pauta).toBeTruthy();
-    expect(pauta.page).toBe("corte");
-    const decisao = agenda.items.find((i) => i.kind === "corte-maior-decisao" && i.title.includes("seguro do Gol"));
-    expect(decisao).toBeTruthy();
-    expect(decisao.page).toBe("corte");
+    const agenda = t.tribunalDayAgenda(data, "2026-12-24");
+    expect(agenda.items.some((i) => i.title.includes("seguro do Gol"))).toBe(false);
   });
 
   it("idempotente: reler não duplica; decidir/vetar não ressuscita", () => {
@@ -173,9 +173,7 @@ describe("Fase 97 — seguro do Gol na Corte Maior", () => {
     expect(twice.corteMaiorPauta.filter((i) => i.title.includes("seguro do Gol"))).toHaveLength(1);
     expect(twice.corteMaiorDecisions.filter((i) => i.title.includes("seguro do Gol"))).toHaveLength(1);
     expect(pautaSeguro(twice).versions).toHaveLength(2);
-    const decided = t.tribunalCorteMaiorPautaDecide(twice.corteMaiorPauta, pautaSeguro(twice).id, "Ativei.", new Date("2026-12-23T12:00:00Z"));
-    const vetoed = t.tribunalCorteMaiorDecisionVetoPresidente(twice.corteMaiorDecisions, decisaoSeguro(twice).id, "Não vou ativar.", "2026-12-23", new Date("2026-12-23T12:00:00Z"));
-    const reread = t.normalizeTribunalData(JSON.parse(JSON.stringify({ ...twice, corteMaiorPauta: decided.items, corteMaiorDecisions: vetoed.decisions })));
+    const reread = t.normalizeTribunalData(JSON.parse(JSON.stringify(twice)));
     expect(reread.corteMaiorPauta.filter((i) => i.title.includes("seguro do Gol"))).toHaveLength(1);
     expect(pautaSeguro(reread).status).toBe("decidida");
     expect(reread.corteMaiorDecisions.filter((i) => i.title.includes("seguro do Gol"))).toHaveLength(1);
@@ -189,6 +187,6 @@ describe("Fase 97 — seguro do Gol na Corte Maior", () => {
     expect(app).toContain("tribunalCorteMaiorPautaVotesElements(matchingPauta)");
     expect(app).toContain("tribunalCorteMaiorPautaVotesElements(entry)");
     expect(app).toContain("Placar das versões");
-    expect(sw).toContain("meus-estudos-v86");
+    expect(sw).toContain("meus-estudos-v87");
   });
 });

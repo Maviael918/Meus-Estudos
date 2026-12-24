@@ -143,7 +143,7 @@ describe("Fase 93 — aviso de versão nova", () => {
   });
 
   it("cache v75 e service worker continua ativando na hora", () => {
-    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v86";');
+    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v87";');
     expect(sw).toContain("self.skipWaiting()");
     expect(sw).toContain("self.clients.claim()");
   });

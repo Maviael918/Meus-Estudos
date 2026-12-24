@@ -31,6 +31,6 @@ describe("Fase 73 — consultar advogado fácil de achar", () => {
     expect(tabs).toHaveLength(13); // Fase 91: + Corte Maior
   });
   it("cache sobe para v55", () => {
-    expect(sw).toContain("meus-estudos-v86");
+    expect(sw).toContain("meus-estudos-v87");
   });
 });

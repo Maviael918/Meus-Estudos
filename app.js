@@ -8970,6 +8970,19 @@ function normalizeTribunalData(value) {
     if (!item.votes.malaca) item.votes.malaca = { decision: "ativar", reason: "Risco de perder o carro devendo 11 parcelas é maior que R$ 120; medo ligado mata o lazer.", date: "2026-12-22" };
     if (!item.votes.ciencia) item.votes.ciencia = { decision: "abstencao", reason: "com os dados de hoje, tem risco real do carro, mas também aperto real no bolso. Então não achei justo cravar 'sim' — nem travar em 'não'.", date: "2026-12-22" };
   }
+  // Fase 105 — veto real do Presidente em 24/12/2026 às 13:45
+  // (Recife), dado no WhatsApp depois de ver o placar fechado
+  // 2×1 ATIVAR: "Veto: não vou ativar". Registra a pauta como
+  // decidida sem tocar nos votos/versões dos ministros; se ele
+  // já tiver decidido de outro jeito no aparelho, nada muda.
+  for (const item of cleanCorteMaiorPauta) {
+    if (item.id !== "corte-maior-pauta-seguro-gol-caruaru-2026-12-22" && item.title !== "Ativar o seguro do Gol antes da viagem de sábado para Caruaru?") continue;
+    if (item.status === "decidida") continue;
+    item.status = "decidida";
+    item.decidedAt = "2026-12-24T16:45:00.000Z";
+    item.decision = "Veto do Presidente Maviael em 24/12/2026: \"não vou ativar\". Placar dos ministros 2×1 ATIVAR (Malaca e Rafael ativar, Helena não ativar, Leon abstenção) preservado; decisão da Corte Maior derrubada pelo veto. Seguro não ativado.";
+    item.proposal = "Placar final dos ministros: 2×1 ATIVAR (Malaca e Rafael ativar · Helena não ativar · Leon abstenção). Presidente vetou em 24/12/2026: não ativar.";
+  }
   // Fase 91 — decisões da Corte Maior: valem na hora, com aviso
   // ao Presidente no chat; ele pode recorrer aos ministros ou
   // vetar. Primeira decisão real (19/12/2026): brecha da Lei
@@ -9041,6 +9054,19 @@ function normalizeTribunalData(value) {
       decidedBy: "Malaca — Presidente da Corte Maior", notifiedPresident: true,
       appeal: null, vetoPresidente: null, votes: {}, decidedAt: "", outcome: ""
     });
+  }
+  // Fase 105 — veto do Presidente (24/12/2026, "não vou
+  // ativar") derruba a decisão ATIVAR da Corte Maior, mesmo com
+  // o placar 2×1 dos ministros: acima da Corte só ele. Recurso
+  // e versões ficam no histórico; nunca sobrescreve veto ou
+  // desfecho já registrados.
+  for (const decision of cleanCorteMaiorDecisions) {
+    if (decision.id !== "corte-maior-decisao-seguro-gol-caruaru-2026-12-22" && decision.title !== "Ativar o seguro do Gol antes da viagem de sábado para Caruaru?") continue;
+    if (!["valendo", "em-recurso"].includes(decision.status) || decision.vetoPresidente) continue;
+    decision.status = "derrubada-veto-presidente";
+    decision.outcome = "derrubada";
+    decision.decidedAt = "2026-12-24T16:45:00.000Z";
+    decision.vetoPresidente = { by: "presidente", byLabel: "Presidente Maviael", reason: "não vou ativar", date: "2026-12-24", requestedAt: "2026-12-24T16:45:00.000Z" };
   }
   for (const decision of cleanCorteMaiorDecisions) {
     if (!decision.lawId || !decision.articleTexts.length) continue;
