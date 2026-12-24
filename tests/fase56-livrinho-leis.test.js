@@ -263,6 +263,6 @@ describe("Fase 56 — visual do livrinho e cache", () => {
   });
 
   it("service worker atualizado para v38", () => {
-    expect(sw).toContain("meus-estudos-v87");
+    expect(sw).toContain("meus-estudos-v88");
   });
 });

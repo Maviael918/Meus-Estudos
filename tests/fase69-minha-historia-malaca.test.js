@@ -72,6 +72,6 @@ describe("Fase 69 — Minha história para a Malaca", () => {
     expect(app).toContain("applyListPagination(list, \"tribunal-stories\", 3)");
   });
   it("cache sobe para v51", () => {
-    expect(sw).toContain("meus-estudos-v87");
+    expect(sw).toContain("meus-estudos-v88");
   });
 });

@@ -411,48 +411,6 @@
             </div>
           </section>
         </section>
-        <!-- Fase 45 — janelinha da gasolina: valores fixos de um toque
-             (R$ 40, R$ 50, R$ 100) ou outro valor digitado. Salva como
-             registro do carro (Gasto · Combustível · hoje · Pago) e
-             envia para Finanças pelo caminho que já existe. -->
-        <div class="modal-backdrop hidden" id="car-fuel-modal" role="dialog" aria-modal="true" aria-labelledby="car-fuel-title" aria-hidden="true">
-          <section class="quiz-card car-fuel-card">
-            <button class="modal-close" id="car-fuel-close" type="button" aria-label="Fechar adicionar gasolina">×</button>
-            <p class="quiz-kicker"><span>MEU CARRO</span><span>ABASTECIMENTO</span></p>
-            <h2 id="car-fuel-title"><span aria-hidden="true">⛽</span> Adicionar gasolina</h2>
-            <p class="quiz-intro">Quanto você gastou? Toque no valor ou digite outro.</p>
-            <div class="car-fuel-fixed" role="group" aria-label="Valores fixos de gasolina">
-              <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="4000" aria-pressed="false">R$ 40</button>
-              <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="5000" aria-pressed="false">R$ 50</button>
-              <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="10000" aria-pressed="false">R$ 100</button>
-            </div>
-            <label class="car-fuel-amount-label" for="car-fuel-amount">Outro valor (R$)</label>
-            <input class="car-fuel-amount-input" id="car-fuel-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 50,50">
-            <p class="car-fuel-error" id="car-fuel-error" aria-live="polite"></p>
-            <button class="primary-button quiz-submit car-fuel-confirm" id="car-fuel-confirm" type="button">Salvar gasolina</button>
-            <button class="text-button car-fuel-cancel" id="car-fuel-cancel" type="button">Cancelar</button>
-          </section>
-        </div>
-        <!-- Fase 46 — janelinha de concluir um item da agenda de
-             manutenção: registra quando foi feito e, se ele quiser, já
-             deixa o próximo vencimento (sugerido pelo intervalo). -->
-        <div class="modal-backdrop hidden" id="car-maintenance-done-modal" role="dialog" aria-modal="true" aria-labelledby="car-maintenance-done-title" aria-hidden="true">
-          <section class="quiz-card car-maintenance-done-card">
-            <button class="modal-close" id="car-maintenance-done-close" type="button" aria-label="Fechar marcar como feito">×</button>
-            <p class="quiz-kicker"><span>MEU CARRO</span><span>MANUTENÇÃO</span></p>
-            <h2 id="car-maintenance-done-title">✅ Marcar como feito</h2>
-            <p class="quiz-intro" id="car-maintenance-done-name"></p>
-            <form class="car-form car-maintenance-done-form" id="car-maintenance-done-form">
-              <label>Feito em<input id="car-maintenance-done-date" type="date" required></label>
-              <label>Km quando fez (opcional)<input id="car-maintenance-done-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 145000"></label>
-              <label>Próxima vez até (data, opcional)<input id="car-maintenance-next-date" type="date"></label>
-              <label>Próxima vez até (km, opcional)<input id="car-maintenance-next-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 155000"></label>
-              <p class="car-maintenance-hint car-wide-field" id="car-maintenance-done-hint"></p>
-              <button class="primary-button quiz-submit car-wide-field" id="car-maintenance-done-confirm" type="submit">Salvar como feito</button>
-              <button class="text-button car-wide-field" id="car-maintenance-done-cancel" type="button">Cancelar</button>
-            </form>
-          </section>
-        </div>
         <section class="bemestar-system" id="bemestar" aria-labelledby="bemestar-title">
           <div class="section-heading bemestar-system-heading">
             <div><p class="eyebrow">CUIDADO COM VOCÊ</p><h2 id="bemestar-title">Saúde <span aria-hidden="true">❤️</span></h2></div>
@@ -1011,6 +969,54 @@
         </section>
         <footer class="footer-note">Continue praticando e acompanhe seu progresso.</footer>
       </main>
+    </div>
+    <!-- Fase 106 — os modais do Meu Carro moram fora do
+         .main-content, junto dos outros modais: dentro dele, a
+         regra .main-content.car-view>:not(#carro){display:none}
+         escondia a janelinha da gasolina na tela do carro e ela
+         só aparecia ao voltar para o Início (relato dele em
+         24/12/2026). -->
+    <!-- Fase 45 — janelinha da gasolina: valores fixos de um toque
+         (R$ 40, R$ 50, R$ 100) ou outro valor digitado. Salva como
+         registro do carro (Gasto · Combustível · hoje · Pago) e
+         envia para Finanças pelo caminho que já existe. -->
+    <div class="modal-backdrop hidden" id="car-fuel-modal" role="dialog" aria-modal="true" aria-labelledby="car-fuel-title" aria-hidden="true">
+      <section class="quiz-card car-fuel-card">
+        <button class="modal-close" id="car-fuel-close" type="button" aria-label="Fechar adicionar gasolina">×</button>
+        <p class="quiz-kicker"><span>MEU CARRO</span><span>ABASTECIMENTO</span></p>
+        <h2 id="car-fuel-title"><span aria-hidden="true">⛽</span> Adicionar gasolina</h2>
+        <p class="quiz-intro">Quanto você gastou? Toque no valor ou digite outro.</p>
+        <div class="car-fuel-fixed" role="group" aria-label="Valores fixos de gasolina">
+          <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="4000" aria-pressed="false">R$ 40</button>
+          <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="5000" aria-pressed="false">R$ 50</button>
+          <button class="car-fuel-fixed-button" type="button" data-car-fuel-amount="10000" aria-pressed="false">R$ 100</button>
+        </div>
+        <label class="car-fuel-amount-label" for="car-fuel-amount">Outro valor (R$)</label>
+        <input class="car-fuel-amount-input" id="car-fuel-amount" type="text" inputmode="decimal" autocomplete="off" placeholder="Ex.: 50,50">
+        <p class="car-fuel-error" id="car-fuel-error" aria-live="polite"></p>
+        <button class="primary-button quiz-submit car-fuel-confirm" id="car-fuel-confirm" type="button">Salvar gasolina</button>
+        <button class="text-button car-fuel-cancel" id="car-fuel-cancel" type="button">Cancelar</button>
+      </section>
+    </div>
+    <!-- Fase 46 — janelinha de concluir um item da agenda de
+         manutenção: registra quando foi feito e, se ele quiser, já
+         deixa o próximo vencimento (sugerido pelo intervalo). -->
+    <div class="modal-backdrop hidden" id="car-maintenance-done-modal" role="dialog" aria-modal="true" aria-labelledby="car-maintenance-done-title" aria-hidden="true">
+      <section class="quiz-card car-maintenance-done-card">
+        <button class="modal-close" id="car-maintenance-done-close" type="button" aria-label="Fechar marcar como feito">×</button>
+        <p class="quiz-kicker"><span>MEU CARRO</span><span>MANUTENÇÃO</span></p>
+        <h2 id="car-maintenance-done-title">✅ Marcar como feito</h2>
+        <p class="quiz-intro" id="car-maintenance-done-name"></p>
+        <form class="car-form car-maintenance-done-form" id="car-maintenance-done-form">
+          <label>Feito em<input id="car-maintenance-done-date" type="date" required></label>
+          <label>Km quando fez (opcional)<input id="car-maintenance-done-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 145000"></label>
+          <label>Próxima vez até (data, opcional)<input id="car-maintenance-next-date" type="date"></label>
+          <label>Próxima vez até (km, opcional)<input id="car-maintenance-next-km" type="number" min="0" step="1" inputmode="numeric" placeholder="Ex.: 155000"></label>
+          <p class="car-maintenance-hint car-wide-field" id="car-maintenance-done-hint"></p>
+          <button class="primary-button quiz-submit car-wide-field" id="car-maintenance-done-confirm" type="submit">Salvar como feito</button>
+          <button class="text-button car-wide-field" id="car-maintenance-done-cancel" type="button">Cancelar</button>
+        </form>
+      </section>
     </div>
     <div class="modal-backdrop hidden" id="study-help-modal" role="dialog" aria-modal="true" aria-labelledby="study-help-title" aria-hidden="true">
       <div class="quiz-card study-help-card">

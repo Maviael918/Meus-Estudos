@@ -195,6 +195,6 @@ describe("Fase 74 — canetada de ouro, prata e bronze", () => {
   });
 
   it("cache sobe para v56", () => {
-    expect(sw).toContain("meus-estudos-v87");
+    expect(sw).toContain("meus-estudos-v88");
   });
 });

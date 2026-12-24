@@ -60,6 +60,6 @@ describe("Fase 101 — voto à noite não cai em data inválida por fuso", () =>
   it("nenhum 'hoje' de reserva do Tribunal usa mais a data UTC", () => {
     expect(app).not.toContain("new Date().toISOString().slice(0, 10)");
     expect(app).not.toContain("requestedAt.slice(0, 10);\n  const lock");
-    expect(sw).toContain("meus-estudos-v87");
+    expect(sw).toContain("meus-estudos-v88");
   });
 });
