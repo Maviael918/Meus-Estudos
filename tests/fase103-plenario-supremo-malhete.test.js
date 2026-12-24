@@ -78,6 +78,6 @@ describe("Fase 103 — plenário tipo Supremo e malhete da justiça", () => {
     expect(tema).toContain(".tribunal-plenary-svg");
     expect(app).toContain('playFeedbackSound(closed ? "gavel3" : "gavel")');
     expect(app).toContain("celebrationFireworks()");
-    expect(sw).toContain("meus-estudos-v85");
+    expect(sw).toContain("meus-estudos-v86");
   });
 });

@@ -157,6 +157,6 @@ describe("Fase 64 — extinção por canetada", () => {
   it("sincroniza sem migração e cache sobe", () => {
     expect(app).toContain("extinctionRequests: Array.isArray(item.extinctionRequests)");
     expect(app).toContain('["ativa", "expirada", "proposta", "extinta"]');
-    expect(sw).toContain("meus-estudos-v85");
+    expect(sw).toContain("meus-estudos-v86");
   });
 });
