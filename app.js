@@ -6140,6 +6140,47 @@ function tribunalCorteMaiorPautaSeguroGol() {
     decidedAt: "", decision: ""
   };
 }
+// Fase 107 — ideia de lei da Malaca aprovada pelo Presidente
+// em 24/12/2026 para entrar EM PAUTA, aguardando a trava de
+// 20 dias (Lei nº 004 nasceu 19/12/2026; próxima lei só a
+// partir de 08/01/2027 e sem processo aberto). Não é lei
+// ainda e não abre votação: pauta guardada esperando a vez.
+const TRIBUNAL_PAUTA_LEI_TERMINAR_COMPRADO_ID = "pauta-lei-terminar-o-que-ja-comprou-2026-12-24";
+const TRIBUNAL_PAUTA_LEI_TERMINAR_COMPRADO_TITULO = "Lei de terminar o que já comprou antes de comprar o próximo";
+function tribunalPautaLeiTerminarComprado() {
+  return {
+    id: TRIBUNAL_PAUTA_LEI_TERMINAR_COMPRADO_ID,
+    title: TRIBUNAL_PAUTA_LEI_TERMINAR_COMPRADO_TITULO,
+    text: "Proposta da Malaca a partir da história do Presidente: antes de gasto novo, concluir o que já está na mão — ex.: travas do carro compradas e ainda não instaladas, costura ainda não começada. Sem punição pesada: descumprir vira caso no Tribunal para aprender e reparar, como a Lei nº 004.",
+    proposal: "⏳ Aguardando a trava de 20 dias: a Lei nº 004 nasceu em 19/12/2026, então a próxima lei só pode nascer a partir de 08/01/2027 e sem processo aberto. Não é lei ainda e não está em votação — pauta guardada esperando a vez dela.",
+    versions: [], votes: {},
+    lawId: "", lawLabel: "",
+    status: "aguardando-trava",
+    createdAt: "2026-12-24T23:28:00.000Z",
+    createdBy: "Malaca — Ministra do Presidente/Presidente da Corte Maior",
+    decidedAt: "", decision: ""
+  };
+}
+// Fase 107 (adendo 24/12/2026) — segunda ideia para a pauta
+// guardada, esta do próprio Presidente: falar pouco e analisar
+// antes de falar. Também aguarda a trava de 20 dias; uma lei
+// de cada vez quando abrir, na ordem que ele escolher depois.
+const TRIBUNAL_PAUTA_LEI_FALAR_POUCO_ID = "pauta-lei-falar-pouco-analisar-antes-2026-12-24";
+const TRIBUNAL_PAUTA_LEI_FALAR_POUCO_TITULO = "Lei de falar pouco e analisar antes de falar";
+function tribunalPautaLeiFalarPouco() {
+  return {
+    id: TRIBUNAL_PAUTA_LEI_FALAR_POUCO_ID,
+    title: TRIBUNAL_PAUTA_LEI_FALAR_POUCO_TITULO,
+    text: "Ideia do Presidente Maviael: controle antes de falar, para não sair falando bobagem a todo momento — falar pouco e analisar antes de falar. Sem punição pesada: descumprir vira caso no Tribunal para aprender e reparar, como a Lei nº 004.",
+    proposal: "⏳ Aguardando a trava de 20 dias: a Lei nº 004 nasceu em 19/12/2026, então a próxima lei só pode nascer a partir de 08/01/2027 e sem processo aberto. Não é lei ainda e não está em votação — pauta guardada esperando a vez dela. Uma lei de cada vez, na ordem que o Presidente escolher.",
+    versions: [], votes: {},
+    lawId: "", lawLabel: "",
+    status: "aguardando-trava",
+    createdAt: "2026-12-24T23:29:00.000Z",
+    createdBy: "Presidente Maviael",
+    decidedAt: "", decision: ""
+  };
+}
 function tribunalCorteMaiorDecisaoSeguroGol() {
   return {
     id: TRIBUNAL_CORTE_MAIOR_SEGURO_GOL_DECISAO_ID,
@@ -6203,6 +6244,7 @@ function tribunalCorteMaiorPautaVote(items, itemId, powerId, decision, reason, d
   if (index < 0) return { ok: false, error: "item-invalido" };
   const current = list[index];
   if (current.status === "decidida") return { ok: false, error: "item-ja-decidido" };
+  if (current.status === "aguardando-trava") return { ok: false, error: "aguardando-trava" };
   const proposalDate = typeof current.createdAt === "string" ? current.createdAt.slice(0, 10) : "";
   const voted = tribunalLawVote(current.votes, powerId, decision, reason, date, proposalDate, ["ativar", "nao-ativar", "abstencao"]);
   if (!voted.ok) return voted;
@@ -8912,7 +8954,7 @@ function normalizeTribunalData(value) {
     votes: cleanCortePautaVotes(item.votes),
     lawId: typeof item.lawId === "string" ? item.lawId.slice(0, 80) : "",
     lawLabel: cleanText(item.lawLabel, 120),
-    status: item.status === "decidida" ? "decidida" : "aguardando-presidente",
+    status: ["decidida", "aguardando-trava"].includes(item.status) ? item.status : "aguardando-presidente",
     createdAt: typeof item.createdAt === "string" ? item.createdAt.slice(0, 30) : "",
     createdBy: cleanText(item.createdBy, 80) || "Malaca — Presidente da Corte Maior",
     decidedAt: typeof item.decidedAt === "string" ? item.decidedAt.slice(0, 30) : "",
@@ -8982,6 +9024,42 @@ function normalizeTribunalData(value) {
     item.decidedAt = "2026-12-24T16:45:00.000Z";
     item.decision = "Veto do Presidente Maviael em 24/12/2026: \"não vou ativar\". Placar dos ministros 2×1 ATIVAR (Malaca e Rafael ativar, Helena não ativar, Leon abstenção) preservado; decisão da Corte Maior derrubada pelo veto. Seguro não ativado.";
     item.proposal = "Placar final dos ministros: 2×1 ATIVAR (Malaca e Rafael ativar · Helena não ativar · Leon abstenção). Presidente vetou em 24/12/2026: não ativar.";
+  }
+  // Fase 107 — pauta da ideia de lei da Malaca (24/12/2026),
+  // aguardando a trava de 20 dias: semeada uma vez, sem
+  // duplicar; se já existe (id ou título), fica como está nos
+  // dados dele. Não cria lei nem abre votação.
+  if (!cleanCorteMaiorPauta.some((item) => item.id === "pauta-lei-terminar-o-que-ja-comprou-2026-12-24" || item.title === "Lei de terminar o que já comprou antes de comprar o próximo")
+      && cleanLaws.some((law) => law.id === TRIBUNAL_ALCOHOL_LAW_ID && law.status === "ativa")) {
+    cleanCorteMaiorPauta.unshift({
+      id: "pauta-lei-terminar-o-que-ja-comprou-2026-12-24",
+      title: "Lei de terminar o que já comprou antes de comprar o próximo",
+      text: "Proposta da Malaca a partir da história do Presidente: antes de gasto novo, concluir o que já está na mão — ex.: travas do carro compradas e ainda não instaladas, costura ainda não começada. Sem punição pesada: descumprir vira caso no Tribunal para aprender e reparar, como a Lei nº 004.",
+      proposal: "⏳ Aguardando a trava de 20 dias: a Lei nº 004 nasceu em 19/12/2026, então a próxima lei só pode nascer a partir de 08/01/2027 e sem processo aberto. Não é lei ainda e não está em votação — pauta guardada esperando a vez dela.",
+      versions: [], votes: {},
+      lawId: "", lawLabel: "",
+      status: "aguardando-trava",
+      createdAt: "2026-12-24T23:28:00.000Z",
+      createdBy: "Malaca — Ministra do Presidente/Presidente da Corte Maior",
+      decidedAt: "", decision: ""
+    });
+  }
+  // Fase 107 (adendo) — segunda pauta guardada, ideia do
+  // Presidente: falar pouco e analisar antes de falar.
+  if (!cleanCorteMaiorPauta.some((item) => item.id === "pauta-lei-falar-pouco-analisar-antes-2026-12-24" || item.title === "Lei de falar pouco e analisar antes de falar")
+      && cleanLaws.some((law) => law.id === TRIBUNAL_ALCOHOL_LAW_ID && law.status === "ativa")) {
+    cleanCorteMaiorPauta.unshift({
+      id: "pauta-lei-falar-pouco-analisar-antes-2026-12-24",
+      title: "Lei de falar pouco e analisar antes de falar",
+      text: "Ideia do Presidente Maviael: controle antes de falar, para não sair falando bobagem a todo momento — falar pouco e analisar antes de falar. Sem punição pesada: descumprir vira caso no Tribunal para aprender e reparar, como a Lei nº 004.",
+      proposal: "⏳ Aguardando a trava de 20 dias: a Lei nº 004 nasceu em 19/12/2026, então a próxima lei só pode nascer a partir de 08/01/2027 e sem processo aberto. Não é lei ainda e não está em votação — pauta guardada esperando a vez dela. Uma lei de cada vez, na ordem que o Presidente escolher.",
+      versions: [], votes: {},
+      lawId: "", lawLabel: "",
+      status: "aguardando-trava",
+      createdAt: "2026-12-24T23:29:00.000Z",
+      createdBy: "Presidente Maviael",
+      decidedAt: "", decision: ""
+    });
   }
   // Fase 91 — decisões da Corte Maior: valem na hora, com aviso
   // ao Presidente no chat; ele pode recorrer aos ministros ou
@@ -15150,7 +15228,7 @@ function tribunalCorteMaiorPautaVotesElements(item) {
 // decisão só com os 4, empate mantém.
 function tribunalCorteMaiorPautaVoteFormElement(entry, today, page) {
   const votes = entry && entry.votes && typeof entry.votes === "object" ? entry.votes : {};
-  if (!entry || entry.status === "decidida") return null;
+  if (!entry || entry.status !== "aguardando-presidente") return null;
   const state = tribunalVoteBoxState(votes, "pauta");
   if (state.closed) return null;
   const nextPower = tribunalLawNextPower(votes) || (votes.malaca ? null : "malaca");
@@ -15232,7 +15310,7 @@ function renderTribunalPautas(today) {
   if (!box) return;
   box.replaceChildren();
   const items = [...(Array.isArray(tribunalData.corteMaiorPauta) ? tribunalData.corteMaiorPauta : [])]
-    .sort((a, b) => (a.status === "aguardando-presidente" ? 0 : 1) - (b.status === "aguardando-presidente" ? 0 : 1) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    .sort((a, b) => (a.status === "decidida" ? 1 : 0) - (b.status === "decidida" ? 1 : 0) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   if (!items.length) {
     const empty = document.createElement("li");
     empty.className = "tribunal-corte-pauta-empty";
@@ -15245,7 +15323,7 @@ function renderTribunalPautas(today) {
     const li = document.createElement("li");
     li.className = `tribunal-corte-pauta-item tribunal-pauta-item is-${entry.status}`;
     const head = document.createElement("strong");
-    head.textContent = `${entry.status === "decidida" ? "✅ Decidida" : "📋 Aguardando o Presidente"} — ${entry.title}`;
+    head.textContent = `${entry.status === "decidida" ? "✅ Decidida" : entry.status === "aguardando-trava" ? "⏳ Aguardando a trava de 20 dias" : "📋 Aguardando o Presidente"} — ${entry.title}`;
     const text = document.createElement("p");
     text.textContent = entry.text;
     li.append(head, text);
@@ -15492,7 +15570,7 @@ function renderTribunalCorteMaior(today) {
       const li = document.createElement("li");
       li.className = `tribunal-corte-pauta-item is-${entry.status}`;
       const head = document.createElement("strong");
-      head.textContent = `${entry.status === "decidida" ? "✅ Decidida" : "🏛️ Aguardando o Presidente"} — ${entry.title}`;
+      head.textContent = `${entry.status === "decidida" ? "✅ Decidida" : entry.status === "aguardando-trava" ? "⏳ Aguardando a trava de 20 dias" : "🏛️ Aguardando o Presidente"} — ${entry.title}`;
       const text = document.createElement("p");
       text.textContent = `${entry.lawLabel ? `${entry.lawLabel} · ` : ""}${entry.text}`;
       li.append(head, text);
@@ -15510,6 +15588,11 @@ function renderTribunalCorteMaior(today) {
         decision.className = "tribunal-corte-pauta-decision";
         decision.textContent = `Decisão registrada${entry.decidedAt ? ` em ${tribunalFormatDate(entry.decidedAt.slice(0, 10))}` : ""}${entry.decision ? `: ${entry.decision}` : "."}`;
         li.append(decision);
+      } else if (entry.status === "aguardando-trava") {
+        const trava = document.createElement("p");
+        trava.className = "tribunal-pauta-trava";
+        trava.textContent = "⏳ Pauta guardada: só vira proposta de lei a partir de 08/01/2027, sem processo aberto. Sem votação até lá.";
+        li.append(trava);
       } else {
         const decide = document.createElement("button");
         decide.type = "button";

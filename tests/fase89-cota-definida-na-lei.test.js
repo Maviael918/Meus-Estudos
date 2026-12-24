@@ -120,6 +120,6 @@ describe("Fase 89 — cota definida na lei: cerveja e vinho", () => {
     expect(app).toContain("Cota definida na lei: ${law.quotaRule.trim()}");
     expect(app).toContain("quotaLine.textContent = tribunalLawQuotaLine(law);");
     expect(app).toContain('addSection("Cota", [tribunalLawQuotaLine(data)]);');
-    expect(sw).toContain("meus-estudos-v88");
+    expect(sw).toContain("meus-estudos-v89");
   });
 });

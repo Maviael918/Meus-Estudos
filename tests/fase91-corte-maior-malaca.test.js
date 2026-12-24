@@ -117,7 +117,7 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
 
   it("brecha da Lei nº 001 decidida pela Corte Maior, escrita na lei", () => {
     const data = t.normalizeTribunalData(estadoReal());
-    expect(data.corteMaiorPauta).toHaveLength(2); // brecha Lei 001 + seguro do Gol (Fase 97)
+    expect(data.corteMaiorPauta).toHaveLength(4); // brecha Lei 001 + seguro do Gol (Fase 97) + 2 pautas aguardando trava (Fase 107)
     const item = data.corteMaiorPauta.find((entry) => entry.id.includes("brecha-lei-001"));
     expect(item.status).toBe("decidida");
     expect(item.title).toContain("uma taça só ou até 3");
@@ -133,7 +133,7 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
   it("não duplica a brecha ao reler; decidida continua decidida", () => {
     const once = t.normalizeTribunalData(estadoReal());
     const twice = t.normalizeTribunalData(JSON.parse(JSON.stringify(once)));
-    expect(twice.corteMaiorPauta).toHaveLength(2);
+    expect(twice.corteMaiorPauta).toHaveLength(4);
     expect(twice.corteMaiorPauta.find((entry) => entry.id.includes("brecha-lei-001")).status).toBe("decidida");
     expect(twice.corteMaiorPauta.find((entry) => entry.id.includes("brecha-lei-001")).decision).toContain("vale 1 taça ou 1 latinha");
   });
@@ -247,6 +247,6 @@ describe("Fase 91 — Corte Maior: Malaca presidente", () => {
     expect(app).toContain("renderTribunalCorteMaior(today)");
     expect(app).toContain("tribunalMalacaVetoForm(law, decree, today)");
     expect(app).toContain('"corte"');
-    expect(sw).toContain("meus-estudos-v88");
+    expect(sw).toContain("meus-estudos-v89");
   });
 });
