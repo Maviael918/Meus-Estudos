@@ -1,0 +1,32 @@
+name: Apply debate card patch
+on:
+  push:
+    paths:
+      - .github/workflows/apply-debate-patch-once.yml
+permissions:
+  contents: write
+jobs:
+  apply-debate-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: debate-leon-malaca
+      - name: Verify expected branch state
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "819051ef43f219a79664bf04cb444e509c7216a8"
+          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = ".github/workflows/apply-debate-patch-once.yml"
+          test -z "$(git status --porcelain)"
+      - name: Apply exact checked patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git apply --check debate-update.patch
+          git apply debate-update.patch
+          test "$(git diff --name-only | sort)" = "$(printf 'index.html\ntribunal.css')"
+          git diff --check
+          git add -- index.html tribunal.css
+          git commit -m "Publica card de debate no Tribunal"
+          git push origin HEAD:refs/heads/debate-leon-malaca
