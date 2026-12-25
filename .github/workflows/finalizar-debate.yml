@@ -1,0 +1,24 @@
+name: Finalizar debate do Tribunal
+on:
+  push:
+    branches: [debate-leon-malaca]
+    paths: [.github/workflows/finalizar-debate.yml]
+permissions:
+  contents: write
+jobs:
+  finalizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: debate-leon-malaca
+      - name: Aplicar atualização revisada
+        run: |
+          git apply --check debate-update.patch
+          git apply debate-update.patch
+          rm debate-update.patch .github/workflows/finalizar-debate.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add index.html tribunal.css debate-update.patch .github/workflows/finalizar-debate.yml
+          git commit -m 'Finaliza interface do debate'
+          git push origin HEAD:debate-leon-malaca
