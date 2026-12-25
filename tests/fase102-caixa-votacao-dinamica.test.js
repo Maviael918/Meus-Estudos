@@ -102,6 +102,6 @@ describe("Fase 102 — caixa de votação dinâmica", () => {
     expect(tema).toContain("pointer-events: none");
     expect(tema).toContain(".tribunal-vote-big-button");
     expect(tema).toContain("min-height: 68px");
-    expect(sw).toContain("meus-estudos-v91");
+    expect(sw).toContain("meus-estudos-v92");
   });
 });
