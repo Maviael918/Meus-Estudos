@@ -143,6 +143,6 @@ describe("Fase 53 — combustível sem descrição conta na cota", () => {
   });
 
   it("service worker atualizado para v38", () => {
-    expect(sw).toContain("meus-estudos-v90");
+    expect(sw).toContain("meus-estudos-v91");
   });
 });

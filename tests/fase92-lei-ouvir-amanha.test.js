@@ -221,6 +221,6 @@ describe("Fase 92 — Lei de ouvir amanhã antes de agir hoje", () => {
     expect(html).toContain('class="tribunal-law-article" type="text" maxlength="280"');
     expect(app).toContain("leiOuvirAmanhaRegistrada20261219");
     expect(app).toContain("Lei de ouvir amanhã antes de agir hoje");
-    expect(sw).toContain("meus-estudos-v90");
+    expect(sw).toContain("meus-estudos-v91");
   });
 });

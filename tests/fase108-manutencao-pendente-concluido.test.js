@@ -32,13 +32,13 @@ describe("Fase 108 — pendente não é concluído",()=>{
     expect(m.carMaintenanceNextPendingId(items,TODAY,null)).toBe("next");
     expect(m.carMaintenanceSummary(items,TODAY,null).pending).toBe(2);
   });
-  it("tela separa estados e botão não finge feito; cache v90",()=>{
+  it("tela separa estados e botão não finge feito; cache v91",()=>{
     expect(page).toContain("⏳ Não — pendente, a verificar ou comprar");
     expect(page).toContain("só vira <strong>✅ concluído</strong>");
     expect(app).toContain('done.textContent = "Marcar como feito"');
     expect(app).not.toContain('done.textContent = "✅ Feito"');
     expect(app).toContain("▶ Próximo item — ainda não feito");
     expect(dark).toContain(".car-maintenance-item.is-next");
-    expect(sw).toContain("meus-estudos-v90");
+    expect(sw).toContain("meus-estudos-v91");
   });
 });
