@@ -1,0 +1,118 @@
+diff --git a/SUPABASE.md b/SUPABASE.md
+index a464707..1be8104 100644
+--- a/SUPABASE.md
++++ b/SUPABASE.md
+@@ -58,6 +58,25 @@ O primeiro comando deve retornar `notification_reminder_rules`. Depois, recarreg
+ 
+ A análise financeira com IA é opcional. Para habilitá-la, implante a Edge Function `finance-assistant` e configure `OPENAI_API_KEY` como segredo no Supabase. Nunca inclua essa chave no frontend.
+ 
++## Respostas do Debate (branch de teste)
++
++O card de Debate usa a tabela independente `public.tribunal_debate_replies`; não grava em `tribunal_sync`, leis ou votos. No SQL Editor do **mesmo projeto** configurado em `supabase-config.js`, aplique manualmente [`20261207100000_create_tribunal_debate_replies.sql`](./supabase/migrations/20261207100000_create_tribunal_debate_replies.sql). Esta branch não executa a migração.
++
++A tabela tem RLS: somente sessões autenticadas podem ler/inserir as próprias respostas; `anon` não recebe permissões. O nome de exibição é digitado manualmente e **não é verificado** contra a identidade da conta. A tela só mostra respostas da conta autenticada, inclusive em outro aparelho depois de entrar na mesma conta e atualizar. Não há acesso para o monitor do Toqi, resposta automática ou leitura entre contas.
++
++Após aplicar, confirme no SQL Editor:
++
++```sql
++select to_regclass('public.tribunal_debate_replies');
++select relrowsecurity from pg_class where oid = 'public.tribunal_debate_replies'::regclass;
++select grantee, privilege_type from information_schema.role_table_grants
++where table_schema = 'public' and table_name = 'tribunal_debate_replies'
++order by grantee, privilege_type;
++notify pgrst, 'reload schema';
++```
++
++A primeira consulta deve retornar `tribunal_debate_replies`, a segunda `true`; as permissões de tabela devem incluir `authenticated` com `SELECT` e `INSERT`, sem permissões de `anon`. Faça o teste final na interface com uma conta autenticada, depois atualize a página em outro aparelho na mesma conta. A conexão real e a aplicação SQL não foram verificadas por esta branch.
++
+ ## Sincronização, instalação e notificações
+ 
+ Com o usuário conectado e as tabelas publicadas pelo Realtime, alterações de estudos, finanças e veículo são atualizadas nos outros dispositivos conectados. O app precisa estar servido por HTTPS (ou por `localhost` durante o desenvolvimento).
+diff --git a/supabase-client.js b/supabase-client.js
+index 4df0107..6c72613 100644
+--- a/supabase-client.js
++++ b/supabase-client.js
+@@ -426,6 +426,60 @@
+       if (error) throw tribunalSyncError(error);
+       return row;
+     },
++    // Respostas do Debate ficam numa tabela própria, sem tocar tribunal_sync.
++    // A identidade do autor é informada manualmente no formulário; não é
++    // apresentada como identidade verificada pela conta autenticada.
++    async loadTribunalDebateReplies() {
++      const supabase = await getClient();
++      if (!supabase) {
++        const error = new Error("Supabase não está configurado.");
++        error.code = "DEBATE_SUPABASE_UNCONFIGURED";
++        throw error;
++      }
++      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
++      if (sessionError) throw sessionError;
++      const user = sessionData?.session?.user;
++      if (!user?.id) {
++        const error = new Error("Entre na sua conta para ver ou enviar respostas.");
++        error.code = "DEBATE_AUTH_REQUIRED";
++        throw error;
++      }
++      const { data, error } = await supabase.from("tribunal_debate_replies")
++        .select("id,author_label,body,created_at")
++        .eq("owner_id", user.id)
++        .eq("card_id", "revisao-regras-14-dias")
++        .order("created_at", { ascending: true });
++      if (error) throw error;
++      return Array.isArray(data) ? data : [];
++    },
++    async addTribunalDebateReply(authorLabel, body) {
++      const supabase = await getClient();
++      if (!supabase) {
++        const error = new Error("Supabase não está configurado.");
++        error.code = "DEBATE_SUPABASE_UNCONFIGURED";
++        throw error;
++      }
++      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
++      if (sessionError) throw sessionError;
++      const user = sessionData?.session?.user;
++      if (!user?.id) {
++        const error = new Error("Entre na sua conta para enviar uma resposta.");
++        error.code = "DEBATE_AUTH_REQUIRED";
++        throw error;
++      }
++      const label = typeof authorLabel === "string" ? authorLabel.trim() : "";
++      const message = typeof body === "string" ? body.trim() : "";
++      if (label.length < 1 || label.length > 60) throw new Error("Informe um nome de 1 a 60 caracteres.");
++      if (message.length < 1 || message.length > 2000) throw new Error("A resposta deve ter de 1 a 2.000 caracteres.");
++      const { data, error } = await supabase.from("tribunal_debate_replies").insert({
++        owner_id: user.id,
++        card_id: "revisao-regras-14-dias",
++        author_label: label,
++        body: message
++      }).select("id,author_label,body,created_at").single();
++      if (error) throw error;
++      return data;
++    },
+     async updateStudyReminderSettings(intervalHours, message) {
+       const supabase = await getClient();
+       if (!supabase) throw new Error("Supabase não está configurado.");
+diff --git a/supabase/migrations/20261207100000_create_tribunal_debate_replies.sql b/supabase/migrations/20261207100000_create_tribunal_debate_replies.sql
+new file mode 100644
+index 0000000..e1a3886
+--- /dev/null
++++ b/supabase/migrations/20261207100000_create_tribunal_debate_replies.sql
+@@ -0,0 +1,31 @@
++begin;
++
++-- Respostas manuais do card de Debate. Tabela deliberadamente separada de
++-- tribunal_sync: cada usuário autenticado só lê e insere suas próprias linhas.
++-- A migração deve ser aplicada manualmente pelo proprietário do projeto.
++create table if not exists public.tribunal_debate_replies (
++  id uuid primary key default gen_random_uuid(),
++  owner_id uuid not null references auth.users(id) on delete cascade,
++  card_id text not null check (card_id = 'revisao-regras-14-dias'),
++  author_label text not null check (char_length(btrim(author_label)) between 1 and 60),
++  body text not null check (char_length(btrim(body)) between 1 and 2000),
++  created_at timestamptz not null default now()
++);
++
++alter table public.tribunal_debate_replies enable row level security;
++revoke all on public.tribunal_debate_replies from public, anon;
++grant select, insert on public.
