@@ -8,6 +8,7 @@ const APP_SHELL = [
   "./saude-leve.css",
   "./tribunal.css",
   "./app.js",
+  "./tribunal-debate.js",
   "./tribunal-veredito.css",
   "./tema-escuro.css",
   "./tribunal-veredito-juiz.webp",
