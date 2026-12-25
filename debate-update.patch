@@ -1,0 +1,81 @@
+diff --git a/index.html b/index.html
+index 614f80f..c10c84b 100644
+--- a/index.html
++++ b/index.html
+@@ -608,6 +608,7 @@
+             <button class="tribunal-tab" type="button" data-tribunal-page="precedentes" aria-pressed="false">📚 Precedentes</button>
+             <button class="tribunal-tab" type="button" data-tribunal-page="historia" aria-pressed="false">📖 Minha história</button>
+             <button class="tribunal-tab" type="button" data-tribunal-page="casos" aria-pressed="false">⚖️ Casos</button>
++            <button class="tribunal-tab" type="button" data-tribunal-page="debate" aria-pressed="false">💬 Debate</button>
+           </nav>
+           <div class="tribunal-page" id="tribunal-page-inicio">
+           <div class="tribunal-sync" id="tribunal-sync">
+@@ -616,6 +617,7 @@
+           </div>
+           <button class="tribunal-lawyer-big-button" id="tribunal-pautas-open" type="button">📋 Pautas<small>Decisões esperando você, Presidente — seguro do Gol e outras pautas</small></button>
+           <button class="tribunal-lawyer-big-button" id="tribunal-lawyer-open" type="button">🧑‍⚖️ Consultar meu advogado<small>Pergunte se pode beber uma taça, se está liberado da limpeza… ele explica pela lei</small></button>
++          <button class="tribunal-lawyer-big-button" id="tribunal-debate-open" type="button">💬 Debate no Tribunal<small>Ideias para Malaca analisar — sem mudar leis nem votos</small></button>
+           <section class="panel bemestar-card bemestar-wide-card tribunal-agenda-card" aria-labelledby="tribunal-agenda-title">
+             <p class="eyebrow">O QUE ESPERA DECISÃO</p><h3 id="tribunal-agenda-title">📋 Pauta do dia</h3>
+             <div id="tribunal-agenda" aria-live="polite"></div>
+@@ -629,6 +631,26 @@
+             <div id="tribunal-pautas-list"></div>
+           </section>
+           </div>
++          <div class="tribunal-page hidden" id="tribunal-page-debate">
++          <section class="panel bemestar-card bemestar-wide-card tribunal-debate-card" aria-labelledby="tribunal-debate-title">
++            <p class="eyebrow">IDEIAS PARA CONVERSAR — SEM EFEITO NAS LEIS OU VOTOS</p>
++            <h3 id="tribunal-debate-title">💬 Debate: regras em teste</h3>
++            <p class="tribunal-debate-intro">A proposta inicial foi escrita na voz de Leon. Ela não altera regras, leis, decisões ou votos.</p>
++            <div id="tribunal-debates-list" aria-live="polite"></div>
++            <form id="tribunal-debate-form" class="tribunal-debate-form">
++              <label for="tribunal-debate-author">Quem está sendo registrado?</label>
++              <select id="tribunal-debate-author" name="author">
++                <option value="malaca-manual">Malaca — resposta registrada manualmente pelo usuário</option>
++                <option value="leon">Leon — mensagem registrada manualmente</option>
++                <option value="maviael-manual">Maviael — anotação manual</option>
++              </select>
++              <label for="tribunal-debate-text">Resposta ou próxima fala</label>
++              <textarea id="tribunal-debate-text" name="text" rows="4" maxlength="2000" required placeholder="Escreva a resposta que você quer registrar nesta pauta…"></textarea>
++              <button class="primary-button tribunal-debate-submit" type="submit">＋ Registrar fala nesta pauta</button>
++            </form>
++            <p class="bemestar-card-note">O sistema não gera resposta automática de Malaca. Uma fala atribuída a ela só aparece quando você a registra manualmente; o nome e essa condição ficam explícitos.</p>
++          </section>
++          </div>
+           <div class="tribunal-page hidden" id="tribunal-page-sentencas">
+           <section class="panel bemestar-card bemestar-wide-card tribunal-sentences-card" aria-labelledby="tribunal-sentences-title">
+             <p class="eyebrow">CRIME REGISTRADO = SENTENÇA NA HORA</p><h3 id="tribunal-sentences-title">⚖️ Sentenças</h3>
+@@ -1240,5 +1262,6 @@
+     <script src="study-lessons.js"></script>
+     <script src="tribunal-historia-bebida.js"></script>
+     <script src="app.js"></script>
++    <script src="tribunal-debate.js"></script>
+   </body>
+ </html>
+diff --git a/tribunal.css b/tribunal.css
+index 4c04632..a3ffd17 100644
+--- a/tribunal.css
++++ b/tribunal.css
+@@ -1095,3 +1095,22 @@
+ .tribunal-plenary-svg { display: block; width: 100%; height: auto; }
+ .tribunal-gavel-svg { display: block; }
+ .tribunal-gavel-overlay { position: fixed; inset: 0; z-index: 1001; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
++
++/* Fase 106 — debate informativo, responsivo e isolado das leis/votos. */
++.tribunal-debate-card { display: grid; gap: 12px; }
++.tribunal-debate-intro { font-size: 16px; line-height: 1.55; }
++.tribunal-debate-topic { display: grid; gap: 10px; margin: 8px 0 16px; }
++.tribunal-debate-topic h4 { margin: 0; font-size: 19px; line-height: 1.35; }
++.tribunal-debate-message { display: grid; gap: 8px; padding: 14px; border: 1px solid #aab7c7; border-radius: 12px; background: #f7f9fc; color: #172235; font-size: 16px; line-height: 1.55; overflow-wrap: anywhere; }
++.tribunal-debate-message.is-initial { border: 2px solid #5574a5; }
++.tribunal-debate-message p { margin: 0; white-space: pre-wrap; }
++.tribunal-debate-message time { color: #536174; font-size: 13px; }
++.tribunal-debate-form { display: grid; gap: 10px; margin-top: 8px; }
++.tribunal-debate-form label { font-weight: 750; }
++.tribunal-debate-form select, .tribunal-debate-form textarea { box-sizing: border-box; width: 100%; min-height: 52px; padding: 12px; border: 1px solid #8290a3; border-radius: 10px; font: inherit; font-size: 16px; }
++.tribunal-debate-form textarea { min-height: 120px; resize: vertical; }
++.tribunal-debate-submit { min-height: 56px; width: 100%; font-size: 16px; font-weight: 750; }
++@media (prefers-color-scheme: dark) {
++  .tribunal-debate-message { background: #142238; color: #edf3fa; border-color: #71839b; }
++  .tribunal-debate-message time { color: #bfccdc; }
++}
