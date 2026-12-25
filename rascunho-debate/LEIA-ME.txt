@@ -1,0 +1,1 @@
+Rascunho de trabalho, não instalado. O conteúdo é dividido em partes consecutivas de um patch; aplicar somente depois de revisar o estado atual do sistema e criar a tabela privada no Supabase. Os testes usaram fixtures, não o banco real. A leitura automatizada pelo assistente ainda não está configurada.
