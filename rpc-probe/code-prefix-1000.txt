@@ -1,0 +1,16 @@
+// Fase 41 — "História da bebida": conteúdo educativo acessível a partir
+// da lei do álcool no Tribunal. Slides simples, linguagem fácil e
+// analogias, no estilo das aulas da Fase 38 (texto curto, até 280
+// caracteres por slide). Fatos gerais, tom sério e respeitoso, sem
+// moralismo pesado, sem diagnóstico e sem nenhum dado de saúde dele —
+// a Saúde continua local e privado. Os vídeos foram verificados um
+// a um (título e canal conferidos na página de cada um em 2026-12-12).
+(function () {
+const historia = {
+title: "História da bebida",
+intro: "De onde a bebida veio, o que ela causou e vídeos para entender melhor. Sem bronca: só conhecimento para a cabeça fria decidir.",
+slides: [
+{
+title: "Uma bebida muito antiga",
+text: "Ninguém sabe o dia exato, mas há cerca de 9 mil anos já havia bebida fermentada na China, feita de arroz, mel e frutas. Onde havia fruta madura e grão guardado, o povo descobriu a fermentação.",
+analogy: "É mais velha que a escrita: a bebida acompanha a humanid
