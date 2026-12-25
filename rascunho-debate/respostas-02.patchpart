@@ -1,0 +1,126 @@
+tribunal_debate_replies to authenticated;
++
++drop policy if exists tribunal_debate_replies_owner_select on public.tribunal_debate_replies;
++create policy tribunal_debate_replies_owner_select on public.tribunal_debate_replies
++for select to authenticated
++using ((select auth.uid()) = owner_id);
++
++drop policy if exists tribunal_debate_replies_owner_insert on public.tribunal_debate_replies;
++create policy tribunal_debate_replies_owner_insert on public.tribunal_debate_replies
++for insert to authenticated
++with check ((select auth.uid()) = owner_id);
++
++notify pgrst, 'reload schema';
++
++commit;
+diff --git a/tribunal-historia-bebida.js b/tribunal-historia-bebida.js
+index 1d828b3..ba7c590 100644
+--- a/tribunal-historia-bebida.js
++++ b/tribunal-historia-bebida.js
+@@ -75,3 +75,220 @@
+   };
+   if (typeof window !== "undefined") window.tribunalHistoriaBebida = historia;
+ })();
++
++/* Experimento de leitura: proposta estática, sem tocar no modelo/sincronização.
++ * Este script já está incluído em index.html e no app shell do service worker. */
++(() => {
++  "use strict";
++  if (typeof document === "undefined") return;
++
++  const PROPOSAL = "Malaca, queria propor uma revisão das regras que estão em teste por um prazo definido — por exemplo, 14 dias — com metas pequenas, um registro simples dos obstáculos e uma revisão ao fim do período, sem punição automática por não cumprir. A ideia é reduzir a sobrecarga e ajustar as regras ao cotidiano, sem presumir que isso tenha efeito clínico. Como podemos fechar brechas sem deixar o sistema rígido demais?";
++
++  function installReadOnlyDebateCard() {
++    // Fail closed: DOM-only UI. Deliberadamente não lê ou altera tribunalData,
++    // normalizeTribunalData, localStorage, persist/save, nem funções de sync.
++    const pages = window.TRIBUNAL_PAGES || (typeof TRIBUNAL_PAGES !== "undefined" ? TRIBUNAL_PAGES : null);
++    const tribunal = document.getElementById("tribunal");
++    const nav = tribunal?.querySelector(".tribunal-tabs");
++    const home = document.getElementById("tribunal-page-inicio");
++    if (!Array.isArray(pages) || !nav || !home || document.getElementById("tribunal-page-debate")) return;
++
++    const tab = document.createElement("button");
++    tab.type = "button";
++    tab.className = "tribunal-tab";
++    tab.dataset.tribunalPage = "debate";
++    tab.setAttribute("aria-pressed", "false");
++    tab.textContent = "💬 Debate";
++
++    const page = document.createElement("div");
++    page.id = "tribunal-page-debate";
++    page.className = "tribunal-page hidden";
++    const fullCard = document.createElement("section");
++    fullCard.className = "panel bemestar-card bemestar-wide-card tribunal-debate-readonly";
++    const heading = document.createElement("h3");
++    heading.textContent = "💬 Proposta de Leon para conversar";
++    const text = document.createElement("p");
++    text.className = "tribunal-debate-proposal";
++    text.textContent = PROPOSAL;
++    const safety = document.createElement("p");
++    safety.className = "tribunal-debate-readonly-note";
++    safety.textContent = "Somente uma proposta para conversar. Não altera leis, votos ou decisões e não é uma resposta de Malaca.";
++    const replies = document.createElement("section");
++    replies.className = "tribunal-debate-replies";
++    const repliesHeading = document.createElement("h4");
++    repliesHeading.textContent = "Respostas da conversa";
++    const privacy = document.createElement("p");
++    privacy.className = "tribunal-debate-readonly-note";
++    privacy.textContent = "Privadas à conta autenticada: em outro aparelho, entre na mesma conta. O nome é informado manualmente e não é verificado. Nada aqui altera leis ou votos.";
++    const replyStatus = document.createElement("p");
++    replyStatus.className = "tribunal-debate-reply-status";
++    replyStatus.setAttribute("role", "status");
++    replyStatus.setAttribute("aria-live", "polite");
++    replyStatus.textContent = "Entre na conta e atualize para carregar as respostas.";
++    const refreshButton = document.createElement("button");
++    refreshButton.type = "button";
++    refreshButton.className = "tribunal-lawyer-big-button";
++    refreshButton.textContent = "↻ Atualizar respostas";
++    const replyList = document.createElement("ul");
++    replyList.className = "tribunal-debate-reply-list";
++    const replyForm = document.createElement("form");
++    replyForm.className = "tribunal-debate-reply-form";
++    const authorLabel = document.createElement("label");
++    authorLabel.textContent = "Nome para exibição (informado manualmente)";
++    const authorInput = document.createElement("input");
++    authorInput.type = "text";
++    authorInput.maxLength = 60;
++    authorInput.autocomplete = "nickname";
++    authorInput.required = true;
++    authorInput.placeholder = "Como deseja aparecer";
++    authorLabel.append(authorInput);
++    const bodyLabel = document.createElement("label");
++    bodyLabel.textContent = "Sua resposta";
++    const bodyInput = document.createElement("textarea");
++    bodyInput.maxLength = 2000;
++    bodyInput.rows = 4;
++    bodyInput.required = true;
++    bodyInput.placeholder = "Escreva uma resposta (até 2.000 caracteres)";
++    bodyLabel.append(bodyInput);
++    const submitButton = document.createElement("button");
++    submitButton.type = "submit";
++    submitButton.className = "tribunal-lawyer-big-button";
++    submitButton.textContent = "Enviar resposta";
++    submitButton.disabled = true;
++    replyForm.append(authorLabel, bodyLabel, submitButton);
++    replies.append(repliesHeading, privacy, replyStatus, refreshButton, replyList, replyForm);
++    fullCard.append(heading, text, safety, replies);
++    page.append(fullCard);
++
++    let repliesBusy = false;
++    let repliesReady = false;
++    function setReplyStatus(message, isError) {
++      replyStatus.textContent = message;
++      replyStatus.dataset.state = isError ? "error" : "ok";
++    }
++    function renderReplies(rows) {
++      replyList.replaceChildren();
++      for (const row of rows) {
++        const item = document.createElement("li");
++        const meta = document.createElement("p");
++        const author = document.createElement("strong");
++        author.textContent = typeof row.author_label === "string" ? row.author_label : "Nome não informado";
++        meta.append(author);
++        if (row.created_at) {
++          const time = document.createElement("time");
++          time.dateTime = row.created_at;
++          const date = new Date
