@@ -168,6 +168,6 @@ describe("Fase 75 — bebida controlada + vídeo de riscos", () => {
   });
 
   it("cache sobe para v57", () => {
-    expect(sw).toContain("meus-estudos-v90");
+    expect(sw).toContain("meus-estudos-v91");
   });
 });

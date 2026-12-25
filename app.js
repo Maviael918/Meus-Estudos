@@ -2650,7 +2650,7 @@ function renderPersonalFinance() {
     copy.append(description, date);
     const amount = document.createElement("strong");
     amount.className = `finance-transaction-amount ${item.type}`;
-    amount.textContent = `${item.type === "income" ? "+" : "â"}${formatBRL(item.amountCents)}`;
+    amount.textContent = `${item.type === "income" ? "+" : "−"}${formatBRL(item.amountCents)}`;
     const remove = document.createElement("button");
     remove.className = "finance-delete-button";
     remove.type = "button";
@@ -3337,7 +3337,7 @@ function showFinanceView(view) {
 }
 
 function ensureFinanceCloudReady() {
-  if (financeCloudUserId && !financeCloudReady) throw new Error("Aguarde a conexão ou use âTentar sincronizar novamenteâ após executar as migrações Supabase.");
+  if (financeCloudUserId && !financeCloudReady) throw new Error("Aguarde a conexão ou use ‘Tentar sincronizar novamente’ após executar as migrações Supabase.");
 }
 
 async function insertFinanceCloudRow(table, values) {
@@ -3471,7 +3471,7 @@ function financeRouteTransactionRow(item) {
   const statusLabels = { paid: "Paga", received: "Recebida", pending: "Pendente", forecast: "Prevista", overdue: "Atrasada", completed: "Concluída", cancelled: "Cancelada" };
   const paymentLabels = { cash: "Dinheiro", debit_card: "Débito", credit_card: "Crédito", pix: "Pix", transfer: "Transferência", boleto: "Boleto", other: "Outro" };
   const account = personalFinanceAccounts.find((entry) => entry.id === item.accountId);
-  const transferAccounts = item.type === "transfer" ? `${personalFinanceAccounts.find((entry) => entry.id === item.sourceAccountId)?.name || "Conta"} â ${personalFinanceAccounts.find((entry) => entry.id === item.destinationAccountId)?.name || "Conta"}` : "";
+  const transferAccounts = item.type === "transfer" ? `${personalFinanceAccounts.find((entry) => entry.id === item.sourceAccountId)?.name || "Conta"} → ${personalFinanceAccounts.find((entry) => entry.id === item.destinationAccountId)?.name || "Conta"}` : "";
   const details = [item.date, item.type === "income" ? "Receita" : item.type === "expense" ? "Despesa" : "Transferência", statusLabels[financeTransactionState(item)] || "", transferAccounts || account?.name, item.categoryName, item.subcategoryName, paymentLabels[item.paymentMethod], item.notes ? `Obs.: ${item.notes}` : ""].filter(Boolean);
   const detail = document.createElement("small"); detail.textContent = details.join(" · ");
   copy.append(description, detail);
@@ -3480,7 +3480,7 @@ function financeRouteTransactionRow(item) {
   }
   const amount = document.createElement("strong");
   amount.className = "finance-transaction-amount " + item.type;
-  amount.textContent = (item.type === "income" ? "+" : item.type === "transfer" ? "↔" : "â") + formatBRL(item.amountCents);
+  amount.textContent = (item.type === "income" ? "+" : item.type === "transfer" ? "↔" : "−") + formatBRL(item.amountCents);
   const remove = document.createElement("button");
   remove.type = "button"; remove.className = "finance-delete-button"; remove.textContent = "×";
   remove.dataset.routeTransactionId = item.id;
@@ -3592,7 +3592,7 @@ function renderFinanceRoutePage(route, query = "") {
   }
 
   if (route === "transfers") {
-    const accountOptions = personalFinanceAccounts.filter((account) => !account.archived).map((account) => [account.id, `${account.name} â ${formatBRL(accountBalanceCents(account.id))}`]);
+    const accountOptions = personalFinanceAccounts.filter((account) => !account.archived).map((account) => [account.id, `${account.name} — ${formatBRL(accountBalanceCents(account.id))}`]);
     const source = financeOptionSelect("sourceAccountId", accountOptions, "Conta de origem"); source.required = true;
     const destination = financeOptionSelect("destinationAccountId", accountOptions, "Conta de destino"); destination.required = true;
     const fields = [financeInput("number", "amount", "Valor", true), financeInput("date", "date", "", true), source, destination, financeInput("text", "description", "Descrição (opcional)", false)];
@@ -4250,7 +4250,7 @@ async function setPersonalFinanceUser(user) {
   personalFinanceBudgets = [];
   personalFinanceGoals = [];
   personalFinanceGoalContributions = [];
-  setFinanceStorageNote("Carregando os dados financeiros da sua contaâ¦", "loading");
+  setFinanceStorageNote("Carregando os dados financeiros da sua conta…", "loading");
   renderFinanceSettings();
   renderPersonalFinance();
 
@@ -12269,8 +12269,8 @@ byId("finance-route-view").addEventListener("submit", async (event) => {
   if (formData.get("useAI") === "on") {
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
-    button.textContent = "Analisandoâ¦";
-    output.textContent = "Consultando apenas os totais do período selecionadoâ¦";
+    button.textContent = "Analisando…";
+    output.textContent = "Consultando apenas os totais do período selecionado…";
     output.classList.remove("hidden");
     try {
       const selectedMonth = byId("personal-finance-month").value || localDateInputValue().slice(0, 7);
