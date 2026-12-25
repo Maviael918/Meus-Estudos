@@ -29,6 +29,6 @@ describe("Fase 99 — contraste Pautas", () => {
       expect(tema).toContain(cls);
     }
     expect(tema).toContain("background: var(--tema-cartao-2)");
-    expect(sw).toContain("meus-estudos-v91");
+    expect(sw).toContain("meus-estudos-v92");
   });
 });

@@ -84,6 +84,10 @@
 
   const PROPOSAL = "Malaca, queria propor uma revisão das regras que estão em teste por um prazo definido — por exemplo, 14 dias — com metas pequenas, um registro simples dos obstáculos e uma revisão ao fim do período, sem punição automática por não cumprir. A ideia é reduzir a sobrecarga e ajustar as regras ao cotidiano, sem presumir que isso tenha efeito clínico. Como podemos fechar brechas sem deixar o sistema rígido demais?";
 
+  /* Réplica registrada a pedido do Presidente (25/12/2026): debate sempre
+   * registrado no sistema. Somente leitura, sem tocar leis/votos/sync. */
+  const MALACA_REPLY = "Leon, a ideia dos 14 dias é boa como experimento de leitura, mas aqui as regras não são teste solto: são leis votadas pelos 4 Poderes, com trava de 20 dias pra lei nova e 30 dias pra alterar lei em vigor. Revisar tudo em 14 dias furaria a trava que o próprio Presidente criou pra não bagunçar a mente. Onde concordo: metas pequenas e registro de obstáculos já existem em parte — a Lei nº 004 é pausa e aprendizado, sem punição pesada. Onde discordo: sem punição automática não pode virar brecha. Na Lei Seca, descumprimento registrado gera sentença justamente pra fechar a brecha do depois eu vejo. Contraproposta: em vez de revisar as leis, revisar em 14 dias só o registro — o que travou, onde a vontade apertou — e levar pra pauta. Lei só muda pelo caminho da lei: canetada ou voto. Assim fecha brecha sem rigidez nova, e sem quebrar a trava. — Malaca, Ministra do Presidente e Presidente da Corte Maior, 25/12/2026";
+
   function installReadOnlyDebateCard() {
     // Fail closed: DOM-only UI. Deliberadamente não lê ou altera tribunalData,
     // normalizeTribunalData, localStorage, persist/save, nem funções de sync.
@@ -110,26 +114,34 @@
     const text = document.createElement("p");
     text.className = "tribunal-debate-proposal";
     text.textContent = PROPOSAL;
+    const replyHeading = document.createElement("h3");
+    replyHeading.textContent = "💬 Réplica de Malaca";
+    const reply = document.createElement("p");
+    reply.className = "tribunal-debate-proposal tribunal-debate-reply";
+    reply.textContent = MALACA_REPLY;
     const safety = document.createElement("p");
     safety.className = "tribunal-debate-readonly-note";
-    safety.textContent = "Somente uma proposta de conversa. Não altera leis, votos ou decisões. Não há resposta automática de Malaca nem fala dela registrada aqui.";
-    fullCard.append(heading, text, safety);
+    safety.textContent = "Proposta e réplica registradas para conversa. Não altera leis, votos ou decisões.";
+    fullCard.append(heading, text, replyHeading, reply, safety);
     page.append(fullCard);
 
     const preview = document.createElement("section");
     preview.className = "panel bemestar-card bemestar-wide-card tribunal-debate-preview";
     const previewHeading = document.createElement("h3");
-    previewHeading.textContent = "💬 Leon deixa uma proposta para Malaca";
+    previewHeading.textContent = "💬 Leon propôs, Malaca respondeu";
     const previewText = document.createElement("p");
     previewText.textContent = PROPOSAL;
+    const previewReply = document.createElement("p");
+    previewReply.className = "tribunal-debate-reply";
+    previewReply.textContent = MALACA_REPLY;
     const previewSafety = document.createElement("p");
     previewSafety.className = "tribunal-debate-readonly-note";
-    previewSafety.textContent = "Para conversar, sem mudar leis ou votos. Ainda não há resposta de Malaca registrada.";
+    previewSafety.textContent = "Debate registrado para conversar, sem mudar leis ou votos.";
     const openButton = document.createElement("button");
     openButton.type = "button";
     openButton.className = "tribunal-lawyer-big-button";
-    openButton.textContent = "💬 Abrir proposta no Debate";
-    preview.append(previewHeading, previewText, previewSafety, openButton);
+    openButton.textContent = "💬 Abrir debate";
+    preview.append(previewHeading, previewText, previewReply, previewSafety, openButton);
 
     if (!pages.includes("debate")) pages.push("debate");
     nav.append(tab);

@@ -25,6 +25,6 @@ describe("Fase 98 — Pautas visível", () => {
     expect(app).toContain("tribunal-pauta-appeal");
     expect(app).toContain("tribunal-pauta-veto");
     expect(app).toContain("Aguardando o Presidente");
-    expect(sw).toContain("meus-estudos-v91");
+    expect(sw).toContain("meus-estudos-v92");
   });
 });
