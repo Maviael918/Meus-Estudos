@@ -91,7 +91,21 @@
   function installReadOnlyDebateCard() {
     // Fail closed: DOM-only UI. Deliberadamente não lê ou altera tribunalData,
     // normalizeTribunalData, localStorage, persist/save, nem funções de sync.
-    const pages = window.TRIBUNAL_PAGES || (typeof TRIBUNAL_PAGES !== "undefined" ? TRIBUNAL_PAGES : null);
+    // Fase 111: este script carrega antes do app.js; se rodar antes de
+    // TRIBUNAL_PAGES existir (const ainda não inicializada, o typeof
+    // lança erro), não quebra a tela: espera o DOMContentLoaded/load
+    // e tenta de novo, já com o app.js carregado.
+    let pages = null;
+    try {
+      pages = window.TRIBUNAL_PAGES || (typeof TRIBUNAL_PAGES !== "undefined" ? TRIBUNAL_PAGES : null);
+    } catch (error) {
+      pages = null;
+    }
+    if (!Array.isArray(pages)) {
+      document.addEventListener("DOMContentLoaded", installReadOnlyDebateCard, { once: true });
+      window.addEventListener("load", installReadOnlyDebateCard, { once: true });
+      return;
+    }
     const tribunal = document.getElementById("tribunal");
     const nav = tribunal?.querySelector(".tribunal-tabs");
     const home = document.getElementById("tribunal-page-inicio");
@@ -125,15 +139,15 @@
     fullCard.append(heading, text, replyHeading, reply, safety);
     page.append(fullCard);
 
+    // Fase 111: no Início do Tribunal vai só o resumo curto — proposta
+    // e réplica inteiras ficam na página 💬 Debate. Rolagem longa no
+    // Início bagunça a tela (regra dele: páginas, não rolagem).
     const preview = document.createElement("section");
     preview.className = "panel bemestar-card bemestar-wide-card tribunal-debate-preview";
     const previewHeading = document.createElement("h3");
     previewHeading.textContent = "💬 Leon propôs, Malaca respondeu";
     const previewText = document.createElement("p");
-    previewText.textContent = PROPOSAL;
-    const previewReply = document.createElement("p");
-    previewReply.className = "tribunal-debate-reply";
-    previewReply.textContent = MALACA_REPLY;
+    previewText.textContent = "Leon propôs revisar as regras em 14 dias, sem punição automática. Malaca respondeu defendendo as travas de 20/30 dias: revisar o registro, não as leis.";
     const previewSafety = document.createElement("p");
     previewSafety.className = "tribunal-debate-readonly-note";
     previewSafety.textContent = "Debate registrado para conversar, sem mudar leis ou votos.";
@@ -141,7 +155,7 @@
     openButton.type = "button";
     openButton.className = "tribunal-lawyer-big-button";
     openButton.textContent = "💬 Abrir debate";
-    preview.append(previewHeading, previewText, previewReply, previewSafety, openButton);
+    preview.append(previewHeading, previewText, previewSafety, openButton);
 
     if (!pages.includes("debate")) pages.push("debate");
     nav.append(tab);
