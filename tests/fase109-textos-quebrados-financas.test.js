@@ -41,7 +41,7 @@ describe("Fase 109 — sem texto quebrado nas Finanças (e no resto)", () => {
     expect(app).toContain("use ‘Tentar sincronizar novamente’");
   });
 
-  it("cache v92", () => {
-    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v92"');
+  it("cache v93", () => {
+    expect(sw).toContain('const CACHE_NAME = "meus-estudos-v93"');
   });
 });

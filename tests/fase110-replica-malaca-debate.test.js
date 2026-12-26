@@ -11,5 +11,5 @@ describe("Fase 110 réplica Malaca debate", () => {
     expect(src).toContain("Não altera leis, votos ou decisões");
     expect(src).not.toContain("Ainda não há resposta de Malaca");
   });
-  it("cache v92", () => { expect(sw).toContain("meus-estudos-v92"); });
+  it("cache v93", () => { expect(sw).toContain("meus-estudos-v93"); });
 });

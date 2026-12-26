@@ -172,9 +172,9 @@ describe("Fase 107 — pauta da lei de terminar o que já comprou, aguardando a 
     expect(app).not.toContain('"advogado", "jogar"');
   });
 
-  it("cartão legível no tema escuro; cache v92", () => {
+  it("cartão legível no tema escuro; cache v93", () => {
     expect(tema).toContain(".tribunal-pauta-item.is-aguardando-trava");
     expect(tema).toContain(".tribunal-pauta-trava");
-    expect(sw).toContain("meus-estudos-v92");
+    expect(sw).toContain("meus-estudos-v93");
   });
 });
